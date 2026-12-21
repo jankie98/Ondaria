@@ -11,6 +11,7 @@
 #include "PluginIsolation.h"
 #include "Settings.h"
 #include "Theme.h"
+#include "session/ProjectFile.h"
 #include "session/Session.h"
 
 namespace te = tracktion;
@@ -19,7 +20,6 @@ namespace sonora
 {
 
 static constexpr const char* keyboardDeviceName = "Tastiera Ondaria";
-static constexpr const char* projectExtension = ".tracktionedit";
 static constexpr int statusBarHeight = 26;
 static constexpr int detailHeaderHeight = 40;
 
@@ -136,8 +136,28 @@ MainComponent::MainComponent (te::Engine& e)
     }
 
     // Riapre l'ultimo progetto, o quello predefinito.
-    auto file = getProjectsFolder().getChildFile (juce::String ("Senza titolo") + projectExtension);
-    openProject (file);
+    // Se non si legge resta dov'e', e si lavora in "Senza titolo (2)".
+    juce::Array<juce::File> unreadable;
+    projectOpened (projectfile::openOrCreate (engine, getProjectsFolder(), "Senza titolo", unreadable));
+
+    if (! unreadable.isEmpty())
+    {
+        juce::StringArray names;
+
+        for (auto& f : unreadable)
+            names.add (f.getFullPathName());
+
+        // La finestra non c'e' ancora: la domanda aspetta che compaia
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this), names]
+        {
+            if (safe != nullptr)
+                safe->ask ("Progetto non leggibile",
+                           juce::String::fromUTF8 ("Questo file non si apre ed \xc3\xa8 rimasto com'era:\n")
+                             + names.joinIntoString ("\n") + "\n\nHo aperto \""
+                             + te::EditFileOperations (*safe->edit).getEditFile().getFileNameWithoutExtension() + "\".",
+                           { "OK" }, {});
+        });
+    }
 
     // Un plugin isolato e' morto: la DAW continua, il device tace finche' non lo riavvii
     sandbox::setCrashCallback ([safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::String& name)
@@ -228,90 +248,160 @@ void MainComponent::setEdit (std::unique_ptr<te::Edit> newEdit)
     repaint();
 }
 
+void MainComponent::projectOpened (std::unique_ptr<te::Edit> e)
+{
+    setEdit (std::move (e));
+    status ("Progetto: " + te::EditFileOperations (*edit).getEditFile().getFileNameWithoutExtension());
+}
+
 void MainComponent::openProject (const juce::File& file)
 {
-    std::unique_ptr<te::Edit> e;
+    auto opened = projectfile::open (engine, file);
 
-    if (file.existsAsFile())
-        e = session::loadEdit (engine, file);
+    // Il progetto corrente resta aperto
+    if (opened.edit == nullptr)
+        return ask ("Progetto non aperto", opened.error, { "OK" }, {});
 
-    if (e == nullptr)
-    {
-        e = te::createEmptyEdit (engine, file);
-        e->ensureNumberOfAudioTracks (4);
-
-        int i = 0;
-
-        for (auto t : te::getAudioTracks (*e))
-        {
-            t->setName ("Traccia " + juce::String (++i));
-            t->setColour (session::colourForIndex (i - 1));
-        }
-    }
-
-    session::setUpFilePaths (*e);
-    setEdit (std::move (e));
-    status ("Progetto: " + file.getFileNameWithoutExtension());
+    projectOpened (std::move (opened.edit));
 }
 
 void MainComponent::newProject()
 {
-    saveIfChanged();
-
-    auto file = getProjectsFolder().getNonexistentChildFile ("Nuovo progetto", projectExtension, false);
-    openProject (file);
-    save();
+    saveThen ("Crea senza salvare", [this]
+    {
+        projectOpened (projectfile::create (engine, getProjectsFolder().getNonexistentChildFile ("Nuovo progetto",
+                                                                                                  projectfile::extension, false)));
+        save();
+    });
 }
 
 void MainComponent::openProject()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Apri un progetto", getProjectsFolder(), juce::String ("*") + projectExtension);
+    chooser = std::make_unique<juce::FileChooser> ("Apri un progetto", getProjectsFolder(), juce::String ("*") + projectfile::extension);
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
     {
-        if (fc.getResult().existsAsFile())
-        {
-            saveIfChanged();
-            openProject (fc.getResult());
-        }
+        if (auto file = fc.getResult(); file.existsAsFile())
+            saveThen ("Apri senza salvare", [this, file] { openProject (file); });
     });
 }
 
 void MainComponent::save()
 {
-    if (edit != nullptr)
-    {
-        te::EditFileOperations (*edit).save (true, true, false);
-        status ("Salvato " + te::EditFileOperations (*edit).getEditFile().getFileName());
-    }
+    if (edit == nullptr)
+        return;
+
+    if (auto result = projectfile::save (*edit); result.failed())
+        return ask ("Progetto non salvato", result.getErrorMessage(), { "Riprova", "Salva con nome...", "Annulla" },
+                    [this] (int choice)
+        {
+            if (choice == 0)    save();
+            if (choice == 1)    saveAs();
+        });
+
+    status ("Salvato " + te::EditFileOperations (*edit).getEditFile().getFileName());
 }
 
-void MainComponent::saveIfChanged()
+void MainComponent::saveThen (const juce::String& discardText, std::function<void()> next)
 {
-    if (edit != nullptr && edit->hasChangedSinceSaved())
-        te::EditFileOperations (*edit).save (false, true, false);
+    // La domanda e' gia' sullo schermo (es. si chiude di nuovo la finestra)
+    if (asking)
+        return;
+
+    if (edit == nullptr || ! projectfile::isModified (*edit))
+        return next();
+
+    auto result = projectfile::save (*edit);
+
+    if (result.wasOk())
+        return next();
+
+    ask ("Progetto non salvato", result.getErrorMessage(), { "Riprova", "Salva con nome...", discardText, "Annulla" },
+         [this, discardText, next] (int choice)
+    {
+        if (choice == 0)    saveThen (discardText, next);
+        if (choice == 1)    saveAs (next);
+        if (choice == 2)    next();
+    });
 }
 
-void MainComponent::saveAs()
+void MainComponent::saveAs (std::function<void()> next)
 {
     if (edit == nullptr)
         return;
 
     chooser = std::make_unique<juce::FileChooser> ("Salva il progetto come", te::EditFileOperations (*edit).getEditFile(),
-                                                   juce::String ("*") + projectExtension);
+                                                   juce::String ("*") + projectfile::extension);
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                             | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [this] (const juce::FileChooser& fc)
+                          [this, next] (const juce::FileChooser& fc)
     {
-        auto f = fc.getResult();
+        const auto chosen = fc.getResult();
 
-        if (f == juce::File() || edit == nullptr)
+        if (chosen == juce::File() || edit == nullptr)
             return;
 
-        f = f.withFileExtension (projectExtension);
-        te::EditFileOperations (*edit).saveAs (f, true, nullptr);
-        openProject (f);
+        const auto f = chosen.withFileExtension (projectfile::extension);
+
+        // La finestra di scelta avvisa solo per il nome scritto, senza l'estensione aggiunta qui
+        if (f != chosen && f.existsAsFile())
+            return ask ("Sostituire il progetto?", f.getFileName() + juce::String::fromUTF8 (" esiste gi\xc3\xa0."),
+                        { "Sostituisci", "Annulla" }, [this, f, next] (int choice)
+            {
+                if (choice == 0)
+                    saveAs (f, next);
+            });
+
+        saveAs (f, next);
     });
+}
+
+void MainComponent::saveAs (const juce::File& f, std::function<void()> next)
+{
+    if (edit == nullptr)
+        return;
+
+    const bool sameFile = f == te::EditFileOperations (*edit).getEditFile();
+
+    if (auto result = sameFile ? projectfile::save (*edit) : projectfile::saveCopy (*edit, f); result.failed())
+        return ask ("Progetto non salvato", result.getErrorMessage(), { "Riprova", "Scegli un altro nome...", "Annulla" },
+                    [this, f, next] (int choice)
+        {
+            if (choice == 0)    saveAs (f, next);
+            if (choice == 1)    saveAs (next);
+        });
+
+    if (next != nullptr)
+        return next();
+
+    if (sameFile)
+        return status ("Salvato " + f.getFileName());
+
+    openProject (f);
+}
+
+void MainComponent::ask (const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
+                         std::function<void (int)> answer)
+{
+    auto* window = new juce::AlertWindow (title, message, juce::MessageBoxIconType::NoIcon, this);
+
+    for (int i = 0; i < buttons.size(); ++i)
+        window->addButton (buttons[i], i + 1,
+                           i == 0 ? juce::KeyPress (juce::KeyPress::returnKey) : juce::KeyPress(),
+                           i == buttons.size() - 1 ? juce::KeyPress (juce::KeyPress::escapeKey) : juce::KeyPress());
+
+    asking = true;
+    window->enterModalState (true, juce::ModalCallbackFunction::create (
+        [safe = juce::Component::SafePointer<MainComponent> (this), answer, last = buttons.size() - 1] (int result)
+    {
+        if (safe == nullptr)
+            return;
+
+        safe->asking = false;
+
+        if (answer != nullptr)
+            answer (result > 0 ? result - 1 : last);
+    }), true);
 }
 
 //==============================================================================

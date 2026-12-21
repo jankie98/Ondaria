@@ -407,6 +407,10 @@ void startTransportFromBar (te::Edit& e)
 
 std::unique_ptr<te::Edit> loadEdit (te::Engine& engine, const juce::File& file)
 {
+    // Per un file vuoto il motore darebbe un progetto nuovo: qui invece e' un file rovinato
+    if (file.getSize() == 0)
+        return {};
+
     // L'id sta come attributo della radice: basta leggere l'inizio del file
     te::ProjectItemID id;
 
@@ -418,7 +422,8 @@ std::unique_ptr<te::Edit> loadEdit (te::Engine& engine, const juce::File& file)
 
     auto state = te::loadEditFromFile (engine, file, id);
 
-    if (! state.isValid())
+    // Anche un XML che non e' un progetto si legge senza errori
+    if (! state.hasType (te::IDs::EDIT))
         return {};
 
     racks::removeUnusedRacks (state);

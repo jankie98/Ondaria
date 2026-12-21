@@ -91,7 +91,7 @@ public:
     {
         if (mainWindow != nullptr)
             if (auto mc = dynamic_cast<MainComponent*> (mainWindow->getContentComponent()))
-                mc->saveIfChanged();
+                return mc->saveThen ("Esci senza salvare", [] { quit(); });
 
         quit();
     }

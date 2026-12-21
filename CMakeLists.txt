@@ -117,6 +117,8 @@ set (SONORA_SESSION_SOURCES
     src/session/Racks.h
     src/session/Warp.cpp
     src/session/Warp.h
+    src/session/ProjectFile.cpp
+    src/session/ProjectFile.h
     src/session/Tasks.h
     src/session/Export.cpp
     src/session/Export.h
