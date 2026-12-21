@@ -44,8 +44,10 @@ public:
     /** Salva il progetto corrente nel suo file. */
     void save();
 
-    /** Usato all'uscita: salva solo se ci sono modifiche. */
-    void saveIfChanged();
+    /** Prima di uscire o cambiare progetto: salva se ci sono modifiche, poi chiama next.
+        Se il salvataggio non riesce chiede cosa fare, e next parte solo se il progetto e'
+        al sicuro o si e' scelto discardText. */
+    void saveThen (const juce::String& discardText, std::function<void()> next);
 
 private:
     void handleNoteOn (juce::MidiKeyboardState*, int channel, int note, float velocity) override;
@@ -56,7 +58,13 @@ private:
     void newProject();
     void openProject();
     void openProject (const juce::File&);
-    void saveAs();
+    void saveAs (std::function<void()> next = {});
+    void saveAs (const juce::File&, std::function<void()> next);
+    void projectOpened (std::unique_ptr<tracktion::Edit>);
+
+    /** Domanda con piu' pulsanti; answer riceve l'indice di quello premuto. Esc vale l'ultimo. */
+    void ask (const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
+              std::function<void (int)> answer);
     static juce::File getProjectsFolder();
 
     void insertDevice (const juce::PluginDescription&);
@@ -113,6 +121,7 @@ private:
     juce::String statusText, hintText;
     juce::TooltipWindow tooltipWindow { this, 700 };
     juce::uint32 statusTime = 0;
+    bool asking = false;
     TopBar::View view = TopBar::View::session;
 
     // Altezza del pannello dettaglio mentre scorre verso quella nuova
