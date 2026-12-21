@@ -50,4 +50,26 @@ juce::Result save (tracktion::Edit&);
     suo file: per lavorare sulla copia bisogna aprirla. */
 juce::Result saveCopy (tracktion::Edit&, const juce::File&);
 
+//==============================================================================
+/** Una versione precedente, messa da parte da un salvataggio. */
+struct Backup
+{
+    juce::File file;
+    juce::Time time;    ///< quando quella versione era stata salvata
+};
+
+/** Prima di sostituire un progetto, save e saveCopy ne mettono da parte la versione vecchia
+    nella cartella "Backup" accanto al file. Ne restano maxBackups, distanti almeno
+    minBackupMinutes, cosi' tanti Ctrl+S di fila non cancellano la storia.
+    Se la copia non riesce si salva lo stesso. */
+inline constexpr int maxBackups = 20;
+inline constexpr int minBackupMinutes = 5;
+
+/** Le versioni precedenti di un progetto, dalla piu' recente. */
+juce::Array<Backup> getBackups (const juce::File& project);
+
+/** Riporta una versione precedente accanto al progetto, con un altro nome (cosi' ritrova i
+    suoi file audio). Ne' il progetto ne' la copia vengono toccati. */
+juce::Result restoreBackup (const juce::File& project, const Backup&, juce::File& restored);
+
 } // namespace sonora::projectfile

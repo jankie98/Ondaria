@@ -21,6 +21,7 @@
 #include "session/Automation.h"
 #include "session/Capture.h"
 #include "session/Recording.h"
+#include "session/Recovery.h"
 
 namespace sonora
 {
@@ -61,6 +62,8 @@ private:
     void saveAs (std::function<void()> next = {});
     void saveAs (const juce::File&, std::function<void()> next);
     void projectOpened (std::unique_ptr<tracktion::Edit>);
+    void offerRecovery();
+    juce::PopupMenu backupsMenu();
 
     /** Domanda con piu' pulsanti; answer riceve l'indice di quello premuto. Esc vale l'ultimo. */
     void ask (const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
@@ -97,6 +100,7 @@ private:
     std::unique_ptr<capture::Capturer> capturer;      // ascolta sempre, anche cambiando progetto
     std::unique_ptr<tracktion::Edit> edit;
     std::unique_ptr<recording::Recorder> recorder;   // dopo edit: va distrutto prima
+    std::unique_ptr<recovery::Autosaver> autosaver;  // anche questo
     std::shared_ptr<tracktion::MidiInputDevice> keyboardDevice;
     std::unique_ptr<juce::FileChooser> chooser;
 
