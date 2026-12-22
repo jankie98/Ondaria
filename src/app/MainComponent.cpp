@@ -34,6 +34,7 @@ MainComponent::MainComponent (te::Engine& e)
     topBar.onViewChanged = [this] (TopBar::View v) { setView (v); };
     topBar.onShowMenu = [this] { showMainMenu(); };
     topBar.onShowCommandPalette = [this] { showCommandPalette(); };
+    topBar.onShowDiagnostics = [this] { showDiagnostics(); };
     topBar.onTogglePlay = [this] { togglePlay(); };
     topBar.onStop = [this] { stopTransport (true); };
     topBar.onRecord = [this] { toggleRecord(); };
@@ -119,6 +120,15 @@ MainComponent::MainComponent (te::Engine& e)
     addChildComponent (palette);
     addChildComponent (exportPanel);
     exportPanel.onStatus = [this] (const juce::String& text) { status (text); };
+    addChildComponent (diagnosticsPanel);
+    diagnosticsPanel.onStatus = [this] (const juce::String& text) { status (text); };
+    diagnosticsPanel.onShowSettings = [this] { showAudioSettings(); };
+    diagnosticsPanel.onReopenDevice = [this]
+    {
+        const auto error = restarter.restart (engine.getDeviceManager());
+        updateDiagnostics();
+        status (error.isEmpty() ? juce::String ("Scheda audio riaperta") : "La scheda audio non si riapre: " + error);
+    };
 
     // Tastiera virtuale: permette di suonare gli strumenti anche senza controller.
     auto& dm = engine.getDeviceManager();
@@ -580,6 +590,7 @@ void MainComponent::resized()
     auto r = getLocalBounds();
     palette.setBounds (r);
     exportPanel.setBounds (r);
+    diagnosticsPanel.setBounds (r);
 
     topBar.setBounds (r.removeFromTop (metrics::topBarHeight));
     r.removeFromBottom (statusBarHeight);
@@ -766,6 +777,8 @@ void MainComponent::timerCallback()
     if (statusText.isNotEmpty() && juce::Time::getMillisecondCounter() - statusTime > 6000)
         statusText.clear();
 
+    updateDiagnostics();
+
     // Barra informazioni: cosa si puo' fare dove sta il mouse
     hintText = hintUnderMouse (*this);
 
@@ -943,6 +956,7 @@ void MainComponent::showMainMenu()
     m.addItem ("Esporta audio...", [this] { showExport(); });
     m.addSeparator();
     m.addItem ("Impostazioni audio e MIDI...", [this] { showAudioSettings(); });
+    m.addItem ("Diagnostica audio...", [this] { showDiagnostics(); });
     m.addItem ("Tema chiaro", true, theme::current() == theme::Kind::light, [this] { toggleTheme(); });
     m.addSubMenu ("Scala interfaccia", scaleMenu());
     m.addItem (juce::String::fromUTF8 ("Modalit\xc3\xa0 performance (F11)"), true, performance::enabled, [this] { togglePerformance(); });
@@ -1055,6 +1069,7 @@ void MainComponent::showCommandPalette()
     add ("Salva con nome", "Ctrl+Shift+S", [this] { saveAs(); });
     add ("Esporta audio (mix o stem in WAV, FLAC, MP3)", "Ctrl+Shift+R", [this] { showExport(); });
     add ("Impostazioni audio e MIDI", {}, [this] { showAudioSettings(); });
+    add ("Diagnostica audio (latenza, CPU, XRUN)", {}, [this] { showDiagnostics(); });
     add ("Gestisci e scansiona plugin", {}, [this] { browser.openPluginManager(); });
     add ("Cerca nel browser", "Ctrl+F", [this] { browser.focusSearch(); });
     add ("Raggruppa i device in un rack", "Ctrl+G", [this] { setDetail (Detail::devices); deviceChain.groupSelection(); });
@@ -1155,6 +1170,35 @@ void MainComponent::showExport()
 {
     if (edit != nullptr)
         exportPanel.show (*edit);
+}
+
+void MainComponent::showDiagnostics()
+{
+    updateDiagnostics();
+    diagnosticsPanel.show();
+}
+
+void MainComponent::updateDiagnostics()
+{
+    auto& dm = engine.getDeviceManager();
+    const auto now = juce::Time::getCurrentTime();
+    const bool wasRunning = monitor.getReading().running;
+    monitor.update (diagnostics::read (dm, edit.get()), now);
+
+    const bool busy = edit != nullptr && (edit->getTransport().isPlaying() || edit->getTransport().isRecording());
+
+    if (restarter.shouldRestart (monitor.getReading(), busy))
+        restarter.restart (dm);
+    else if (monitor.getReading().running)
+        restarter.remember (dm);
+
+    if (wasRunning && ! monitor.getReading().running)
+        status (juce::String::fromUTF8 ("La scheda audio si \xc3\xa8 fermata: riaprila da Diagnostica audio (clic su CPU)"));
+
+    topBar.setAudioWarning (monitor.hadRecentInterruption (now) || ! monitor.getReading().running, monitor.getTotalInterruptions());
+
+    if (diagnosticsPanel.isVisible())
+        diagnosticsPanel.refresh();
 }
 
 void MainComponent::showAudioSettings()

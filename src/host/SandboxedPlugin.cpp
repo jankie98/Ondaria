@@ -564,6 +564,7 @@ public:
 
     void showRemoteEditor()     { connection->send (juce::ValueTree (proto::showEditor)); }
     void hideRemoteEditor()     { connection->send (juce::ValueTree (proto::hideEditor)); }
+    int getLateBlocks() const                   { return lateBlocks.load (std::memory_order_relaxed); }
     bool hasCrashed() const     { return crashed; }
 
 private:
@@ -606,7 +607,10 @@ private:
         if (written - block->done.load (std::memory_order_acquire) < (uint32_t) proto::numSlots)
             send (written, buffer, midi, start, num);
         else
+        {
             rememberDroppedMidi (midi, start, num);
+            lateBlocks.fetch_add (1, std::memory_order_relaxed);
+        }
 
         position += num;
         readDelayed (buffer, start, num);
@@ -744,6 +748,9 @@ private:
     {
         // Quello che andava gia' suonato arriva tardi: al suo posto c'e' stato silenzio
         const int late = (int) juce::jlimit ((juce::int64) 0, (juce::int64) num, position - delay - start);
+
+        if (late > 0)
+            lateBlocks.fetch_add (1, std::memory_order_relaxed);
 
         for (int done = late; done < num;)
         {
@@ -959,6 +966,7 @@ private:
     juce::uint32 waitingSince = 0;
     std::atomic<int> controlRequests { 0 };
     std::atomic<bool> crashed { false };
+    std::atomic<int> lateBlocks { 0 };
 };
 
 ProxyParameter::ProxyParameter (IsolatedInstance& o, int i, const juce::ValueTree& info)
@@ -1097,6 +1105,12 @@ bool hasCrashed (const juce::AudioProcessor* p)
 {
     auto i = dynamic_cast<const IsolatedInstance*> (p);
     return i != nullptr && i->hasCrashed();
+}
+
+int getLateBlocks (const juce::AudioProcessor* p)
+{
+    auto i = dynamic_cast<const IsolatedInstance*> (p);
+    return i != nullptr ? i->getLateBlocks() : 0;
 }
 
 //==============================================================================

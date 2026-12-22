@@ -73,6 +73,8 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Un punto accanto al formato indica i device isolati (rosso se il processo è morto). "Riavvia il plugin" lo ricarica con l'ultimo stato.
   - L'audio passa in memoria condivisa, un blocco alla volta; la finestra del plugin si apre a parte.
 - **Tastiera MIDI su schermo** per suonare gli strumenti anche senza controller.
+- **JACK e PipeWire (Linux):** oltre ad ALSA, nelle impostazioni audio si può scegliere JACK. Con PipeWire serve la sua libreria JACK (su Arch il pacchetto `pipewire-jack`). Il buffer lo decide il server.
+- **Diagnostica audio:** clic su CPU in alto a destra, o dal menu. Mostra scheda, buffer, latenza dichiarata, carico e le interruzioni dell'audio con l'ora e la causa (XRUN del driver, progetto troppo pesante, plugin isolato in ritardo). La scritta CPU diventa rossa per qualche secondo dopo un'interruzione. "Copia rapporto" mette tutto negli appunti.
 - **Registrazione che si vede mentre suoni:** durante la registrazione la clip rossa mostra subito la forma d'onda dell'audio in arrivo, o le note MIDI che stai suonando (quelle tenute si allungano in tempo reale), sia nell'arrangement sia negli slot della session view.
 - **Zoom che cambia il dettaglio:** con la griglia "auto" la quantizzazione segue lo zoom (da gruppi di battute fino a 1/32) e il pulsante mostra quella in uso. Il righello aggiunge i movimenti ("3.2") quando c'è spazio; le clip molto strette diventano blocchi di colore e, zoomando, le note mostrano la velocity.
 - **Barra informazioni:** passando sopra clip, slot, tracce e pulsanti, la barra in basso spiega cosa fa quell'elemento e con quali tasti (come la Info View di altri DAW). I pulsanti hanno anche il tooltip.

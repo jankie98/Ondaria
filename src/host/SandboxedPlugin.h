@@ -57,6 +57,9 @@ namespace sonora::sandbox
     /** Il processo del plugin e' morto (crash o blocco): l'istanza ora tace. */
     bool hasCrashed (const juce::AudioProcessor*);
 
+    /** Blocchi che il plugin non ha consegnato in tempo (al loro posto c'e' stato silenzio). */
+    int getLateBlocks (const juce::AudioProcessor*);
+
     /** Chiamata sul thread dei messaggi quando un plugin isolato muore. */
     void setCrashCallback (std::function<void (const juce::String& pluginName)>);
 

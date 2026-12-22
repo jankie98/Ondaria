@@ -11,6 +11,7 @@
 #include "ArrangementView.h"
 #include "CommandPalette.h"
 #include "ExportPanel.h"
+#include "DiagnosticsPanel.h"
 #include "DeviceChainComponent.h"
 #include "AudioClipEditor.h"
 #include "PianoRoll.h"
@@ -95,6 +96,8 @@ private:
     void toggleRecord();
     void captureNow();
     void showExport();
+    void showDiagnostics();
+    void updateDiagnostics();
     void status (const juce::String&);
 
     tracktion::Engine& engine;
@@ -117,6 +120,9 @@ private:
     FlatButton devicesTab { "Device", 12.0f }, clipTab { "Clip", 12.0f };
     CommandPalette palette;
     ExportPanel exportPanel;
+    diagnostics::Monitor monitor;
+    diagnostics::DeviceRestarter restarter;
+    DiagnosticsPanel diagnosticsPanel { monitor };
 
     IconButton keyboardButton { "Tastiera MIDI su schermo", icons::keyboard() };
     FlatButton addDeviceButton { "+ Aggiungi device", 12.0f };

@@ -92,8 +92,12 @@ TopBar::TopBar (te::Engine& e) : engine (e)
 
     for (auto* c : std::initializer_list<juce::Component*> { &menuButton, &undoButton, &redoButton, &playButton, &stopButton,
                                                              &recordButton, &captureButton, &automationButton, &loopButton, &metronomeButton, &tempo,
-                                                             &timeSigButton, &quantisationButton, &paletteButton })
+                                                             &timeSigButton, &quantisationButton, &paletteButton, &cpuButton })
         addAndMakeVisible (c);
+
+    cpuButton.setOnColours (juce::Colours::transparentBlack, colours::record);
+    cpuButton.onClick = [this] { if (onShowDiagnostics) onShowDiagnostics(); };
+    setAudioWarning (false, 0);
 
     startTimerHz (20);
 }
@@ -143,12 +147,21 @@ void TopBar::timerCallback()
         quantisationButton.setButtonText (session::getQuantisationNames()[(int) edit->getLaunchQuantisation().type.get()]);
     }
 
-    if (position != positionText || cpu != cpuText)
+    if (cpu != cpuButton.getButtonText())
+        cpuButton.setButtonText (cpu);
+
+    if (position != positionText)
     {
         positionText = position;
-        cpuText = cpu;
         repaint();
     }
+}
+
+void TopBar::setAudioWarning (bool recent, int total)
+{
+    cpuButton.setToggleState (recent, juce::dontSendNotification);
+    cpuButton.setTooltip (total == 0 ? juce::String ("Diagnostica audio: nessuna interruzione")
+                                     : "Diagnostica audio: " + juce::String (total) + (total == 1 ? " interruzione" : " interruzioni"));
 }
 
 void TopBar::showTimeSigMenu()
@@ -235,10 +248,6 @@ void TopBar::paint (juce::Graphics& g)
     g.setColour (colours::text);
     g.setFont (fonts::mono (13.0f));
     g.drawText (positionText, pos, juce::Justification::centred);
-
-    g.setColour (colours::textDim);
-    g.setFont (fonts::mono (11.0f));
-    g.drawText (cpuText, getLocalBounds().reduced (16, 0).removeFromRight (64), juce::Justification::centredRight);
 }
 
 void TopBar::paintOverChildren (juce::Graphics& g)
@@ -270,7 +279,8 @@ void TopBar::resized()
     undoButton.setBounds (r.removeFromLeft (32));
     redoButton.setBounds (r.removeFromLeft (32));
 
-    r.removeFromRight (72);   // CPU
+    cpuButton.setBounds (r.removeFromRight (68).withSizeKeepingCentre (68, 24));
+    r.removeFromRight (4);
     paletteButton.setBounds (r.removeFromRight (juce::jlimit (160, 300, getWidth() / 5)));
     paletteButton.setButtonText (paletteButton.getWidth() > 240 ? "Cerca azioni, device, plugin" : "Cerca");
 
