@@ -97,6 +97,9 @@ void startTransportFromBar (tracktion::Edit&);
     modo. Da chiamare subito dopo aver creato o aperto un Edit. */
 void setUpFilePaths (tracktion::Edit&);
 
+/** Il file indicato da un percorso scritto nel progetto (relativo o assoluto). */
+juce::File resolveProjectPath (const juce::File& projectFile, const juce::String& path);
+
 /** Apre un progetto salvato. A differenza di tracktion::loadEditFromFile tiene
     l'identificativo scritto nel file, cosi' il progetto ritrova la sua cartella
     temporanea (e i file delle tracce congelate). Ritorna nullptr se il file non si legge. */

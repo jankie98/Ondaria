@@ -75,6 +75,6 @@ juce::Array<Orphan> findOrphans (const juce::File& folder);
 
 /** Ne fa un progetto "Nome (recuperato)" accanto all'originale, che non viene toccato, o in
     fallbackFolder se quella cartella non si puo' usare. Solo se riesce toglie il file di recupero. */
-juce::Result restore (const Orphan&, const juce::File& fallbackFolder, juce::File& restored);
+juce::Result restore (tracktion::Engine&, const Orphan&, const juce::File& fallbackFolder, juce::File& restored);
 
 } // namespace sonora::recovery

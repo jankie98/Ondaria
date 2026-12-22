@@ -47,8 +47,20 @@ bool isModified (tracktion::Edit&);
 juce::Result save (tracktion::Edit&);
 
 /** Scrive il progetto in un altro file, con le stesse garanzie. L'Edit resta legato al
-    suo file: per lavorare sulla copia bisogna aprirla. */
+    suo file: per lavorare sulla copia bisogna aprirla. L'audio non viene copiato: la copia
+    usa gli stessi file, anche da un'altra cartella. Le tracce congelate restano congelate,
+    e da li' in poi originale e copia sono indipendenti. */
 juce::Result saveCopy (tracktion::Edit&, const juce::File&);
+
+/** Scrive in "to" lo stato di un progetto che stava in "from": sistema i percorsi dell'audio
+    e gli da' un identificativo suo, cosi' non divide i file temporanei con l'originale.
+    La usano la copia, le versioni precedenti e il recupero. Se id non e' nullptr riceve
+    il nuovo identificativo. */
+juce::Result writeAsNewProject (juce::ValueTree state, const juce::File& from, const juce::File& to,
+                                tracktion::ProjectItemID* id = nullptr);
+
+/** Lo stato scritto in un file di progetto, senza aprirlo. Non valido se il file non si legge. */
+juce::ValueTree readState (tracktion::Engine&, const juce::File&);
 
 //==============================================================================
 /** Una versione precedente, messa da parte da un salvataggio. */
@@ -70,6 +82,6 @@ juce::Array<Backup> getBackups (const juce::File& project);
 
 /** Riporta una versione precedente accanto al progetto, con un altro nome (cosi' ritrova i
     suoi file audio). Ne' il progetto ne' la copia vengono toccati. */
-juce::Result restoreBackup (const juce::File& project, const Backup&, juce::File& restored);
+juce::Result restoreBackup (tracktion::Engine&, const juce::File& project, const Backup&, juce::File& restored);
 
 } // namespace sonora::projectfile
