@@ -68,4 +68,7 @@ target_compile_definitions (SonoraEngineTests PRIVATE
     SONORA_SCANNER_PATH="$<TARGET_FILE:sonora-plugin-scanner>")
 add_dependencies (SonoraEngineTests TestGainPlugin CrashingPlugin CrashOnProcessPlugin SlowProcessPlugin sonora-plugin-scanner)
 
+# Device di Ondaria
+target_sources (SonoraEngineTests PRIVATE DeviceTests.cpp ${SONORA_DEVICE_SOURCES_ABS})
+
 add_test (NAME SonoraEngineTests COMMAND SonoraEngineTests)

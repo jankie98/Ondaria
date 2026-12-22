@@ -6,6 +6,7 @@
 
 #include "DeviceVisualiser.h"
 #include "Theme.h"
+#include "session/ParameterEdit.h"
 
 namespace te = tracktion;
 
@@ -158,7 +159,7 @@ namespace
     /** Modifica di un parametro con trascinamento: una sola voce di annulla. */
     struct ParamGesture
     {
-        std::vector<te::AutomatableParameter::Ptr> params;
+        std::vector<std::pair<te::AutomatableParameter::Ptr, float>> params;   // con il valore di partenza
 
         void begin (te::Plugin& plugin, const juce::String& name, std::initializer_list<te::AutomatableParameter*> ps)
         {
@@ -168,14 +169,17 @@ namespace
             for (auto* p : ps)
             {
                 p->parameterChangeGestureBegin();
-                params.emplace_back (p);
+                params.emplace_back (p, p->getCurrentExplicitValue());
             }
         }
 
         void end()
         {
-            for (auto& p : params)
+            for (auto& [p, before] : params)
+            {
                 p->parameterChangeGestureEnd();
+                parameters::recordChange (*p, before);
+            }
 
             params.clear();
         }
@@ -868,7 +872,7 @@ std::unique_ptr<DeviceVisualiser> DeviceVisualiser::create (te::Plugin& p, juce:
     if (auto synth = dynamic_cast<te::FourOscPlugin*> (&p))
         return std::make_unique<EnvelopeVisualiser> (*synth, c);
 
-    return {};
+    return createGuitarVisualiser (p, c);
 }
 
 } // namespace sonora

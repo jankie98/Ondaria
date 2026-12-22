@@ -351,7 +351,7 @@ void SonoraLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
     g.strokePath (background, juce::PathStrokeType (stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     // Gli slider bipolari (es. pan) partono dal centro.
-    const bool bipolar = s.getMinimum() < 0.0 && s.getMaximum() > 0.0;
+    const bool bipolar = (s.getMinimum() < 0.0 && s.getMaximum() > 0.0) || s.getProperties()[bipolarKnob];
     const auto from = bipolar ? (startAngle + endAngle) / 2.0f : startAngle;
 
     juce::Path value;
