@@ -428,8 +428,11 @@ std::unique_ptr<te::Edit> loadEdit (te::Engine& engine, const juce::File& file)
 
     racks::removeUnusedRacks (state);
 
+    // Le clip cercano il loro audio gia' mentre si crea l'Edit: il risolutore dei percorsi deve
+    // esserci da subito, altrimenti quelle con "../" restano mute (setUpFilePaths arriva dopo).
     return te::Edit::createEdit ({ engine, state, id, te::Edit::forEditing, nullptr,
-                                   te::Edit::getDefaultNumUndoLevels(), [file] { return file; }, {} });
+                                   te::Edit::getDefaultNumUndoLevels(), [file] { return file; },
+                                   [file] (const juce::String& path) { return resolveProjectPath (file, path); } });
 }
 
 juce::File resolveProjectPath (const juce::File& projectFile, const juce::String& path)

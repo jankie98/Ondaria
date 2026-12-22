@@ -11,6 +11,7 @@
 #include "PluginIsolation.h"
 #include "Settings.h"
 #include "Theme.h"
+#include "session/Arrangement.h"
 #include "session/ProjectFile.h"
 #include "session/Session.h"
 
@@ -200,6 +201,13 @@ juce::File MainComponent::getProjectsFolder()
 //==============================================================================
 void MainComponent::setEdit (std::unique_ptr<te::Edit> newEdit)
 {
+    // Cambiare progetto o uscire annulla la prova di durata
+    if (enduranceTest != nullptr)
+    {
+        endEnduranceTest();
+        diagnosticsPanel.setTest ({}, false);
+    }
+
     sessionView.setRecorder (nullptr);
     arrangement.setRecorder (nullptr);
     sessionView.setEdit (nullptr);
@@ -957,6 +965,14 @@ void MainComponent::showMainMenu()
     m.addSeparator();
     m.addItem ("Impostazioni audio e MIDI...", [this] { showAudioSettings(); });
     m.addItem ("Diagnostica audio...", [this] { showDiagnostics(); });
+
+    juce::PopupMenu tests;
+    tests.addItem ("Nuova sessione di riferimento acustica", [this] { createReference (reference::Kind::acoustic); });
+    tests.addItem ("Nuova sessione di riferimento elettrica", [this] { createReference (reference::Kind::electric); });
+    tests.addSeparator();
+    tests.addItem ("Prova di durata: 5 minuti", enduranceTest == nullptr, false, [this] { startEnduranceTest (300.0); });
+    tests.addItem ("Prova di durata: un'ora", enduranceTest == nullptr, false, [this] { startEnduranceTest (endurance::targetSeconds); });
+    m.addSubMenu ("Prove di riferimento", tests);
     m.addItem ("Tema chiaro", true, theme::current() == theme::Kind::light, [this] { toggleTheme(); });
     m.addSubMenu ("Scala interfaccia", scaleMenu());
     m.addItem (juce::String::fromUTF8 ("Modalit\xc3\xa0 performance (F11)"), true, performance::enabled, [this] { togglePerformance(); });
@@ -969,6 +985,7 @@ void MainComponent::showMainMenu()
 
 void MainComponent::showCommandPalette()
 {
+    diagnosticsPanel.dismiss();
     std::vector<CommandPalette::Command> c;
 
     auto add = [&c] (juce::String name, juce::String shortcut, std::function<void()> fn)
@@ -1070,6 +1087,10 @@ void MainComponent::showCommandPalette()
     add ("Esporta audio (mix o stem in WAV, FLAC, MP3)", "Ctrl+Shift+R", [this] { showExport(); });
     add ("Impostazioni audio e MIDI", {}, [this] { showAudioSettings(); });
     add ("Diagnostica audio (latenza, CPU, XRUN)", {}, [this] { showDiagnostics(); });
+    add ("Nuova sessione di riferimento acustica", {}, [this] { createReference (reference::Kind::acoustic); });
+    add ("Nuova sessione di riferimento elettrica", {}, [this] { createReference (reference::Kind::electric); });
+    add ("Prova di durata: 5 minuti", {}, [this] { startEnduranceTest (300.0); });
+    add ("Prova di durata: un'ora", {}, [this] { startEnduranceTest (endurance::targetSeconds); });
     add ("Gestisci e scansiona plugin", {}, [this] { browser.openPluginManager(); });
     add ("Cerca nel browser", "Ctrl+F", [this] { browser.focusSearch(); });
     add ("Raggruppa i device in un rack", "Ctrl+G", [this] { setDetail (Detail::devices); deviceChain.groupSelection(); });
@@ -1197,8 +1218,119 @@ void MainComponent::updateDiagnostics()
 
     topBar.setAudioWarning (monitor.hadRecentInterruption (now) || ! monitor.getReading().running, monitor.getTotalInterruptions());
 
+    updateEnduranceTest();
+
     if (diagnosticsPanel.isVisible())
         diagnosticsPanel.refresh();
+}
+
+void MainComponent::createReference (reference::Kind kind)
+{
+    saveThen ("Crea senza salvare", [this, kind]
+    {
+        auto e = projectfile::create (engine, getProjectsFolder().getNonexistentChildFile (reference::nameOf (kind),
+                                                                                          projectfile::extension, false));
+
+        // Il progetto corrente resta aperto
+        if (auto r = reference::build (*e, kind); r.failed())
+            return ask ("Sessione di riferimento non creata", r.getErrorMessage(), { "OK" }, {});
+
+        projectOpened (std::move (e));
+        save();
+        setView (TopBar::View::arrangement);
+    });
+}
+
+endurance::Sample MainComponent::takeSample() const
+{
+    using diagnostics::Kind;
+    endurance::Sample s;
+    s.seconds = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+    s.reading = monitor.getReading();
+    s.interruptions = { monitor.getTotal (Kind::driverXrun), monitor.getTotal (Kind::slowBlock),
+                        monitor.getTotal (Kind::lateIsolated), monitor.getTotal (Kind::overload) };
+    s.samplesPlayed = sampleClock != nullptr ? sampleClock->getSamples() : 0;
+    s.memory = endurance::getMemoryInUse();
+    s.playing = edit != nullptr && edit->getTransport().isPlaying();
+    return s;
+}
+
+void MainComponent::startEnduranceTest (double seconds)
+{
+    if (enduranceTest != nullptr || edit == nullptr)
+        return;
+
+    if (! monitor.getReading().running)
+        return status ("Per la prova serve una scheda audio attiva: sceglila nelle impostazioni audio");
+
+    auto& t = edit->getTransport();
+    enduranceWasLooping = t.looping;
+    enduranceOldLoop = t.getLoopRange();
+
+    // Il brano ricomincia finche' la prova non finisce
+    if (! t.looping)
+    {
+        t.setLoopRange ({ te::TimePosition(), edit->tempoSequence.toTime (arrangement::getEndOfContent (*edit)) });
+        t.looping = true;
+    }
+
+    if (! t.isPlaying())
+        t.play (false);
+
+    sampleClock = std::make_unique<endurance::SampleClock> (engine.getDeviceManager().deviceManager);
+    enduranceTest = std::make_unique<endurance::Test> (te::EditFileOperations (*edit).getEditFile().getFileNameWithoutExtension(),
+                                                       seconds, takeSample(), juce::Time::getCurrentTime());
+    juce::Desktop::setScreenSaverEnabled (false);
+    showDiagnostics();
+}
+
+std::unique_ptr<endurance::Test> MainComponent::endEnduranceTest()
+{
+    sampleClock = nullptr;
+    juce::Desktop::setScreenSaverEnabled (true);
+
+    if (edit != nullptr)
+    {
+        if (edit->getTransport().isPlaying())
+            stopTransport (false);
+
+        if (! enduranceWasLooping)
+        {
+            edit->getTransport().looping = false;
+            edit->getTransport().setLoopRange (enduranceOldLoop);
+        }
+    }
+
+    return std::move (enduranceTest);
+}
+
+void MainComponent::updateEnduranceTest()
+{
+    if (enduranceTest == nullptr)
+        return;
+
+    enduranceTest->update (takeSample());
+    diagnosticsPanel.setTest (enduranceTest->getVerdict(), enduranceTest->isRunning());
+
+    if (enduranceTest->isRunning())
+        return;
+
+    const auto test = endEnduranceTest();
+    const auto report = test->createReport() + "\n" + monitor.createReport (juce::Time::getCurrentTime());
+    auto file = getProjectsFolder().getChildFile ("Rapporti")
+                    .getNonexistentChildFile ("Prova " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H.%M"), ".txt", false);
+    const bool saved = file.getParentDirectory().createDirectory().wasOk() && file.replaceWithText (report);
+
+    ask ("Prova di durata", test->getVerdict() + "\n\n" + (saved ? "Rapporto salvato in " + file.getFullPathName()
+                                                                 : juce::String ("Il rapporto non si salva: copialo da qui")),
+         { "Copia rapporto", "OK" }, [this, report] (int choice)
+    {
+        if (diagnosticsPanel.isVisible())
+            diagnosticsPanel.grabKeyboardFocus();
+
+        if (choice == 0)
+            juce::SystemClipboard::copyTextToClipboard (report);
+    });
 }
 
 void MainComponent::showAudioSettings()

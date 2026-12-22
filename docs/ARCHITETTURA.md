@@ -50,6 +50,12 @@ Un plugin isolato gira in `ondaria-plugin-scanner --host`. L'audio passa da una 
 - JACK è attivo solo nell'app su Linux (`JUCE_JACK`); la libreria si carica all'avvio se c'è. Il server decide buffer e frequenza. Il driver di JUCE non avvisa quando il server cambia buffer: lo nota la diagnostica. Il motore suona lo stesso con il buffer nuovo; la scheda si riapre, per ricalcolare le latenze, appena il trasporto è fermo.
 - Se il server o la scheda si ferma, l'app avvisa e resta aperta; "Riapri la scheda" ripristina le ultime impostazioni che hanno funzionato (JUCE le dimentica dopo un'apertura fallita).
 
+## Sessioni di riferimento e prova di durata
+
+- `src/session/Reference.*` costruisce i progetti di riferimento. L'audio è generato dal codice (nessun campione di terzi) e finisce in `Riferimento/` accanto al progetto. Mancano accordatore, de-esser, gate, amplificatore, cabinet, limiter e la sessione live: servono device che Ondaria non ha ancora.
+- `src/session/Endurance.*` decide l'esito della prova di durata. Una prova vale solo se arriva in fondo con la stessa scheda, frequenza e buffer. Oltre alle interruzioni della diagnostica confronta i campioni chiesti dalla scheda con l'orologio, così si vede anche un driver che si blocca senza segnalarlo. Misura CPU, memoria del processo e la pausa più lunga dell'interfaccia.
+- I percorsi relativi dell'audio si risolvono già durante l'apertura (`session::loadEdit`): le clip cercano il loro file mentre si crea l'`Edit`.
+
 ## Prossimi passi dell'host
 
 - Plugin in processi separati anche durante la riproduzione (memoria condivisa per l'audio), scelti per singolo plugin.
