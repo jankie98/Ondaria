@@ -37,7 +37,7 @@ Un plugin isolato gira in `ondaria-plugin-scanner --host`. L'audio passa da una 
 
 - Uscita non pronta in tempo: silenzio per quel pezzo, poi si riprende.
 - Coda piena: si perdono audio e note nuove, ma note da spegnere e pedali da alzare arrivano appena c'è posto.
-- Processo morto: la DAW se ne accorge in circa un secondo. Nessuna risposta per 5 secondi (15 per la prima dopo la preparazione e nei render): il plugin è considerato bloccato e il suo processo viene chiuso. Caricare uno stato non conta come blocco.
+- Processo morto: un gestore dei crash avvisa la DAW attraverso la memoria condivisa, quindi se ne accorge al blocco dopo. Se il gestore non parte (per esempio un `abort()` su Windows) lo si scopre dal canale di controllo o dal limite qui sotto. Nessuna risposta per 5 secondi (15 per la prima dopo la preparazione e nei render): il plugin è considerato bloccato e il suo processo viene chiuso. Caricare uno stato non conta come blocco.
 - Limite: il segnale "Dry" che Tracktion mescola accanto al plugin non è ritardato, come per ogni plugin con latenza.
 
 ## Prossimi passi dell'host

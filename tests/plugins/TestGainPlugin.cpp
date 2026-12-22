@@ -215,7 +215,11 @@ const clap_plugin_t* createPlugin (const clap_host_t* host)
             applyEvent (t, proc->in_events->get (proc->in_events, i), proc->out_events);
 
        #ifdef SONORA_TEST_CRASH_ON_PROCESS
-        // Variante per i test dei plugin isolati: con il gain oltre 1,5 va in crash
+        // Variante per i test dei plugin isolati: con il gain oltre 1,5 va in crash,
+        // oltre 1,9 con un accesso a memoria non valida
+        if (t.gain > 1.9)
+            *static_cast<volatile int*> (nullptr) = 1;
+
         if (t.gain > 1.5)
             std::abort();
        #endif

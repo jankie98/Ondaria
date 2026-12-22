@@ -29,7 +29,8 @@
     reale non conta, la DAW aspetta (con "waiting" e il semaforo "risposta").
 
     Se il processo muore o non risponde per qualche secondo, il plugin e' perso: la
-    DAW manda silenzio al suo posto, avvisa e continua.
+    DAW manda silenzio al suo posto, avvisa e continua. Prima di morire il processo alza
+    "crashed", se ci riesce: cosi' la DAW se ne accorge al blocco dopo.
 */
 namespace sonora::sandbox::protocol
 {
@@ -92,6 +93,7 @@ namespace sonora::sandbox::protocol
         uint32_t magic;
         std::atomic<uint32_t> written;   ///< posti riempiti dalla DAW
         std::atomic<uint32_t> done;      ///< posti finiti dal plugin
+        std::atomic<uint32_t> crashed;   ///< il plugin sta morendo: lo scrive il gestore dei crash
         std::atomic<uint32_t> waiting;   ///< la DAW aspetta "risposta" (solo offline)
         Slot slots[numSlots];
     };

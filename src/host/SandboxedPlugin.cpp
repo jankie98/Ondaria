@@ -13,8 +13,16 @@
 #include <array>
 #include <bitset>
 #include <chrono>
+#include <csignal>
 #include <cstdlib>
 #include <thread>
+
+#if JUCE_WINDOWS
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+#endif
 
 namespace sonora::sandbox
 {
@@ -592,7 +600,7 @@ private:
         const auto written = block->written.load (std::memory_order_relaxed);
         collectFinished (written);
 
-        if (connection->dead || isStuck (written))
+        if (connection->dead || block->crashed.load (std::memory_order_relaxed) != 0 || isStuck (written))
             markCrashed();
 
         if (written - block->done.load (std::memory_order_acquire) < (uint32_t) proto::numSlots)
@@ -853,7 +861,7 @@ private:
                 last = now;
                 since = juce::Time::getMillisecondCounter();
             }
-            else if (connection->dead || juce::Time::getMillisecondCounter() - since > firstAnswerMs)
+            else if (connection->dead || block->crashed.load() != 0 || juce::Time::getMillisecondCounter() - since > firstAnswerMs)
             {
                 return false;
             }
@@ -1122,6 +1130,45 @@ public:
     const proto::Slot* block = nullptr;   ///< il pezzo che si sta elaborando
 };
 
+/** Dove il gestore dei crash avvisa la DAW. Nel gestore si puo' solo scrivere un atomico. */
+std::atomic<std::atomic<uint32_t>*> crashFlag { nullptr };
+
+void raiseCrashFlag()
+{
+    if (auto* flag = crashFlag.load())
+        flag->store (1);
+}
+
+#if JUCE_WINDOWS
+LONG WINAPI handleCrash (EXCEPTION_POINTERS*)
+{
+    raiseCrashFlag();
+    TerminateProcess (GetCurrentProcess(), 1);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+#else
+void handleCrash (int signal)
+{
+    // Avvisata la DAW, il processo muore come avrebbe fatto (anche col suo core dump)
+    raiseCrashFlag();
+    std::signal (signal, SIG_DFL);
+    std::raise (signal);
+}
+#endif
+
+/** Da ripetere dopo il caricamento: alcuni plugin mettono un gestore loro. */
+void installCrashHandler (std::atomic<uint32_t>& flag)
+{
+    crashFlag = &flag;
+
+   #if JUCE_WINDOWS
+    SetUnhandledExceptionFilter (handleCrash);
+   #else
+    for (int signal : { SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL })
+        std::signal (signal, handleCrash);
+   #endif
+}
+
 class HostWorker final : public juce::ChildProcessWorker,
                          private juce::Thread,
                          private juce::Timer,
@@ -1132,6 +1179,7 @@ public:
 
     ~HostWorker() override
     {
+        crashFlag = nullptr;
         stopTimer();
         stopThread (2000);
         window.reset();
@@ -1201,6 +1249,7 @@ private:
             return fail (v, "Memoria condivisa non raggiungibile");
 
         block = static_cast<proto::SharedBlock*> (region->getData());
+        installCrashHandler (block->crashed);
 
         if (block->magic != proto::magicValue)
             return fail (v, "Memoria condivisa non valida");
@@ -1261,6 +1310,7 @@ private:
         }
 
         lastLatency = instance->getLatencySamples();
+        installCrashHandler (block->crashed);
         reply (v, info);
         startThread (juce::Thread::Priority::highest);
         startTimerHz (30);

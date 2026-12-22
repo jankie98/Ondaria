@@ -285,7 +285,15 @@ struct SandboxTests final : public juce::UnitTest
                 }
 
                 expect (sandbox::hasCrashed (fragile.get()));
-                expect (juce::Time::getMillisecondCounter() - start < 4500);
+                // Un abort() su Windows non passa dal gestore dei crash e il sistema puo' trattenere il
+                // processo: li' vale il limite dei plugin bloccati, 5 secondi
+               #if JUCE_WINDOWS
+                const juce::uint32 limit = 8000;
+               #else
+                const juce::uint32 limit = 1000;
+               #endif
+                const auto elapsed = juce::Time::getMillisecondCounter() - start;
+                expect (elapsed < limit, juce::String (elapsed) + " ms");
                 logMessage ("Crash rilevato in " + juce::String (juce::Time::getMillisecondCounter() - start) + " ms");
 
                 buffer.setSample (0, 0, 0.5f);
@@ -302,6 +310,35 @@ struct SandboxTests final : public juce::UnitTest
             }
 
             sandbox::setCrashCallback (nullptr);
+        }
+
+        beginTest ("Un accesso a memoria non valida si nota subito, su ogni sistema");
+        {
+            juce::String loadError;
+            auto fragile = sandbox::createIsolatedInstance (describe (processCrashPlugin), rate, block, loadError, hostExecutable);
+            expect (fragile != nullptr, loadError);
+
+            if (fragile != nullptr)
+            {
+                fragile->prepareToPlay (rate, block);
+                fragile->getParameters()[0]->setValueNotifyingHost (1.0f);   // gain 2
+                juce::AudioBuffer<float> buffer (2, block);
+                juce::MidiBuffer midi;
+                const auto start = juce::Time::getMillisecondCounter();
+
+                for (int i = 0; i < 1000 && ! sandbox::hasCrashed (fragile.get()); ++i)
+                {
+                    buffer.clear();
+                    fragile->processBlock (buffer, midi);
+                    juce::Thread::sleep (5);
+                }
+
+                const auto elapsed = juce::Time::getMillisecondCounter() - start;
+                expect (sandbox::hasCrashed (fragile.get()));
+                expect (elapsed < 2000, juce::String (elapsed) + " ms");
+                logMessage ("Accesso non valido rilevato in " + juce::String (elapsed) + " ms");
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+            }
         }
 
         beginTest ("Un plugin lento o bloccato non fa mai aspettare il thread audio");
