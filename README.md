@@ -33,6 +33,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Se una traccia sta suonando le clip della session, il pulsante "Torna all'arrangement" la riporta alla linea del tempo.
 - **Registrazione:**
   - Ogni traccia ha un ingresso (tutti gli ingressi MIDI, un ingresso audio o nessuno), scelto dal menu della traccia, e un pulsante di armamento accanto a M e S.
+  - Gli ingressi audio si scelgono a coppie (stereo) o uno per uno (mono): una chitarra sull'ingresso 1 si sente al centro e si registra in mono, e due tracce possono usare insieme i due ingressi della stessa coppia.
   - La traccia selezionata con ingresso MIDI è armata in automatico (cerchio più tenue): la tastiera la suona e la registra subito.
   - F9 o il pulsante rosso registra nell'arrangement sulle tracce armate.
   - Session: sulle tracce armate gli slot vuoti mostrano un cerchio. Cliccalo per registrare dal prossimo punto di quantizzazione; cliccalo di nuovo per fermarti a tempo: la clip parte subito in loop.
@@ -56,6 +57,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Accordatore cromatico: nota, cent e corda più vicina, con il La regolabile e "Muto" per accordare in silenzio. Riconosce una corda alla volta, non gli accordi.
   - Noise Gate: soglia da trascinare sul disegno, isteresi, tenuta e riduzione regolabile.
 - **Manopole uguali per tutti i device e i plugin:** Maiusc per la regolazione fine, doppio clic per il valore iniziale (segnato da un puntino), rotella, clic sul numero per scriverlo. Ctrl+Z annulla anche i movimenti delle manopole.
+- **Preset dei device:** la cartella nell'intestazione del device (o il clic destro) salva le impostazioni con un nome e le richiama in qualsiasi progetto. "Valori iniziali" riporta tutto com'era all'inizio, e Ctrl+Z annulla in un colpo solo. Valgono per i device di Ondaria e per quelli integrati; i plugin esterni usano i loro. Ogni preset è un piccolo file, quindi si copia e si condivide.
 - **Device che si vedono:** l'EQ mostra la sua curva con un punto per banda da trascinare (rotella per la larghezza, doppio clic per azzerare), il filtro la curva con la frequenza di taglio, il compressore la curva ingresso/uscita con la soglia da trascinare. Delay, riverbero, chorus, phaser e synth mostrano ripetizioni, coda, LFO in movimento e inviluppo.
 - **Animazioni e colore:** la testina scorre fluida in arrangement e piano roll, le clip si illuminano quando partono e pulsano a tempo, i pannelli si aprono con una transizione morbida. Il colore della traccia segue la traccia ovunque: intestazioni, fader, mixer, device e corsie. I meter tengono il picco per un attimo prima di farlo scendere.
 - **Progetti:** nuovo, apri, salva, salva con nome. Ogni modifica si annulla con Ctrl+Z.

@@ -86,6 +86,10 @@ private:
     void chainClicked (tracktion::RackType&, int chain);
     void showDeviceMenu (tracktion::Plugin&);
     void showRackMenu (tracktion::Plugin&);
+    juce::PopupMenu presetMenu (tracktion::Plugin&);
+    void askPresetName (tracktion::Plugin::Ptr, const juce::String& initialName = {});
+    void savePreset (tracktion::Plugin::Ptr, const juce::String& name, bool replace);
+    void ask (const juce::String& title, const juce::String& message, const juce::String& action, std::function<void()>);
     void clearTarget();
     tracktion::Plugin* targetRackInstance() const;
 

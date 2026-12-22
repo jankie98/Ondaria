@@ -9,6 +9,7 @@
 #include <tracktion_engine/tracktion_engine.h>
 #include "PluginWindow.h"
 #include "TaskOverlay.h"
+#include "session/AudioInputs.h"
 
 namespace sonora
 {
@@ -42,7 +43,7 @@ public:
     }
 };
 
-class SonoraEngineBehaviour final : public tracktion::EngineBehaviour
+class SonoraEngineBehaviour final : public recording::AudioInputBehaviour
 {
 public:
     // La scansione fuori processo la fa il nostro IsolatedPluginScanner.

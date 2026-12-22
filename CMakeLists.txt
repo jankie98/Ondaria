@@ -111,6 +111,10 @@ set (SONORA_SESSION_SOURCES
     src/session/Notes.h
     src/session/ParameterEdit.cpp
     src/session/ParameterEdit.h
+    src/session/AudioInputs.cpp
+    src/session/AudioInputs.h
+    src/session/Presets.cpp
+    src/session/Presets.h
     src/session/Automation.cpp
     src/session/Automation.h
     src/session/Freeze.cpp

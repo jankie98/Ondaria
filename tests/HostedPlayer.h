@@ -56,7 +56,7 @@ public:
             if (sine)
                 for (int i = 0; i < num; ++i)
                     for (int ch = 0; ch < 2; ++ch)
-                        buffer.setSample (ch, i, 0.5f * std::sin (juce::MathConstants<float>::twoPi * 220.0f
+                        buffer.setSample (ch, i, inputLevels[(size_t) ch] * std::sin (juce::MathConstants<float>::twoPi * 220.0f
                                                                    * (float) (samplePos + i) / (float) params.sampleRate));
 
             juce::MidiBuffer midi;
@@ -73,6 +73,10 @@ public:
 
             hosted.processBlock (buffer, midi);
             outputPeak = std::max (outputPeak, buffer.getMagnitude (0, num));
+
+            for (int ch = 0; ch < 2; ++ch)
+                channelPeaks[(size_t) ch] = std::max (channelPeaks[(size_t) ch], buffer.getMagnitude (ch, 0, num));
+
             done += num;
             samplePos += num;
 
@@ -91,6 +95,8 @@ public:
 
     std::function<void()> afterBlock;
     float outputPeak = 0.0f;   ///< picco dell'uscita dall'ultimo azzeramento
+    std::array<float, 2> channelPeaks {};               ///< lo stesso, per canale
+    std::array<float, 2> inputLevels { 0.5f, 0.5f };    ///< ampiezza del seno sui due ingressi
     te::Engine& engine;
     te::HostedAudioDeviceInterface& hosted;
     te::HostedAudioDeviceInterface::Parameters params;

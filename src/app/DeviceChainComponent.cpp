@@ -11,6 +11,7 @@
 #include "PluginIsolation.h"
 #include "Settings.h"
 #include "Widgets.h"
+#include "session/Presets.h"
 #include "session/Racks.h"
 
 namespace te = tracktion;
@@ -87,6 +88,15 @@ public:
         openButton.onClick = [this] { plugin->showWindowExplicitly(); };
         openButton.setVisible (hasWindow (*plugin));
 
+        presetButton.setIconColour (colours::textDim);
+        presetButton.setTooltip ("Preset: salva e richiama le impostazioni di questo device");
+        presetButton.onClick = [this]
+        {
+            if (onPresets != nullptr)
+                onPresets (presetButton);
+        };
+        presetButton.setVisible (presets::canHavePresets (*plugin));
+
         removeButton.setIconColour (colours::textDim);
         removeButton.onClick = [this]
         {
@@ -105,6 +115,7 @@ public:
         addAndMakeVisible (powerButton);
         addAndMakeVisible (removeButton);
         addChildComponent (openButton);
+        addChildComponent (presetButton);
 
         if (auto external = dynamic_cast<te::ExternalPlugin*> (plugin.get()))
         {
@@ -151,6 +162,7 @@ public:
 
     std::function<void (const juce::ModifierKeys&)> onClick;
     std::function<void()> onMenu;
+    std::function<void (juce::Component&)> onPresets;
 
     void setSelected (bool s)
     {
@@ -223,7 +235,7 @@ public:
 
         auto header = getLocalBounds().reduced (12, 10).removeFromTop (24);
         header.removeFromLeft (26);
-        header.removeFromRight (26 + (openButton.isVisible() ? 50 + 6 : 4));
+        header.removeFromRight (26 + (openButton.isVisible() ? 50 + 6 : 4) + (presetButton.isVisible() ? 24 : 0));
 
         auto badgeWidth = (int) juce::GlyphArrangement::getStringWidth (fonts::mono (10.0f), format) + 12;
         auto badge = header.removeFromRight (badgeWidth).withSizeKeepingCentre (badgeWidth, 18);
@@ -267,6 +279,10 @@ public:
         auto header = r.removeFromTop (24);
         powerButton.setBounds (header.removeFromLeft (24));
         removeButton.setBounds (header.removeFromRight (24));
+
+        if (presetButton.isVisible())
+            presetButton.setBounds (header.removeFromRight (24));
+
         header.removeFromRight (4);
         openButton.setBounds (header.removeFromRight (50).withSizeKeepingCentre (50, 22));
 
@@ -309,6 +325,7 @@ private:
     bool selected = false, isolated = false;
     IconButton powerButton { "Attiva/disattiva", icons::power() };
     FlatButton openButton { "Apri", 11.5f };
+    IconButton presetButton { "Preset", icons::folder() };
     IconButton removeButton { "Rimuovi", icons::close() };
     juce::OwnedArray<ParameterControl> knobs;
     std::unique_ptr<DeviceVisualiser> visualiser;
@@ -1026,6 +1043,10 @@ void DeviceChainComponent::rebuild()
                 deviceClicked (*ptr, mods);
         };
         box->onMenu = [this, ptr] { showDeviceMenu (*ptr); };
+        box->onPresets = [this, ptr] (juce::Component& button)
+        {
+            presetMenu (*ptr).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (button));
+        };
         box->setSelected (rack == nullptr && selection.contains (p->itemID));
 
         // I device congelati sono fermi: si vedono ma non si toccano
@@ -1310,6 +1331,10 @@ void DeviceChainComponent::showDeviceMenu (te::Plugin& p)
             m.addItem ("Apri", [ptr] { ptr->showWindowExplicitly(); });
 
         addIsolationItems (m, p);
+
+        if (presets::canHavePresets (p))
+            m.addSubMenu ("Preset", presetMenu (p));
+
         m.addSeparator();
         m.addItem ("Rimuovi dalla catena", [ptr, r]
         {
@@ -1328,11 +1353,110 @@ void DeviceChainComponent::showDeviceMenu (te::Plugin& p)
         m.addItem (count > 1 ? "Raggruppa i " + juce::String (count) + " device in un rack" : juce::String ("Metti in un rack"),
                    [this] { groupSelection(); });
         addIsolationItems (m, p);
+
+        if (presets::canHavePresets (p))
+            m.addSubMenu ("Preset", presetMenu (p));
+
         m.addSeparator();
         m.addItem ("Rimuovi", [ptr] { undoable (ptr->edit, "Rimuovi device", [&] { ptr->deleteFromParent(); }); });
     }
 
     m.showMenuAsync (juce::PopupMenu::Options());
+}
+
+//==============================================================================
+juce::PopupMenu DeviceChainComponent::presetMenu (te::Plugin& p)
+{
+    juce::PopupMenu m, toDelete;
+    te::Plugin::Ptr ptr (&p);
+    const auto list = presets::getPresets (p);
+
+    for (auto& preset : list)
+    {
+        m.addItem (preset.name, [this, ptr, preset]
+        {
+            if (! canEdit())
+                return;
+
+            juce::Result r = juce::Result::ok();
+            undoable (ptr->edit, "Carica preset", [&] { r = presets::load (*ptr, preset.file); });
+            status (r.wasOk() ? "Preset caricato: " + preset.name : r.getErrorMessage());
+        });
+
+        toDelete.addItem (preset.name, [this, preset]
+        {
+            ask ("Eliminare il preset?", "\"" + preset.name + juce::String::fromUTF8 ("\" non sar\xc3\xa0 pi\xc3\xb9 disponibile in nessun progetto. "
+                                                                             "I device che lo hanno gi\xc3\xa0 caricato non cambiano."), "Elimina", [this, preset]
+            {
+                const bool done = preset.file.moveToTrash() || preset.file.deleteFile();
+                status (done ? "Preset eliminato: " + preset.name : "Non riesco a eliminare " + preset.file.getFullPathName());
+            });
+        });
+    }
+
+    if (list.empty())
+        m.addItem ("Nessun preset salvato", false, false, nullptr);
+
+    m.addSeparator();
+    m.addItem ("Salva come preset...", [this, ptr] { askPresetName (ptr); });
+    m.addItem ("Valori iniziali", [this, ptr]
+    {
+        if (canEdit())
+            undoable (ptr->edit, "Valori iniziali", [&] { presets::reset (*ptr); });
+    });
+
+    if (! list.empty())
+    {
+        m.addSubMenu ("Elimina un preset", toDelete);
+        m.addItem ("Apri la cartella dei preset", [folder = presets::getFolder (p)] { folder.revealToUser(); });
+    }
+
+    return m;
+}
+
+void DeviceChainComponent::askPresetName (te::Plugin::Ptr plugin, const juce::String& initialName)
+{
+    auto* window = new juce::AlertWindow ("Salva preset", "Nome del preset per " + plugin->getName() + ":",
+                                          juce::MessageBoxIconType::NoIcon, this);
+    window->addTextEditor ("nome", initialName);
+    window->addButton ("Salva", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    window->addButton ("Annulla", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+
+    window->enterModalState (true, juce::ModalCallbackFunction::create (
+        [safe = juce::Component::SafePointer<DeviceChainComponent> (this), window, plugin] (int result)
+    {
+        if (safe != nullptr && result == 1)
+            safe->savePreset (plugin, window->getTextEditorContents ("nome"), false);
+    }), true);
+
+    // Si scrive subito, senza cliccare nella casella
+    if (auto* editor = window->getTextEditor ("nome"))
+        editor->grabKeyboardFocus();
+}
+
+void DeviceChainComponent::savePreset (te::Plugin::Ptr plugin, const juce::String& name, bool replace)
+{
+    if (const auto file = presets::getFileFor (*plugin, name); ! replace && file.existsAsFile())
+        return ask ("Sostituire il preset?", juce::String::fromUTF8 ("Esiste gi\xc3\xa0 un preset \"") + file.getFileNameWithoutExtension() + "\".", "Sostituisci",
+                    [this, plugin, name] { savePreset (plugin, name, true); });
+
+    const auto r = presets::save (*plugin, name);
+    status (r.wasOk() ? "Preset salvato: " + presets::getFileFor (*plugin, name).getFileNameWithoutExtension() : r.getErrorMessage());
+}
+
+void DeviceChainComponent::ask (const juce::String& title, const juce::String& message, const juce::String& action,
+                                std::function<void()> onYes)
+{
+    auto* window = new juce::AlertWindow (title, message, juce::MessageBoxIconType::NoIcon, this);
+    window->addButton (action, 1, juce::KeyPress (juce::KeyPress::returnKey));
+    window->addButton ("Annulla", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+
+    window->enterModalState (true, juce::ModalCallbackFunction::create (
+        [safe = juce::Component::SafePointer<DeviceChainComponent> (this), onYes] (int result)
+    {
+        if (safe != nullptr && result == 1)
+            onYes();
+    }), true);
 }
 
 void DeviceChainComponent::showRackMenu (te::Plugin& p)
