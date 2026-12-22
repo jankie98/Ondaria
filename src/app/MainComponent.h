@@ -12,6 +12,8 @@
 #include "CommandPalette.h"
 #include "ExportPanel.h"
 #include "DiagnosticsPanel.h"
+#include "session/Endurance.h"
+#include "session/Reference.h"
 #include "DeviceChainComponent.h"
 #include "AudioClipEditor.h"
 #include "PianoRoll.h"
@@ -98,6 +100,13 @@ private:
     void showExport();
     void showDiagnostics();
     void updateDiagnostics();
+
+    /** Sessioni di riferimento e prova di durata. */
+    void createReference (reference::Kind);
+    void startEnduranceTest (double seconds);
+    void updateEnduranceTest();
+    std::unique_ptr<endurance::Test> endEnduranceTest();
+    endurance::Sample takeSample() const;
     void status (const juce::String&);
 
     tracktion::Engine& engine;
@@ -122,6 +131,10 @@ private:
     ExportPanel exportPanel;
     diagnostics::Monitor monitor;
     diagnostics::DeviceRestarter restarter;
+    std::unique_ptr<endurance::SampleClock> sampleClock;    // solo durante la prova
+    std::unique_ptr<endurance::Test> enduranceTest;
+    bool enduranceWasLooping = false;
+    tracktion::TimeRange enduranceOldLoop;
     DiagnosticsPanel diagnosticsPanel { monitor };
 
     IconButton keyboardButton { "Tastiera MIDI su schermo", icons::keyboard() };

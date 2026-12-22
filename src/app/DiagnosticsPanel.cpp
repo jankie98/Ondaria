@@ -59,6 +59,13 @@ void DiagnosticsPanel::show()
     grabKeyboardFocus();
 }
 
+void DiagnosticsPanel::setTest (const juce::String& text, bool running)
+{
+    testText = text;
+    resetButton.setEnabled (! running);
+    resetButton.setAlpha (running ? 0.4f : 1.0f);
+}
+
 void DiagnosticsPanel::refresh()
 {
     reopenButton.setVisible (! monitor.getReading().running);
@@ -117,6 +124,12 @@ void DiagnosticsPanel::paint (juce::Graphics& g)
                             : interruptions == 1 ? juce::String ("1 interruzione dell'audio")
                                                  : juce::String (interruptions) + " interruzioni dell'audio",
                 header, juce::Justification::bottomLeft, true);
+
+    if (testText.isNotEmpty())
+    {
+        g.setColour (colours::textMid);
+        g.drawText ("Prova di durata. " + testText, header, juce::Justification::bottomRight, true);
+    }
 
     auto row = [&] (const juce::String& label, const juce::String& value, juce::Colour colour)
     {

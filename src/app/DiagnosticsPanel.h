@@ -23,6 +23,9 @@ public:
     void show();
     void dismiss()                                  { setVisible (false); }
 
+    /** Avanzamento o esito della prova di durata, vuoto se non c'e'. Mentre gira non si azzera niente. */
+    void setTest (const juce::String& text, bool running);
+
     /** Il monitor ha una lettura nuova. */
     void refresh();
 
@@ -38,6 +41,7 @@ private:
     juce::Rectangle<int> panelArea() const;
 
     diagnostics::Monitor& monitor;
+    juce::String testText;
     FlatButton settingsButton { "Impostazioni audio", 12.5f }, reopenButton { "Riapri la scheda", 12.5f },
                copyButton { "Copia rapporto", 12.5f }, resetButton { "Azzera", 12.5f }, closeButton { "Chiudi", 12.5f };
 };

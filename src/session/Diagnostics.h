@@ -12,7 +12,8 @@
 
     Le interruzioni hanno tre origini, contate a parte perche' si curano in modo diverso:
     - il driver ha segnalato un XRUN (JACK e ALSA): anche altri programmi o il sistema;
-    - un blocco e' stato elaborato in piu' tempo di quanto dura: il progetto pesa troppo;
+    - un blocco e' stato elaborato in piu' tempo di quanto dura: il progetto pesa
+      troppo per quel buffer, o il sistema non da' la precedenza all'audio;
     - un plugin isolato non ha consegnato in tempo: al suo posto c'e' stato silenzio.
 */
 namespace sonora::diagnostics

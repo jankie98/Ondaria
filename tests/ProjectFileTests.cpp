@@ -267,6 +267,31 @@ struct ProjectFileTests final : public juce::UnitTest
             expect (opened.edit != nullptr && te::getAudioTracks (*opened.edit).size() == 5);
         }
 
+        beginTest ("Audio importato prima del primo salvataggio: alla riapertura la clip suona");
+        {
+            auto folder = dir.getChildFile ("mai salvato");
+            expect (folder.createDirectory().wasOk());
+            auto f = folder.getChildFile (juce::String ("Nuovo") + pf::extension);
+            auto sample = folder.getChildFile ("campione.wav");
+            writeWav (sample);
+
+            {
+                auto edit = pf::create (engine, f);
+                expect (sonora::arrangement::createClipFromFile (*te::getAudioTracks (*edit)[0], te::BeatPosition(), sample) != nullptr);
+                expect (pf::save (*edit).wasOk());
+            }
+
+            auto opened = pf::open (engine, f);
+            expect (opened.edit != nullptr, opened.error);
+
+            // Il file che la clip suona davvero, non solo quello scritto nel progetto
+            if (opened.edit != nullptr)
+                if (auto wave = dynamic_cast<te::WaveAudioClip*> (te::getAudioTracks (*opened.edit)[0]->getClips().getFirst()))
+                    expectEquals (wave->getAudioFile().getFile().getFullPathName(), sample.getFullPathName());
+                else
+                    expect (false, "la clip non c'e'");
+        }
+
         beginTest ("Una copia in un'altra cartella ritrova tutto l'audio");
         {
             const auto home = dir.getChildFile ("canzone/progetto");

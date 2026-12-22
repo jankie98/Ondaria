@@ -126,6 +126,10 @@ set (SONORA_SESSION_SOURCES
     src/session/Tasks.h
     src/session/Diagnostics.cpp
     src/session/Diagnostics.h
+    src/session/Endurance.cpp
+    src/session/Endurance.h
+    src/session/Reference.cpp
+    src/session/Reference.h
     src/session/Export.cpp
     src/session/Export.h
     src/session/Capture.cpp

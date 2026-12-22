@@ -80,6 +80,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 - **Tastiera MIDI su schermo** per suonare gli strumenti anche senza controller.
 - **JACK e PipeWire (Linux):** oltre ad ALSA, nelle impostazioni audio si può scegliere JACK. Con PipeWire serve la sua libreria JACK (su Arch il pacchetto `pipewire-jack`). Il buffer lo decide il server.
 - **Diagnostica audio:** clic su CPU in alto a destra, o dal menu. Mostra scheda, buffer, latenza dichiarata, carico e le interruzioni dell'audio con l'ora e la causa (XRUN del driver, progetto troppo pesante, plugin isolato in ritardo). La scritta CPU diventa rossa per qualche secondo dopo un'interruzione. "Copia rapporto" mette tutto negli appunti.
+- **Prove di riferimento** (menu, o palette): creano una sessione acustica o elettrica con suoni sintetici, effetti, mandate e automazioni, sempre uguale, per confrontare computer e versioni. La prova di durata fa suonare il progetto aperto per 5 minuti o un'ora e scrive in `Documenti/Ondaria/Rapporti` se l'audio si è interrotto. L'obiettivo è un'ora a 48 kHz e 128 campioni senza interruzioni.
 - **Registrazione che si vede mentre suoni:** durante la registrazione la clip rossa mostra subito la forma d'onda dell'audio in arrivo, o le note MIDI che stai suonando (quelle tenute si allungano in tempo reale), sia nell'arrangement sia negli slot della session view.
 - **Zoom che cambia il dettaglio:** con la griglia "auto" la quantizzazione segue lo zoom (da gruppi di battute fino a 1/32) e il pulsante mostra quella in uso. Il righello aggiunge i movimenti ("3.2") quando c'è spazio; le clip molto strette diventano blocchi di colore e, zoomando, le note mostrano la velocity.
 - **Barra informazioni:** passando sopra clip, slot, tracce e pulsanti, la barra in basso spiega cosa fa quell'elemento e con quali tasti (come la Info View di altri DAW). I pulsanti hanno anche il tooltip.
@@ -140,6 +141,13 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 .\build\Sonora_artefacts\Release\Ondaria.exe
 ```
+
+**Prova di un'ora (Linux con PipeWire):**
+
+1. Installa la libreria JACK di PipeWire e dai all'audio la precedenza sugli altri programmi. Su Arch: `sudo pacman -S pipewire-jack realtime-privileges`, poi `sudo gpasswd -a $USER realtime`, e rientra nella sessione.
+2. Imposta 48 kHz e 128 campioni: `pw-metadata -n settings 0 clock.force-rate 48000` e `pw-metadata -n settings 0 clock.force-quantum 128`. Con il valore 0 si torna alla scelta automatica.
+3. In Ondaria: Impostazioni audio, tipo JACK. Dal menu, Prove di riferimento: crea la sessione acustica e avvia la prova, prima da 5 minuti e poi da un'ora.
+4. Il rapporto finisce in `Documenti/Ondaria/Rapporti`.
 
 **Test:** `ctest --test-dir build -C Release --output-on-failure`. I test caricano due plugin CLAP di prova (uno valido e uno che va in crash) e verificano parametri, audio, note, stato, latenza e scansione isolata.
 

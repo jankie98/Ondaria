@@ -102,7 +102,7 @@ juce::String describe (const Event& e)
     switch (e.kind)
     {
         case Kind::driverXrun:      return n + (one ? " interruzione segnalata" : " interruzioni segnalate") + " dal driver (XRUN)";
-        case Kind::slowBlock:       return n + (one ? " blocco elaborato" : " blocchi elaborati") + " troppo tardi: il progetto pesa troppo per questo buffer";
+        case Kind::slowBlock:       return n + (one ? " blocco elaborato" : " blocchi elaborati") + " troppo tardi per questo buffer";
         case Kind::lateIsolated:    return n + (one ? " blocco" : " blocchi") + " in ritardo da un plugin isolato: silenzio al suo posto";
         case Kind::overload:        return "Carico oltre il limite: uscita silenziata per un momento";
         case Kind::deviceChanged:   return "Scheda audio: " + e.detail;
@@ -120,14 +120,18 @@ void Monitor::add (Kind kind, int count, juce::Time now, const juce::String& det
     if (isInterruption (kind))
         lastInterruption = now;
 
-    // Le raffiche stanno in una riga sola
-    if (! events.empty() && events.back().kind == kind && isInterruption (kind)
-        && (now - events.back().last).inSeconds() < 2.0)
-    {
-        events.back().count += count;
-        events.back().last = now;
-        return;
-    }
+    // Le raffiche stanno in una riga sola, anche quando due cause si alternano
+    if (isInterruption (kind))
+        for (auto e = events.rbegin(); e != events.rend() && isInterruption (e->kind); ++e)
+            if (e->kind == kind)
+            {
+                if ((now - e->last).inSeconds() >= 2.0)
+                    break;
+
+                e->count += count;
+                e->last = now;
+                return;
+            }
 
     if (events.size() >= maxEvents)
         events.erase (events.begin());
