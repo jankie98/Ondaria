@@ -365,17 +365,24 @@ struct RackTests final : public juce::UnitTest
             const auto one = renderRms ("uno-strumento");
             expectGreaterThan (one, 0.02f);
 
-            racks::insertPlugin (r, racks::addChain (r), newSynth());
-            // Due 4OSC uguali ma con fasi libere: la somma cambia da un render all'altro,
-            // quindi si controlla ogni strato da solo (la somma la provano le catene audio).
-            expectGreaterThan (renderRms ("due-strumenti"), 0.02f);
+            // Il 4OSC parte ogni volta con una fase diversa: due strati alla stessa nota possono
+            // anche annullarsi. Un'ottava sopra, la somma non dipende dalla fase.
+            auto octaveUp = newSynth();
+
+            if (auto osc = dynamic_cast<te::FourOscPlugin*> (octaveUp.get()))
+                osc->oscParams[0]->tune->setParameter (12.0f, juce::sendNotification);
+
+            racks::insertPlugin (r, racks::addChain (r), octaveUp);
+            const auto both = renderRms ("due-strumenti");
 
             racks::setChainSoloed (r, 0, true);
             expectWithinAbsoluteError (renderRms ("primo-strato"), one, 0.05f * one);
             racks::setChainSoloed (r, 0, false);
 
             racks::setChainMuted (r, 0, true);
-            expectWithinAbsoluteError (renderRms ("un-solo-strato"), one, 0.05f * one);
+            const auto other = renderRms ("un-solo-strato");
+            expectGreaterThan (other, 0.02f);
+            expectWithinAbsoluteError (both, std::sqrt (one * one + other * other), 0.05f * both);
 
             racks::setChainMuted (r, 1, true);
             expectLessThan (renderRms ("tutto-muto"), 0.001f);
