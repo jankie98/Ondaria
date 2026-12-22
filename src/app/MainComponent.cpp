@@ -255,7 +255,17 @@ void MainComponent::setEdit (std::unique_ptr<te::Edit> newEdit)
 void MainComponent::projectOpened (std::unique_ptr<te::Edit> e)
 {
     setEdit (std::move (e));
-    status ("Progetto: " + te::EditFileOperations (*edit).getEditFile().getFileNameWithoutExtension());
+    status ("Progetto: " + te::EditFileOperations (*edit).getEditFile().getFileNameWithoutExtension() + leftOffText());
+}
+
+juce::String MainComponent::leftOffText() const
+{
+    const int off = edit != nullptr ? isolation::countLeftOff (*edit) : 0;
+
+    if (off == 0)
+        return {};
+
+    return ". " + juce::String (off) + (off == 1 ? " plugin spento: non parte" : " plugin spenti: non partono") + " nel processo separato";
 }
 
 void MainComponent::openProject (const juce::File& file)
@@ -915,7 +925,7 @@ void MainComponent::setIsolationPolicy (sandbox::Policy p)
     if (reloaded > 0)
         text << " (" << reloaded << (reloaded == 1 ? " plugin ricaricato)" : " plugin ricaricati)");
 
-    status (text);
+    status (text + leftOffText());
 }
 
 void MainComponent::showMainMenu()

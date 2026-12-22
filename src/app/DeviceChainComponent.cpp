@@ -248,7 +248,14 @@ public:
         {
             format = external->desc.pluginFormatName;
 
-            if (external->getAudioPluginInstance() == nullptr)
+            if (isolation::isLeftOff (*plugin))
+            {
+                error = "Spento: non parte nel processo separato.\nTasto destro per riprovare.";
+                setTooltip (external->getLoadError() + juce::String::fromUTF8 (". Il plugin doveva girare in un processo separato, quindi "
+                                                                               "Ondaria non lo ha caricato al suo interno. "
+                                                                               "Le sue impostazioni restano nel progetto."));
+            }
+            else if (external->getAudioPluginInstance() == nullptr)
                 error = "Non caricato: " + external->getLoadError();
             else if (isolation::hasCrashed (*plugin))
                 error = juce::String::fromUTF8 ("Si \xc3\xa8 fermato nel suo processo e ora tace. Il progetto non ne risente: "
@@ -1386,17 +1393,19 @@ namespace
     {
         auto external = dynamic_cast<te::ExternalPlugin*> (&p);
 
-        if (external == nullptr || external->getAudioPluginInstance() == nullptr)
+        const bool leftOff = isolation::isLeftOff (p);
+
+        if (external == nullptr || (external->getAudioPluginInstance() == nullptr && ! leftOff))
             return;
 
         te::Plugin::Ptr ptr (&p);
-        const bool isolated = isolation::isIsolated (p);
+        const bool isolated = leftOff || isolation::isIsolated (p);
         const bool chosenMode = sandbox::getPolicy() == sandbox::Policy::chosen;
 
         m.addSeparator();
 
-        if (isolation::hasCrashed (p))
-            m.addItem ("Riavvia il plugin", [ptr]
+        if (leftOff || isolation::hasCrashed (p))
+            m.addItem (leftOff ? "Riprova a caricare il plugin" : "Riavvia il plugin", [ptr]
             {
                 if (auto e = dynamic_cast<te::ExternalPlugin*> (ptr.get()))
                     isolation::reload (*e);
