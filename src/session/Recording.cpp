@@ -64,8 +64,9 @@ std::vector<InputChoice> getInputChoices (te::Edit& e)
     std::vector<InputChoice> choices { { {}, "Nessun ingresso" }, { midiInputID, "Tutti gli ingressi MIDI" } };
 
     for (auto inst : e.getAllInputDevices())
-        if (auto& d = inst->getInputDevice(); isAudio (d) && d.isEnabled())
-            choices.push_back ({ audioPrefix + d.getName(), "Audio: " + d.getName() });
+        if (auto d = dynamic_cast<te::WaveInputDevice*> (&inst->getInputDevice()); d != nullptr && isAudio (*d) && d->isEnabled())
+            choices.push_back ({ audioPrefix + d->getName(),
+                                 "Audio: " + d->getName() + (d->getChannels().size() == 1 ? " (mono)" : " (stereo)") });
 
     return choices;
 }

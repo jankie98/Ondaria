@@ -49,6 +49,8 @@ Un plugin isolato gira in `ondaria-plugin-scanner --host`. L'audio passa da una 
 - `src/dsp/`: il suono. Classi C++ senza JUCE, motore o interfaccia, da riusare in una versione standalone. Niente allocazioni né lock mentre suonano.
 - `src/devices/Device.*`: la base comune. Un device descrive i parametri con `ParameterSpec` (identificatore, unità, intervallo, valore iniziale, tipo); da lì vengono automazione, macro, salvataggio, preset e controllo nell'interfaccia. Identificatori e `xmlTypeName` finiscono nei progetti: non si cambiano.
 - `src/devices/GuitarDevices.*`: Gain, Accordatore, Noise Gate. `registerAll` va chiamato prima di aprire un progetto.
+- `src/session/Presets.*`: i preset dei device, un file XML per preset in `Preset/<tipo di device>/<nome>.ondapreset` nella cartella delle impostazioni. Dentro ci sono i valori dei parametri in unità vere (dB, ms), non lo stato del motore: un parametro aggiunto in futuro prende il suo valore iniziale. Una manopola mossa da una macro resta alla macro.
+- `src/session/AudioInputs.*`: dice al motore quali ingressi offrire, cioè ogni coppia stereo più i suoi due canali da soli. L'ordine e il nome delle coppie non si cambiano: sono scritti nei progetti.
 - `src/app/ParameterControl.*`: l'unico controllo per i parametri, anche dei plugin esterni.
 - `src/session/ParameterEdit.*`: il motore non registra i movimenti dei parametri nella storia di annulla; lo fa `recordChange`, a fine gesto.
 - Il gate non usa `juce::dsp::NoiseGate`, che non ha isteresi né tenuta. Tracktion e JUCE non hanno un rilevatore di altezza: `PitchTracker` usa il metodo McLeod (autocorrelazione normalizzata). L'analisi gira sul thread dell'interfaccia, il thread audio scrive solo in un anello.
