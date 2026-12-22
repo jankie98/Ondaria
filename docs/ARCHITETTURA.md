@@ -31,6 +31,15 @@ Il documento completo con la scelta della base, i progetti valutati e la roadmap
 
 `IsolatedPluginScanner` sostituisce lo scanner di `KnownPluginList`. Per ogni file avvia `ondaria-plugin-scanner --format=... --file=... --output=...` con un timeout di 60 secondi. Crash, timeout o codice di uscita diverso da 0 mettono il file nella lista di esclusione.
 
+## Plugin isolati
+
+Un plugin isolato gira in `ondaria-plugin-scanner --host`. L'audio passa da una coda in memoria condivisa (`src/host/SandboxProtocol.h`): il thread audio della DAW scrive il pezzo, legge le uscite di un blocco fa e non aspetta mai. Quel blocco si somma alla latenza del plugin, e Tracktion riallinea le altre tracce. Nei render offline la DAW aspetta il plugin, quindi il file esportato è sempre completo.
+
+- Uscita non pronta in tempo: silenzio per quel pezzo, poi si riprende.
+- Coda piena: si perdono audio e note nuove, ma note da spegnere e pedali da alzare arrivano appena c'è posto.
+- Processo morto: un gestore dei crash avvisa la DAW attraverso la memoria condivisa, quindi se ne accorge al blocco dopo. Se il gestore non parte (per esempio un `abort()` su Windows) lo si scopre dal canale di controllo o dal limite qui sotto. Nessuna risposta per 5 secondi (15 per la prima dopo la preparazione e nei render): il plugin è considerato bloccato e il suo processo viene chiuso. Caricare uno stato non conta come blocco.
+- Limite: il segnale "Dry" che Tracktion mescola accanto al plugin non è ritardato, come per ogni plugin con latenza.
+
 ## Prossimi passi dell'host
 
 - Plugin in processi separati anche durante la riproduzione (memoria condivisa per l'audio), scelti per singolo plugin.
