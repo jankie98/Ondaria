@@ -150,7 +150,15 @@ int main (int argc, char** argv)
     int failures = 0;
 
     for (int i = 0; i < runner.getNumResults(); ++i)
-        failures += runner.getResult (i)->failures;
+    {
+        const auto* result = runner.getResult (i);
+        failures += result->failures;
+
+        // Su Windows il runner di JUCE scrive solo nel debugger: qui si vede anche nella CI
+        if (result->failures > 0)
+            std::cout << "FALLITO: " << result->unitTestName << " / " << result->subcategoryName << "\n  "
+                      << result->messages.joinIntoString ("\n  ") << std::endl;
+    }
 
     std::cout << (failures == 0 ? "TUTTI I TEST SUPERATI" : "TEST FALLITI: " + std::to_string (failures)) << std::endl;
     return failures == 0 ? 0 : 1;

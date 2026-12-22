@@ -138,6 +138,41 @@ struct SandboxEngineTests final : public juce::UnitTest
         param->setNormalisedParameter (0.25f, juce::sendNotification);   // gain 0.5
         expectWithinAbsoluteError (renderPeak(), base * 0.5f, base * 0.02f);
 
+        beginTest ("L'audio esportato resta allineato campione per campione");
+        {
+            auto renderAll = [&]
+            {
+                auto out = folder.getChildFile ("render" + juce::String (++renders) + ".wav");
+                te::Renderer::renderToFile ("Isolati", out, *edit, { 0_tp, 2_tp }, te::toBitSet (te::getAllTracks (*edit)), true, false, {}, false);
+                juce::AudioBuffer<float> buffer (1, 44100);
+
+                if (auto reader = std::unique_ptr<juce::AudioFormatReader> (engine.getAudioFileFormatManager().readFormatManager.createReaderFor (out)))
+                    reader->read (&buffer, 0, 44100, 0, true, false);
+
+                return buffer;
+            };
+
+            auto difference = [] (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+            {
+                float worst = 0.0f;
+
+                for (int i = 0; i < a.getNumSamples(); ++i)
+                    worst = juce::jmax (worst, std::abs (a.getSample (0, i) - b.getSample (0, i)));
+
+                return worst;
+            };
+
+            const auto isolated = renderAll();
+            sandbox::setPolicy (sandbox::Policy::none);
+            isolation::applyToEdit (*edit);
+            const auto native = renderAll();
+            sandbox::setPolicy (sandbox::Policy::all);
+            isolation::applyToEdit (*edit);
+            external = findExternal (track);
+            expect (native.getMagnitude (0, 44100) > 0.05f);
+            expectWithinAbsoluteError (difference (isolated, native), 0.0f, 1.0e-4f);
+        }
+
         beginTest ("Lo stato si salva col progetto e alla riapertura resta isolato");
         {
             external->flushPluginStateToValueTree();
@@ -290,7 +325,10 @@ struct SandboxEngineTests final : public juce::UnitTest
             off->setProcessingEnabled (true);
 
             // L'eseguibile torna: si riprova e il plugin parte isolato, com'era
-            expect (hostFile.copyFileTo (movedHost) && movedHost.setExecutePermission (true));
+            expect (hostFile.copyFileTo (movedHost));
+           #if ! JUCE_WINDOWS
+            expect (movedHost.setExecutePermission (true));   // la copia non lo conserva
+           #endif
             const int restarted = isolation::applyToEdit (*opened);
             expectEquals (restarted, 1, off->getLoadError());
             expect (isolation::isIsolated (*off) && ! isolation::isLeftOff (*off));
@@ -303,7 +341,8 @@ struct SandboxEngineTests final : public juce::UnitTest
             expectEquals (native, 0);
 
             // Solo una scelta esplicita lo porta dentro la DAW
-            movedHost.deleteFile();
+            // (si sposta: Windows non lascia cancellare un eseguibile in uso, rinominarlo si')
+            expect (movedHost.moveFileTo (movedHost.getSiblingFile ("spostato")));
             isolation::reload (*off);
             expect (isolation::isLeftOff (*off));
             sandbox::setPolicy (sandbox::Policy::none);
