@@ -14,6 +14,35 @@ namespace sonora::projectfile
 
 namespace
 {
+    // In fondo al nome della copia; in ordine alfabetico e' anche in ordine di tempo
+    constexpr const char* backupTimeFormat = "%Y-%m-%d %H.%M.%S";
+
+    juce::File backupFolder (const juce::File& project)    { return project.getSiblingFile ("Backup"); }
+
+    void backUp (const juce::File& project)
+    {
+        if (! project.existsAsFile())
+            return;
+
+        const auto time = project.getLastModificationTime();
+        const auto backups = getBackups (project);
+
+        if (! backups.isEmpty() && std::abs ((time - backups[0].time).inMinutes()) < minBackupMinutes)
+            return;
+
+        const auto folder = backupFolder (project);
+        const auto copy = folder.getChildFile (project.getFileNameWithoutExtension() + " "
+                                                 + time.formatted (backupTimeFormat) + extension);
+
+        if (copy.exists() || folder.createDirectory().failed() || ! project.copyFileTo (copy))
+            return;
+
+        copy.setLastModificationTime (time);
+
+        for (int i = maxBackups - 1; i < backups.size(); ++i)
+            backups[i].file.deleteFile();
+    }
+
     juce::Result write (te::Edit& edit, const juce::File& file)
     {
         if (file == juce::File())
@@ -29,6 +58,8 @@ namespace
 
         te::CustomControlSurface::saveAllSettings (edit.engine);
         edit.getParameterControlMappings().saveToEdit();
+
+        backUp (file);
 
         // EditFileOperations::save cancella il file vecchio prima di rinominare quello nuovo.
         // writeToFile invece passa da juce::TemporaryFile, che lo sostituisce con una rename.
@@ -118,6 +149,41 @@ juce::Result save (te::Edit& edit)
 juce::Result saveCopy (te::Edit& edit, const juce::File& file)
 {
     return write (edit, file);
+}
+
+//==============================================================================
+juce::Array<Backup> getBackups (const juce::File& project)
+{
+    juce::Array<Backup> found;
+    const auto prefix = project.getFileNameWithoutExtension() + " ";
+    const int timeLength = juce::Time().formatted (backupTimeFormat).length();
+
+    for (auto& f : backupFolder (project).findChildFiles (juce::File::findFiles, false, juce::String ("*") + extension))
+    {
+        // "Brano 2 <data>" non e' una copia di "Brano"
+        const auto name = f.getFileNameWithoutExtension();
+        const auto date = name.substring (prefix.length());
+
+        if (name.startsWith (prefix) && date.length() == timeLength && date.containsOnly ("0123456789-. "))
+            found.add ({ f, f.getLastModificationTime() });
+    }
+
+    std::sort (found.begin(), found.end(), [] (const Backup& a, const Backup& b) { return a.time > b.time; });
+    return found;
+}
+
+juce::Result restoreBackup (const juce::File& project, const Backup& backup, juce::File& restored)
+{
+    const auto target = project.getParentDirectory()
+                          .getNonexistentChildFile (project.getFileNameWithoutExtension() + " (versione del "
+                                                      + backup.time.formatted (backupTimeFormat) + ")", extension);
+
+    if (! backup.file.copyFileTo (target))
+        return juce::Result::fail ("Non riesco a copiare " + backup.file.getFullPathName()
+                                     + " in " + target.getParentDirectory().getFullPathName());
+
+    restored = target;
+    return juce::Result::ok();
 }
 
 } // namespace sonora::projectfile

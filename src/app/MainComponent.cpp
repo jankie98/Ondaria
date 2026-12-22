@@ -140,24 +140,26 @@ MainComponent::MainComponent (te::Engine& e)
     juce::Array<juce::File> unreadable;
     projectOpened (projectfile::openOrCreate (engine, getProjectsFolder(), "Senza titolo", unreadable));
 
-    if (! unreadable.isEmpty())
+    // La finestra non c'e' ancora: le domande aspettano che compaia
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this), unreadable]
     {
+        if (safe == nullptr)
+            return;
+
+        if (unreadable.isEmpty())
+            return safe->offerRecovery();
+
         juce::StringArray names;
 
         for (auto& f : unreadable)
             names.add (f.getFullPathName());
 
-        // La finestra non c'e' ancora: la domanda aspetta che compaia
-        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this), names]
-        {
-            if (safe != nullptr)
-                safe->ask ("Progetto non leggibile",
-                           juce::String::fromUTF8 ("Questo file non si apre ed \xc3\xa8 rimasto com'era:\n")
-                             + names.joinIntoString ("\n") + "\n\nHo aperto \""
-                             + te::EditFileOperations (*safe->edit).getEditFile().getFileNameWithoutExtension() + "\".",
-                           { "OK" }, {});
-        });
-    }
+        safe->ask ("Progetto non leggibile",
+                   juce::String::fromUTF8 ("Questo file non si apre ed \xc3\xa8 rimasto com'era:\n")
+                     + names.joinIntoString ("\n") + "\n\nHo aperto \""
+                     + te::EditFileOperations (*safe->edit).getEditFile().getFileNameWithoutExtension() + "\".",
+                   { "OK" }, [safe] (int) { safe->offerRecovery(); });
+    });
 
     // Un plugin isolato e' morto: la DAW continua, il device tace finche' non lo riavvii
     sandbox::setCrashCallback ([safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::String& name)
@@ -204,6 +206,7 @@ void MainComponent::setEdit (std::unique_ptr<te::Edit> newEdit)
         edit->getTransport().stop (false, true);
 
     recorder.reset();
+    autosaver.reset();
 
     if (capturer != nullptr)
         capturer->setEdit (nullptr);
@@ -224,6 +227,7 @@ void MainComponent::setEdit (std::unique_ptr<te::Edit> newEdit)
     edit->getTransport().ensureContextAllocated();
 
     recorder = std::make_unique<recording::Recorder> (*edit);
+    autosaver = std::make_unique<recovery::Autosaver> (*edit, recovery::getDefaultFolder (engine));
 
     if (capturer == nullptr)
         capturer = std::make_unique<capture::Capturer> (engine);
@@ -299,6 +303,7 @@ void MainComponent::save()
             if (choice == 1)    saveAs();
         });
 
+    autosaver->clear();
     status ("Salvato " + te::EditFileOperations (*edit).getEditFile().getFileName());
 }
 
@@ -314,14 +319,23 @@ void MainComponent::saveThen (const juce::String& discardText, std::function<voi
     auto result = projectfile::save (*edit);
 
     if (result.wasOk())
+    {
+        autosaver->clear();
         return next();
+    }
 
     ask ("Progetto non salvato", result.getErrorMessage(), { "Riprova", "Salva con nome...", discardText, "Annulla" },
          [this, discardText, next] (int choice)
     {
         if (choice == 0)    saveThen (discardText, next);
         if (choice == 1)    saveAs (next);
-        if (choice == 2)    next();
+
+        if (choice == 2)
+        {
+            // L'ha deciso l'utente: al prossimo avvio non va riproposto
+            autosaver->clear();
+            next();
+        }
     });
 }
 
@@ -371,6 +385,8 @@ void MainComponent::saveAs (const juce::File& f, std::function<void()> next)
             if (choice == 1)    saveAs (next);
         });
 
+    autosaver->clear();
+
     if (next != nullptr)
         return next();
 
@@ -378,6 +394,78 @@ void MainComponent::saveAs (const juce::File& f, std::function<void()> next)
         return status ("Salvato " + f.getFileName());
 
     openProject (f);
+}
+
+void MainComponent::offerRecovery()
+{
+    auto orphans = recovery::findOrphans (recovery::getDefaultFolder (engine));
+
+    if (orphans.isEmpty())
+        return;
+
+    juce::StringArray names;
+
+    for (auto& o : orphans)
+        names.add (o.original.getFileNameWithoutExtension() + ", " + o.time.formatted ("%d/%m/%Y %H:%M"));
+
+    ask ("Recuperare il lavoro non salvato?",
+         juce::String::fromUTF8 ("Ondaria si \xc3\xa8 chiusa senza salvare:\n") + names.joinIntoString ("\n")
+           + juce::String::fromUTF8 ("\n\nIl recupero crea un progetto nuovo accanto all'originale, che non cambia."),
+         { "Recupera", "Elimina", juce::String::fromUTF8 ("Pi\xc3\xb9 tardi") }, [this, orphans] (int choice)
+    {
+        if (choice == 1)
+            for (auto& o : orphans)
+                o.file.deleteFile();
+
+        if (choice != 0)
+            return;
+
+        // Si recuperano tutti, e si apre il piu' recente
+        juce::File newest;
+        juce::StringArray errors;
+
+        for (auto& o : orphans)
+        {
+            juce::File restored;
+
+            if (auto r = recovery::restore (o, getProjectsFolder(), restored); r.failed())
+                errors.add (r.getErrorMessage());
+            else if (newest == juce::File())
+                newest = restored;
+        }
+
+        if (newest != juce::File())
+            openProject (newest);
+
+        if (! errors.isEmpty())
+            ask ("Recupero non riuscito", errors.joinIntoString ("\n"), { "OK" }, {});
+    });
+}
+
+juce::PopupMenu MainComponent::backupsMenu()
+{
+    juce::PopupMenu m;
+
+    if (edit == nullptr)
+        return m;
+
+    const auto project = te::EditFileOperations (*edit).getEditFile();
+
+    for (auto& backup : projectfile::getBackups (project))
+        m.addItem (backup.time.formatted ("%d/%m/%Y %H:%M"), [this, project, backup]
+        {
+            saveThen ("Apri senza salvare", [this, project, backup]
+            {
+                juce::File restored;
+
+                if (auto r = projectfile::restoreBackup (project, backup, restored); r.failed())
+                    return ask ("Versione non aperta", r.getErrorMessage(), { "OK" }, {});
+
+                openProject (restored);
+            });
+        });
+
+    return m;
 }
 
 void MainComponent::ask (const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
@@ -681,6 +769,11 @@ void MainComponent::timerCallback()
             lastTempo = bpm;
             warp::followTempo (*edit);
         }
+
+        autosaver->tick();
+
+        if (autosaver->takeFailure())
+            status ("Salvataggio di recupero non riuscito: salva il progetto con Ctrl+S");
     }
 
     repaint (getLocalBounds().removeFromBottom (statusBarHeight));
@@ -832,6 +925,10 @@ void MainComponent::showMainMenu()
     m.addItem ("Apri...", [this] { openProject(); });
     m.addItem ("Salva", [this] { save(); });
     m.addItem ("Salva con nome...", [this] { saveAs(); });
+
+    if (auto backups = backupsMenu(); backups.getNumItems() > 0)
+        m.addSubMenu ("Apri una versione precedente", backups);
+
     m.addSeparator();
     m.addItem ("Esporta audio...", [this] { showExport(); });
     m.addSeparator();
