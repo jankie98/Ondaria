@@ -68,6 +68,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Otto macro: clic destro su una manopola di un device del rack, "Assegna alla macro". Dal clic destro sulla macro si rinomina e si sceglie l'intervallo di ogni parametro (anche al contrario).
 - **Plugin in un processo separato:** un plugin instabile può girare isolato, così se va in crash o si blocca muore solo il suo processo. Ondaria continua a suonare, il device tace e la barra in basso avvisa; lo stato resta l'ultimo buono, quindi il progetto non perde niente.
   - Clic destro sul device, "Esegui in un processo separato", oppure dal menu principale "Plugin in un processo separato": nessuno, solo quelli scelti (predefinito) o tutti.
+  - Se il processo separato non può partire, il plugin resta spento e il device lo dice: Ondaria non lo carica mai al suo interno senza che tu lo scelga. Le impostazioni restano nel progetto; dal clic destro puoi riprovare.
   - Un punto accanto al formato indica i device isolati (rosso se il processo è morto). "Riavvia il plugin" lo ricarica con l'ultimo stato.
   - L'audio passa in memoria condivisa, un blocco alla volta; la finestra del plugin si apre a parte.
 - **Tastiera MIDI su schermo** per suonare gli strumenti anche senza controller.

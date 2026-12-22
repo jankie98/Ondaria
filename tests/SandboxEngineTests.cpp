@@ -205,6 +205,113 @@ struct SandboxEngineTests final : public juce::UnitTest
             expectWithinAbsoluteError (renderPeak(), base, base * 0.02f);
         }
 
+        beginTest ("Una manopola mossa ad audio fermo finisce nel progetto salvato");
+        {
+            if (auto last = findExternal (track))
+                last->deleteFromParent();
+
+            sandbox::setPolicy (sandbox::Policy::all);
+            auto p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, gain);
+            track.pluginList.insertPlugin (p, 0, nullptr);
+            auto still = findExternal (track);
+            expect (still != nullptr && gainOf (*still) != nullptr);
+
+            if (still == nullptr || gainOf (*still) == nullptr)
+                return;
+
+            gainOf (*still)->setNormalisedParameter (0.25f, juce::sendNotification);
+            still->flushPluginStateToValueTree();
+
+            auto reopened = te::Edit::createEdit ({ engine, edit->state.createCopy(), edit->getProjectItemRef() });
+            auto again = findExternal (*te::getAudioTracks (*reopened)[0]);
+            expect (again != nullptr && gainOf (*again) != nullptr);
+
+            if (again != nullptr && gainOf (*again) != nullptr)
+                expectWithinAbsoluteError (gainOf (*again)->getCurrentNormalisedValue(), 0.25f, 1.0e-4f);
+        }
+
+        beginTest ("Senza processo separato il plugin resta spento, non si carica dentro la DAW");
+        {
+            if (auto last = findExternal (track))
+                last->deleteFromParent();
+
+            // Un motore a parte, dove l'eseguibile manca finche' non lo rimettiamo
+            const auto movedHost = folder.getChildFile (hostFile.getFileName());
+            te::Engine brokenEngine ("SonoraEngineTests", nullptr, nullptr);
+            auto& brokenPm = brokenEngine.getPluginManager();
+            sonora::addAllPluginFormats (brokenPm.pluginFormatManager);
+            int native = 0;
+            brokenPm.createPluginInstance = [&native, original = brokenPm.createPluginInstance]
+                (const juce::PluginDescription& d, double r, int b, juce::String& e) { ++native; return original (d, r, b, e); };
+            isolation::install (brokenPm, movedHost);
+            brokenPm.knownPluginList.addType (gain);
+
+            // Il progetto arriva con uno stato vero, salvato dal plugin isolato
+            sandbox::setPolicy (sandbox::Policy::all);
+            auto good = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, gain);
+            track.pluginList.insertPlugin (good, 0, nullptr);
+            auto source = findExternal (track);
+            expect (source != nullptr && isolation::isIsolated (*source));
+
+            if (source == nullptr || gainOf (*source) == nullptr)
+                return;
+
+            gainOf (*source)->setNormalisedParameter (0.25f, juce::sendNotification);
+            source->flushPluginStateToValueTree();
+            const auto savedState = source->state[te::IDs::state].toString();
+            expect (savedState.isNotEmpty());
+
+            auto opened = te::Edit::createEdit ({ brokenEngine, edit->state.createCopy(), edit->getProjectItemRef() });
+            auto off = findExternal (*te::getAudioTracks (*opened)[0]);
+            expect (off != nullptr);
+
+            if (off == nullptr)
+                return;
+
+            expect (off->getAudioPluginInstance() == nullptr);
+            expect (off->getLoadError().contains (hostFile.getFileName()), off->getLoadError());
+            expect (isolation::isLeftOff (*off));
+            expectEquals (isolation::countLeftOff (*opened), 1);
+            expectEquals (native, 0);
+
+            // Riprovare non cambia niente, e salvare non perde lo stato
+            const auto before = isolation::tag (*off);
+            expectEquals (isolation::applyToEdit (*opened), 0);
+            expectEquals (isolation::tag (*off), before);
+            off->flushPluginStateToValueTree();
+            expectEquals (off->state[te::IDs::state].toString(), savedState);
+            expectEquals (native, 0);
+
+            // Un plugin spento apposta non si riaccende
+            off->setProcessingEnabled (false);
+            expect (! isolation::isLeftOff (*off));
+            expectEquals (isolation::applyToEdit (*opened), 0);
+            expect (! off->isProcessingEnabled());
+            off->setProcessingEnabled (true);
+
+            // L'eseguibile torna: si riprova e il plugin parte isolato, com'era
+            expect (hostFile.copyFileTo (movedHost) && movedHost.setExecutePermission (true));
+            const int restarted = isolation::applyToEdit (*opened);
+            expectEquals (restarted, 1, off->getLoadError());
+            expect (isolation::isIsolated (*off) && ! isolation::isLeftOff (*off));
+            expect (isolation::tag (*off) != before);
+            expect (gainOf (*off) != nullptr);
+
+            if (gainOf (*off) != nullptr)
+                expectWithinAbsoluteError (gainOf (*off)->getCurrentNormalisedValue(), 0.25f, 1.0e-4f);
+
+            expectEquals (native, 0);
+
+            // Solo una scelta esplicita lo porta dentro la DAW
+            movedHost.deleteFile();
+            isolation::reload (*off);
+            expect (isolation::isLeftOff (*off));
+            sandbox::setPolicy (sandbox::Policy::none);
+            expectEquals (isolation::applyToEdit (*opened), 1);
+            expect (off->getAudioPluginInstance() != nullptr && ! isolation::isIsolated (*off));
+            expectEquals (native, 1);
+        }
+
         sandbox::setPolicy (sandbox::Policy::chosen);
         plugin = nullptr;
         edit.reset();

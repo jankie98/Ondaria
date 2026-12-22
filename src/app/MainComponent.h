@@ -79,6 +79,7 @@ private:
     juce::PopupMenu scaleMenu();
     juce::PopupMenu isolationMenu();
     void setIsolationPolicy (sandbox::Policy);
+    juce::String leftOffText() const;
     void setUiScale (float);
     void showCommandPalette();
     void setView (TopBar::View);
