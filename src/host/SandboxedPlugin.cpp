@@ -57,7 +57,8 @@ namespace
                            insID ("ins"), outsID ("outs"), midiInID ("midiIn"), midiOutID ("midiOut"),
                            editorID ("editor"), tailID ("tail"), nameID ("name"), labelID ("label"),
                            defaultID ("default"), stepsID ("steps"), discreteID ("discrete"),
-                           booleanID ("boolean"), paramIdID ("id"), valueID ("value"), textID ("text");
+                           booleanID ("boolean"), paramIdID ("id"), valueID ("value"), textID ("text"),
+                           indexID ("index");
 }
 
 //==============================================================================
@@ -430,11 +431,35 @@ public:
     void getStateInformation (juce::MemoryBlock& dest) override
     {
         if (! crashed)
-            if (auto reply = connection->request (juce::ValueTree (proto::getState), 15000); reply.hasType (proto::state))
+        {
+            // Le modifiche che aspettano ancora un blocco audio (motore fermo) vanno nello stato
+            juce::ValueTree msg (proto::getState);
+            std::vector<int> indices ((size_t) proto::maxParamChanges);
+            std::vector<float> values ((size_t) proto::maxParamChanges);
+            int num = 0;
+
+            {
+                // Lo stesso lock serve al thread audio: qui dentro solo copie
+                const juce::SpinLock::ScopedLockType sl (pendingLock);
+                num = numPending;
+                std::copy_n (pendingIndices.begin(), num, indices.begin());
+                std::copy_n (pendingValues.begin(), num, values.begin());
+            }
+
+            for (int i = 0; i < num; ++i)
+            {
+                juce::ValueTree param ("PARAM");
+                param.setProperty (indexID, indices[(size_t) i], nullptr);
+                param.setProperty (valueID, values[(size_t) i], nullptr);
+                msg.appendChild (param, nullptr);
+            }
+
+            if (auto reply = connection->request (msg, 15000); reply.hasType (proto::state))
             {
                 const juce::ScopedLock sl (stateLock);
                 lastState = binaryProperty (reply, dataID);
             }
+        }
 
         // Se il plugin e' morto restituiamo l'ultimo stato buono: il progetto non lo perde
         const juce::ScopedLock sl (stateLock);
@@ -1019,6 +1044,19 @@ private:
 
     void sendState (const juce::ValueTree& v)
     {
+        if (v.getNumChildren() > 0)
+        {
+            const juce::ScopedLock sl (processLock);
+            auto& params = instance->getParameters();
+
+            for (const auto& param : v)
+                if (const int index = param[indexID]; juce::isPositiveAndBelow (index, params.size()))
+                {
+                    params[index]->setValue ((float) param[valueID]);
+                    markDirty (index);
+                }
+        }
+
         juce::MemoryBlock state;
         instance->getStateInformation (state);
         juce::ValueTree answer (proto::state);
