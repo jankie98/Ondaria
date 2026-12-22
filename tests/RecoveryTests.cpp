@@ -86,7 +86,7 @@ struct RecoveryTests final : public juce::UnitTest
             expectEquals (backups.size(), 1);
 
             juce::File restored;
-            expect (pf::restoreBackup (f, backups[0], restored).wasOk());
+            expect (pf::restoreBackup (engine, f, backups[0], restored).wasOk());
             expect (restored != f && restored.getParentDirectory() == f.getParentDirectory());
 
             auto old = pf::open (engine, restored);
@@ -124,7 +124,7 @@ struct RecoveryTests final : public juce::UnitTest
             {
                 expect (orphans[0].original == f);
                 juce::File restored;
-                expect (rec::restore (orphans[0], dir, restored).wasOk());
+                expect (rec::restore (engine, orphans[0], dir, restored).wasOk());
                 expectEquals (restored.getFileName(), juce::String ("Crash (recuperato)") + pf::extension);
                 expect (! restored.loadFileAsString().contains ("ondariaFileOriginale"));
 
@@ -174,7 +174,7 @@ struct RecoveryTests final : public juce::UnitTest
             juce::File restored;
 
             if (orphans.size() == 1)
-                expect (rec::restore (orphans[0], dir, restored).wasOk());
+                expect (rec::restore (engine, orphans[0], dir, restored).wasOk());
 
             expect (restored.getParentDirectory() == dir);
             expect (broken.existsAsFile());

@@ -432,34 +432,34 @@ std::unique_ptr<te::Edit> loadEdit (te::Engine& engine, const juce::File& file)
                                    te::Edit::getDefaultNumUndoLevels(), [file] { return file; }, {} });
 }
 
-void setUpFilePaths (te::Edit& e)
+juce::File resolveProjectPath (const juce::File& projectFile, const juce::String& path)
 {
+    if (path.isEmpty())
+        return {};
+
+    if (juce::File::isAbsolutePath (path))
+        return path;
+
+    if (projectFile == juce::File())
+        return juce::File::getCurrentWorkingDirectory().getChildFile (path);
+
     // Il motore scrive i percorsi con File::getRelativePathFrom (fileDelProgetto),
     // cioe' trattando il file come una cartella ("../campione.wav"); il risolutore
     // predefinito invece li cerca accanto al file e sale di una cartella di troppo.
-    e.filePathResolver = [&e] (const juce::String& path) -> juce::File
+    if (auto f = projectFile.getChildFile (path); f.existsAsFile())
+        return f;
+
+    if (auto f = projectFile.getSiblingFile (path); f.existsAsFile())
+        return f;
+
+    return projectFile.getChildFile (path);
+}
+
+void setUpFilePaths (te::Edit& e)
+{
+    e.filePathResolver = [&e] (const juce::String& path)
     {
-        if (path.isEmpty())
-            return {};
-
-        if (juce::File::isAbsolutePath (path))
-            return path;
-
-        if (e.editFileRetriever)
-        {
-            if (auto editFile = e.editFileRetriever(); editFile != juce::File())
-            {
-                if (auto f = editFile.getChildFile (path); f.existsAsFile())
-                    return f;
-
-                if (auto f = editFile.getSiblingFile (path); f.existsAsFile())
-                    return f;
-
-                return editFile.getChildFile (path);
-            }
-        }
-
-        return juce::File::getCurrentWorkingDirectory().getChildFile (path);
+        return resolveProjectPath (e.editFileRetriever ? e.editFileRetriever() : juce::File(), path);
     };
 }
 

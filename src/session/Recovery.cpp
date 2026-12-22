@@ -189,14 +189,14 @@ juce::Array<Orphan> findOrphans (const juce::File& folder)
     return found;
 }
 
-juce::Result restore (const Orphan& orphan, const juce::File& fallbackFolder, juce::File& restored)
+juce::Result restore (te::Engine& engine, const Orphan& orphan, const juce::File& fallbackFolder, juce::File& restored)
 {
-    auto xml = parse (orphan.file);
+    auto state = projectfile::readState (engine, orphan.file);
 
-    if (xml == nullptr)
+    if (! state.isValid())
         return juce::Result::fail ("Il file di recupero non si legge: " + orphan.file.getFullPathName());
 
-    xml->removeAttribute (originalFileID);
+    state.removeProperty (originalFileID, nullptr);
     const auto name = orphan.original.getFileNameWithoutExtension() + " (recuperato)";
 
     for (auto& folder : { orphan.original.getParentDirectory(), fallbackFolder })
@@ -206,7 +206,7 @@ juce::Result restore (const Orphan& orphan, const juce::File& fallbackFolder, ju
 
         auto target = folder.getNonexistentChildFile (name, projectfile::extension);
 
-        if (xml->writeTo (target))
+        if (projectfile::writeAsNewProject (state.createCopy(), orphan.original, target).wasOk())
         {
             restored = target;
             orphan.file.deleteFile();

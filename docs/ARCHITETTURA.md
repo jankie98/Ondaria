@@ -14,6 +14,7 @@ Il documento completo con la scelta della base, i progetti valutati e la roadmap
 
 - `src/session/ProjectFile.*` apre e salva. Un file che non si legge non viene mai sostituito; un salvataggio fallito lascia intatto il file vecchio e il progetto risulta ancora modificato.
 - Prima di sostituire un progetto, la versione vecchia va in `Backup/` accanto al file: al massimo 20 copie, distanti almeno 5 minuti.
+- "Salva con nome", versioni precedenti e recupero creano un progetto con un identificativo suo. L'audio non viene copiato: i percorsi sono relativi se il file sta nella cartella del progetto nuovo, assoluti altrimenti.
 - `src/session/Recovery.*` scrive ogni minuto le modifiche non salvate in `Recupero/`, accanto alle preferenze, su un thread a parte. Se l'app si chiude male, all'avvio successivo le propone come progetto nuovo. Mentre il trasporto suona non chiede lo stato ai plugin: le loro manopole possono risalire all'ultima pausa.
 
 ## Host CLAP

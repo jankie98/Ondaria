@@ -428,7 +428,7 @@ void MainComponent::offerRecovery()
         {
             juce::File restored;
 
-            if (auto r = recovery::restore (o, getProjectsFolder(), restored); r.failed())
+            if (auto r = recovery::restore (engine, o, getProjectsFolder(), restored); r.failed())
                 errors.add (r.getErrorMessage());
             else if (newest == juce::File())
                 newest = restored;
@@ -458,7 +458,7 @@ juce::PopupMenu MainComponent::backupsMenu()
             {
                 juce::File restored;
 
-                if (auto r = projectfile::restoreBackup (project, backup, restored); r.failed())
+                if (auto r = projectfile::restoreBackup (engine, project, backup, restored); r.failed())
                     return ask ("Versione non aperta", r.getErrorMessage(), { "OK" }, {});
 
                 openProject (restored);
