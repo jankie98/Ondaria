@@ -182,12 +182,21 @@ public:
             return;
         }
 
+        postToMainThread (std::move (f));
+    }
+
+    /** Come sopra, ma sempre dopo: per le richieste che il plugin puo' fare mentre siamo
+        dentro una sua funzione (CLAP non vuole che l'host lo richiami da li'). */
+    void postToMainThread (std::function<void (HostContext&)> f)
+    {
         juce::MessageManager::callAsync ([this, a = alive, f = std::move (f)]
         {
             if (*a)
                 f (*this);
         });
     }
+
+    std::atomic<bool> restartRequested { false };
 
     clap_host host {};
     const clap_plugin* plugin = nullptr;
@@ -474,6 +483,7 @@ public:
     void prepareToPlay (double sampleRate, int maximumBlockSize) override
     {
         jassert (isMainThread());
+        const juce::ScopedLock sl (processLock);
         releaseResources();
 
         maxBlockSize = juce::jmax (1, maximumBlockSize);
@@ -510,6 +520,8 @@ public:
 
     void releaseResources() override
     {
+        const juce::ScopedLock sl (processLock);
+
         if (! active)
             return;
 
@@ -531,7 +543,10 @@ public:
 
         const auto numSamples = buffer.getNumSamples();
 
-        if (! active || numSamples > maxBlockSize)
+        // Il thread audio non aspetta: se il plugin sta ripartendo, silenzio per questo blocco
+        const juce::ScopedTryLock lock (processLock);
+
+        if (! lock.isLocked() || ! active || numSamples > maxBlockSize)
         {
             buffer.clear();
             midi.clear();
@@ -697,8 +712,18 @@ public:
     {
         auto params = getPluginExtension<clap_plugin_params> (plugin, CLAP_EXT_PARAMS);
 
-        if (params == nullptr || params->flush == nullptr || processing)
+        if (params == nullptr || params->flush == nullptr)
             return;
+
+        // Il lock tiene fuori processBlock, che usa gli stessi eventi: se sta gia'
+        // elaborando, i valori in attesa partono col prossimo blocco
+        const juce::ScopedLock sl (processLock);
+
+        if (processing)
+            return;
+
+        // Per CLAP, a plugin attivo flush va chiamato come dal thread audio
+        const juce::ScopedValueSetter<bool> audioThread (isAudioThreadFlag, isAudioThreadFlag || active);
 
         inputEvents.reserve (juce::jmax<size_t> (64, (size_t) parameters.size()));
         inputEvents.clear();
@@ -734,8 +759,11 @@ public:
             setLatencySamples ((int) ext->get (plugin));
     }
 
+    /** Sul message thread. Il lock ferma l'audio di questo plugin finche' non e' ripartito. */
     void restart()
     {
+        const juce::ScopedLock sl (processLock);
+
         if (! active)
             return;
 
@@ -1140,6 +1168,10 @@ private:
     uint32_t noteInputDialects = 0;
     bool hasNoteOutput = false;
 
+    /** Un plugin non si ferma, riattiva o aggiorna mentre elabora. Il thread audio lo
+        prova soltanto, senza aspettare. */
+    juce::CriticalSection processLock;
+
     bool active = false;
     std::atomic<bool> processing { false };
     double activeSampleRate = 0.0;
@@ -1356,7 +1388,7 @@ const clap_host_params hostParams
     [] (const clap_host* h)
     {
         if (auto c = HostContext::from (h))
-            c->callOnMainThread ([] (HostContext& ctx)
+            c->postToMainThread ([] (HostContext& ctx)
             {
                 if (ctx.owner != nullptr)
                     ctx.owner->flushParametersOnMainThread();
@@ -1543,9 +1575,12 @@ const void* HostContext::getExtension (const clap_host*, const char* id)
 
 void HostContext::requestRestart (const clap_host* h)
 {
-    if (auto c = from (h))
-        c->callOnMainThread ([] (HostContext& ctx)
+    // Piu' richieste prima che si riparta contano una volta sola
+    if (auto c = from (h); c != nullptr && ! c->restartRequested.exchange (true))
+        c->postToMainThread ([] (HostContext& ctx)
         {
+            ctx.restartRequested = false;
+
             if (ctx.owner != nullptr)
                 ctx.owner->restart();
         });
@@ -1554,7 +1589,7 @@ void HostContext::requestRestart (const clap_host* h)
 void HostContext::requestCallback (const clap_host* h)
 {
     if (auto c = from (h))
-        c->callOnMainThread ([] (HostContext& ctx)
+        c->postToMainThread ([] (HostContext& ctx)
         {
             if (ctx.plugin != nullptr)
                 ctx.plugin->on_main_thread (ctx.plugin);

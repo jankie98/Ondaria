@@ -31,6 +31,10 @@ Il documento completo con la scelta della base, i progetti valutati e la roadmap
 
 `IsolatedPluginScanner` sostituisce lo scanner di `KnownPluginList`. Per ogni file avvia `ondaria-plugin-scanner --format=... --file=... --output=...` con un timeout di 60 secondi. Crash, timeout o codice di uscita diverso da 0 mettono il file nella lista di esclusione.
 
+## Riavvio dei plugin CLAP
+
+Un plugin CLAP può chiedere di ripartire mentre suona (`request_restart`). La richiesta si esegue sempre più tardi sul thread dei messaggi, mai dentro una chiamata del plugin. Un lock per istanza esclude elaborazione, riattivazione e aggiornamento dei parametri a plugin fermo; il thread audio lo prova soltanto e, se è occupato, manda silenzio per quel blocco.
+
 ## Plugin isolati
 
 Un plugin isolato gira in `ondaria-plugin-scanner --host`. L'audio passa da una coda in memoria condivisa (`src/host/SandboxProtocol.h`): il thread audio della DAW scrive il pezzo, legge le uscite di un blocco fa e non aspetta mai. Quel blocco si somma alla latenza del plugin, e Tracktion riallinea le altre tracce. Nei render offline la DAW aspetta il plugin, quindi il file esportato è sempre completo.
