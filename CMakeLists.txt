@@ -109,6 +109,8 @@ set (SONORA_SESSION_SOURCES
     src/session/Arrangement.h
     src/session/Notes.cpp
     src/session/Notes.h
+    src/session/ParameterEdit.cpp
+    src/session/ParameterEdit.h
     src/session/Automation.cpp
     src/session/Automation.h
     src/session/Freeze.cpp
@@ -133,6 +135,18 @@ set (SONORA_SESSION_SOURCES
     src/session/Session.cpp
     src/session/Session.h)
 list (TRANSFORM SONORA_SESSION_SOURCES PREPEND "${CMAKE_SOURCE_DIR}/" OUTPUT_VARIABLE SONORA_SESSION_SOURCES_ABS)
+
+# Device di Ondaria: il suono sta in src/dsp, che non dipende da JUCE ne' dal motore.
+set (SONORA_DEVICE_SOURCES
+    src/devices/Device.cpp
+    src/devices/Device.h
+    src/devices/GuitarDevices.cpp
+    src/devices/GuitarDevices.h
+    src/dsp/GainStage.h
+    src/dsp/NoiseGate.h
+    src/dsp/PitchTracker.cpp
+    src/dsp/PitchTracker.h)
+list (TRANSFORM SONORA_DEVICE_SOURCES PREPEND "${CMAKE_SOURCE_DIR}/" OUTPUT_VARIABLE SONORA_DEVICE_SOURCES_ABS)
 
 # Caratteri dell'interfaccia (SIL Open Font License, vedi resources/fonts).
 juce_add_binary_data (SonoraFonts
@@ -200,6 +214,9 @@ target_sources (Sonora PRIVATE
     src/app/DeviceChainComponent.h
     src/app/DeviceVisualiser.cpp
     src/app/DeviceVisualiser.h
+    src/app/GuitarVisualisers.cpp
+    src/app/ParameterControl.cpp
+    src/app/ParameterControl.h
     src/app/PluginBrowserComponent.cpp
     src/app/PluginBrowserComponent.h
     src/app/PluginWindow.cpp
@@ -214,6 +231,7 @@ target_sources (Sonora PRIVATE
     src/app/Widgets.cpp
     src/app/Widgets.h
     ${SONORA_SESSION_SOURCES}
+    ${SONORA_DEVICE_SOURCES}
     ${SONORA_HOST_SOURCES})
 
 sonora_configure_target (Sonora)

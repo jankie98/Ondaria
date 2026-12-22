@@ -39,4 +39,7 @@ protected:
     juce::Rectangle<float> plotArea() const     { return getLocalBounds().toFloat().reduced (6.0f, 6.0f); }
 };
 
+/** I disegni di gain, accordatore e noise gate (nullptr per gli altri device). */
+std::unique_ptr<DeviceVisualiser> createGuitarVisualiser (tracktion::Plugin&, juce::Colour);
+
 } // namespace sonora

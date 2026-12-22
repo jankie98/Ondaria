@@ -12,6 +12,7 @@
 #include "SonoraBehaviour.h"
 #include "Settings.h"
 #include "Theme.h"
+#include "devices/GuitarDevices.h"
 #include "host/IsolatedPluginScanner.h"
 #include "host/PluginFormats.h"
 
@@ -60,6 +61,9 @@ public:
         engine = std::make_unique<te::Engine> ("Ondaria",
                                                std::make_unique<SonoraUIBehaviour>(),
                                                std::make_unique<SonoraEngineBehaviour>());
+
+        // Device di Ondaria accanto a quelli del motore: prima di aprire qualunque progetto
+        devices::registerAll (*engine);
 
         // Host plugin: CLAP accanto ai formati di JUCE, scansione isolata.
         auto& pm = engine->getPluginManager();

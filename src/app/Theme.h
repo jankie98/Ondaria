@@ -90,6 +90,9 @@ namespace fonts
     juce::Font mono (float height);
 }
 
+/** Proprieta' di uno Slider rotante: l'arco parte dal centro invece che dall'inizio. */
+inline const juce::Identifier bipolarKnob { "bipolarKnob" };
+
 class SonoraLookAndFeel final : public juce::LookAndFeel_V4
 {
 public:

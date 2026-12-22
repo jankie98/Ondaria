@@ -7,6 +7,7 @@
 #include "DeviceChainComponent.h"
 #include "DeviceVisualiser.h"
 #include "FreezeUI.h"
+#include "ParameterControl.h"
 #include "PluginIsolation.h"
 #include "Settings.h"
 #include "Widgets.h"
@@ -52,159 +53,18 @@ namespace
         return juce::String (juce::roundToInt (v * 100.0f)) + "%";
     }
 
+    /** Solo i plugin esterni hanno una finestra: i device integrati si regolano nella scheda. */
+    bool hasWindow (te::Plugin& p)
+    {
+        return dynamic_cast<te::ExternalPlugin*> (&p) != nullptr;
+    }
+
     void undoable (te::Edit& edit, const juce::String& name, std::function<void()> f)
     {
         edit.getUndoManager().beginNewTransaction (name);
         f();
     }
 }
-
-//==============================================================================
-/** Manopola rotante: il clic destro apre un menu invece di muoverla, e si puo'
-    bloccare (parametro mosso da una macro). */
-class KnobSlider final : public juce::Slider
-{
-public:
-    KnobSlider()
-    {
-        setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-        setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-        setRange (0.0, 1.0);
-        setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
-        setPopupDisplayEnabled (false, false, nullptr);
-    }
-
-    std::function<void()> onPopupMenu;
-    std::function<bool()> isLocked;
-
-    void mouseDown (const juce::MouseEvent& e) override
-    {
-        ignoreDrag = e.mods.isPopupMenu() || (isLocked != nullptr && isLocked());
-
-        if (e.mods.isPopupMenu())
-        {
-            if (onPopupMenu != nullptr)
-                onPopupMenu();
-
-            return;
-        }
-
-        if (! ignoreDrag)
-            juce::Slider::mouseDown (e);
-    }
-
-    void mouseDrag (const juce::MouseEvent& e) override     { if (! ignoreDrag) juce::Slider::mouseDrag (e); }
-    void mouseUp (const juce::MouseEvent& e) override       { if (! ignoreDrag) juce::Slider::mouseUp (e); ignoreDrag = false; }
-    void mouseDoubleClick (const juce::MouseEvent& e) override { if (! ignoreDrag) juce::Slider::mouseDoubleClick (e); }
-
-private:
-    bool ignoreDrag = false;
-};
-
-//==============================================================================
-/** Una manopola collegata a un parametro automatizzabile del device. Dentro un rack,
-    col clic destro si assegna a una macro. */
-class ParameterKnob final : public juce::Component
-{
-public:
-    ParameterKnob (te::AutomatableParameter::Ptr p, te::RackType::Ptr r)
-        : param (std::move (p)), rack (std::move (r))
-    {
-        slider.onDragStart = [this] { param->parameterChangeGestureBegin(); };
-        slider.onDragEnd = [this] { param->parameterChangeGestureEnd(); };
-        slider.onValueChange = [this] { param->setNormalisedParameter ((float) slider.getValue(), juce::sendNotification); };
-        slider.isLocked = [this] { return macro >= 0; };
-        slider.onPopupMenu = [this] { showMenu(); };
-        addAndMakeVisible (slider);
-        refresh();
-    }
-
-    void setColour (juce::Colour c)     { colour = c; slider.setColour (juce::Slider::rotarySliderFillColourId, c); }
-
-    void refresh()
-    {
-        if (! slider.isMouseButtonDown())
-            slider.setValue (param->getCurrentNormalisedValue(), juce::dontSendNotification);
-
-        auto text = param->getCurrentValueAsStringWithLabel();
-        const int newMacro = rack != nullptr ? racks::getMacroFor (*rack, *param) : -1;
-
-        if (text != valueText || newMacro != macro)
-        {
-            valueText = text;
-            macro = newMacro;
-            slider.setTooltip (macro >= 0 ? param->getParameterName() + ": la muove " + racks::getMacroName (*rack, macro)
-                                                + " (clic destro per toglierla)"
-                                          : rack != nullptr ? param->getParameterName() + " (clic destro: assegna a una macro)"
-                                                            : param->getParameterName());
-            slider.setColour (juce::Slider::rotarySliderFillColourId, macro >= 0 ? colours::accent : colour);
-            repaint();
-        }
-    }
-
-    void paint (juce::Graphics& g) override
-    {
-        if (macro >= 0)
-        {
-            // Etichetta della macro sopra la manopola
-            auto badge = juce::Rectangle<float> ((float) getWidth() - 24.0f, 0.0f, 22.0f, 14.0f);
-            g.setColour (colours::accent.withAlpha (0.2f));
-            g.fillRoundedRectangle (badge, 3.0f);
-            g.setColour (colours::accent);
-            g.setFont (fonts::mono (9.5f));
-            g.drawText ("M" + juce::String (macro + 1), badge, juce::Justification::centred);
-        }
-
-        auto r = getLocalBounds().withTrimmedTop (40);
-        g.setColour (macro >= 0 ? colours::accent : colours::textDim);
-        g.setFont (fonts::ui (10.5f));
-        g.drawText (param->getParameterShortName (10), r.removeFromTop (14), juce::Justification::centred, true);
-        g.setColour (colours::textMid);
-        g.setFont (fonts::mono (10.0f));
-        g.drawText (valueText, r.removeFromTop (14), juce::Justification::centred, true);
-    }
-
-    void resized() override
-    {
-        slider.setBounds (getLocalBounds().removeFromTop (40).withSizeKeepingCentre (40, 40));
-    }
-
-private:
-    void showMenu()
-    {
-        if (rack == nullptr)
-            return;
-
-        juce::PopupMenu m, assign;
-        auto r = rack;
-        auto p = param;
-
-        m.addSectionHeader (param->getParameterName());
-
-        for (int i = 0; i < racks::numMacros; ++i)
-            assign.addItem (racks::getMacroName (*r, i), true, i == macro, [r, p, i]
-            {
-                undoable (r->edit, "Assegna alla macro", [&] { racks::map (*r, i, *p); });
-            });
-
-        m.addSubMenu ("Assegna alla macro", assign);
-
-        if (macro >= 0)
-            m.addItem ("Togli da " + racks::getMacroName (*r, macro), [r, p, i = macro]
-            {
-                undoable (r->edit, "Togli dalla macro", [&] { racks::unmap (*r, i, *p); });
-            });
-
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
-    }
-
-    te::AutomatableParameter::Ptr param;
-    te::RackType::Ptr rack;
-    KnobSlider slider;
-    juce::String valueText;
-    juce::Colour colour { colours::accent };
-    int macro = -2;
-};
 
 //==============================================================================
 class DeviceChainComponent::DeviceBox final : public juce::Component,
@@ -225,6 +85,7 @@ public:
 
         openButton.setBaseColour (colours::panelLight);
         openButton.onClick = [this] { plugin->showWindowExplicitly(); };
+        openButton.setVisible (hasWindow (*plugin));
 
         removeButton.setIconColour (colours::textDim);
         removeButton.onClick = [this]
@@ -241,8 +102,9 @@ public:
             });
         };
 
-        for (auto* b : std::initializer_list<juce::Component*> { &powerButton, &openButton, &removeButton })
-            addAndMakeVisible (b);
+        addAndMakeVisible (powerButton);
+        addAndMakeVisible (removeButton);
+        addChildComponent (openButton);
 
         if (auto external = dynamic_cast<te::ExternalPlugin*> (plugin.get()))
         {
@@ -268,18 +130,18 @@ public:
         }
         else
         {
-            format = "Integrato";
+            format = isOndariaDevice() ? "Ondaria" : "Integrato";
         }
 
         if ((visualiser = DeviceVisualiser::create (*plugin, colour)))
             addAndMakeVisible (*visualiser);
 
-        // Le prime otto manopole: per tutti i parametri c'e' la finestra del device.
+        // Le prime otto manopole: per tutti i parametri di un plugin esterno c'e' la sua finestra.
         auto params = plugin->getAutomatableParameters();
 
         for (int i = 0; i < juce::jmin (8, params.size()); ++i)
         {
-            auto* k = knobs.add (new ParameterKnob (params[i], rack));
+            auto* k = knobs.add (new ParameterControl (params[i], rack));
             k->setColour (colour);
             addAndMakeVisible (k);
         }
@@ -322,7 +184,7 @@ public:
             return boxWidth;
 
         // Col disegno, la scheda e' larga quanto le manopole che mostra davvero
-        const int columns = juce::jlimit (2, knobsPerRow, knobs.size());
+        const int columns = getColumns();
         return 24 + DeviceVisualiser::preferredWidth + 10 + columns * (boxWidth - 24) / knobsPerRow;
     }
 
@@ -361,7 +223,7 @@ public:
 
         auto header = getLocalBounds().reduced (12, 10).removeFromTop (24);
         header.removeFromLeft (26);
-        header.removeFromRight (26 + 50 + 6);
+        header.removeFromRight (26 + (openButton.isVisible() ? 50 + 6 : 4));
 
         auto badgeWidth = (int) juce::GlyphArrangement::getStringWidth (fonts::mono (10.0f), format) + 12;
         auto badge = header.removeFromRight (badgeWidth).withSizeKeepingCentre (badgeWidth, 18);
@@ -394,7 +256,7 @@ public:
         {
             g.setColour (colours::textDim);
             g.setFont (fonts::ui (11.5f));
-            g.drawFittedText ("Apri il device per vederne i controlli", getLocalBounds().reduced (12).withTrimmedTop (36),
+            g.drawFittedText (openButton.isVisible() ? "Apri il device per vederne i controlli" : "Questo device non ha controlli", getLocalBounds().reduced (12).withTrimmedTop (36),
                               juce::Justification::topLeft, 2);
         }
     }
@@ -416,20 +278,31 @@ public:
             r.removeFromLeft (10);
         }
 
-        const int knobW = (boxWidth - 24) / knobsPerRow, knobH = 70;
+        const int knobW = (boxWidth - 24) / knobsPerRow, columns = getColumns();
+        // Due righe devono starci anche nel pannello all'altezza normale
+        const int knobH = juce::jlimit (58, 70, (r.getHeight() - 2) / 2);
 
         for (int i = 0; i < knobs.size(); ++i)
         {
-            const int row = i / knobsPerRow, col = i % knobsPerRow;
-            auto area = juce::Rectangle<int> (r.getX() + col * knobW, r.getY() + row * (knobH + 4), knobW, knobH);
+            const int row = i / columns, col = i % columns;
+            auto area = juce::Rectangle<int> (r.getX() + col * knobW, r.getY() + row * (knobH + 2), knobW, knobH);
             knobs[i]->setBounds (area);
-            knobs[i]->setVisible (area.getBottom() <= getHeight() - 6);
+            knobs[i]->setVisible (area.getBottom() <= getHeight() - 4);
         }
     }
 
     te::Plugin::Ptr plugin;
 
 private:
+    bool isOndariaDevice() const    { return dynamic_cast<devices::Device*> (plugin.get()) != nullptr; }
+
+    /** Manopole per riga: i device di Ondaria le dispongono su due righe pari. */
+    int getColumns() const
+    {
+        return isOndariaDevice() ? juce::jmax (2, (knobs.size() + 1) / 2)
+                                 : (visualiser == nullptr ? knobsPerRow : juce::jlimit (2, knobsPerRow, knobs.size()));
+    }
+
     te::RackType::Ptr rack;
     juce::Colour colour;
     juce::String format, error;
@@ -437,7 +310,7 @@ private:
     IconButton powerButton { "Attiva/disattiva", icons::power() };
     FlatButton openButton { "Apri", 11.5f };
     IconButton removeButton { "Rimuovi", icons::close() };
-    juce::OwnedArray<ParameterKnob> knobs;
+    juce::OwnedArray<ParameterControl> knobs;
     std::unique_ptr<DeviceVisualiser> visualiser;
 };
 
@@ -1433,7 +1306,9 @@ void DeviceChainComponent::showDeviceMenu (te::Plugin& p)
     if (auto rack = racks::getContainingRack (p))
     {
         te::RackType::Ptr r (rack);
-        m.addItem ("Apri", [ptr] { ptr->showWindowExplicitly(); });
+        if (hasWindow (p))
+            m.addItem ("Apri", [ptr] { ptr->showWindowExplicitly(); });
+
         addIsolationItems (m, p);
         m.addSeparator();
         m.addItem ("Rimuovi dalla catena", [ptr, r]
@@ -1447,7 +1322,9 @@ void DeviceChainComponent::showDeviceMenu (te::Plugin& p)
             deviceClicked (p, {});
 
         const int count = selection.size();
-        m.addItem ("Apri", [ptr] { ptr->showWindowExplicitly(); });
+        if (hasWindow (p))
+            m.addItem ("Apri", [ptr] { ptr->showWindowExplicitly(); });
+
         m.addItem (count > 1 ? "Raggruppa i " + juce::String (count) + " device in un rack" : juce::String ("Metti in un rack"),
                    [this] { groupSelection(); });
         addIsolationItems (m, p);

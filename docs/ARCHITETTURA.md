@@ -44,6 +44,15 @@ Un plugin isolato gira in `ondaria-plugin-scanner --host`. L'audio passa da una 
 - Processo morto: un gestore dei crash avvisa la DAW attraverso la memoria condivisa, quindi se ne accorge al blocco dopo. Se il gestore non parte (per esempio un `abort()` su Windows) lo si scopre dal canale di controllo o dal limite qui sotto. Nessuna risposta per 5 secondi (15 per la prima dopo la preparazione e nei render): il plugin è considerato bloccato e il suo processo viene chiuso. Caricare uno stato non conta come blocco.
 - Limite: il segnale "Dry" che Tracktion mescola accanto al plugin non è ritardato, come per ogni plugin con latenza.
 
+## Device di Ondaria
+
+- `src/dsp/`: il suono. Classi C++ senza JUCE, motore o interfaccia, da riusare in una versione standalone. Niente allocazioni né lock mentre suonano.
+- `src/devices/Device.*`: la base comune. Un device descrive i parametri con `ParameterSpec` (identificatore, unità, intervallo, valore iniziale, tipo); da lì vengono automazione, macro, salvataggio, preset e controllo nell'interfaccia. Identificatori e `xmlTypeName` finiscono nei progetti: non si cambiano.
+- `src/devices/GuitarDevices.*`: Gain, Accordatore, Noise Gate. `registerAll` va chiamato prima di aprire un progetto.
+- `src/app/ParameterControl.*`: l'unico controllo per i parametri, anche dei plugin esterni.
+- `src/session/ParameterEdit.*`: il motore non registra i movimenti dei parametri nella storia di annulla; lo fa `recordChange`, a fine gesto.
+- Il gate non usa `juce::dsp::NoiseGate`, che non ha isteresi né tenuta. Tracktion e JUCE non hanno un rilevatore di altezza: `PitchTracker` usa il metodo McLeod (autocorrelazione normalizzata). L'analisi gira sul thread dell'interfaccia, il thread audio scrive solo in un anello.
+
 ## Diagnostica audio
 
 - `src/session/Diagnostics.*` legge ogni 125 ms i contatori del motore e della scheda e tiene totali e ultimi eventi con l'ora. Non tocca il thread audio. Le interruzioni sono divise per origine: XRUN segnalati dal driver, blocchi elaborati in più tempo di quanto durano, ritardi dei plugin isolati, uscita silenziata per troppo carico. Uno stesso problema può comparire in più di una voce. I primi 2 secondi dopo l'apertura della scheda non contano.
