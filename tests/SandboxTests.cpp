@@ -404,6 +404,7 @@ struct SandboxTests final : public juce::UnitTest
                 expect (playUntil (0.6f));
                 expect (! sandbox::hasCrashed (slow.get()));
                 expectEquals (noteOffs, 1);
+                expect (sandbox::getLateBlocks (slow.get()) > 20, juce::String (sandbox::getLateBlocks (slow.get())));   // per la diagnostica
                 logMessage ("Attesa peggiore del thread audio con il plugin in pausa: " + juce::String (worst, 2) + " ms");
 
                 // Bloccato per sempre: silenzio, poi si dichiara perso

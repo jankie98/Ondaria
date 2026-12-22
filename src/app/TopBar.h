@@ -29,7 +29,10 @@ public:
     void setView (View);
 
     std::function<void (View)> onViewChanged;
-    std::function<void()> onShowMenu, onShowCommandPalette;
+    std::function<void()> onShowMenu, onShowCommandPalette, onShowDiagnostics;
+
+    /** Accende di rosso la CPU dopo un'interruzione dell'audio. */
+    void setAudioWarning (bool recent, int total);
 
     /** Trasporto: li gestisce chi possiede il registratore, che deve chiudere le registrazioni. */
     std::function<void()> onTogglePlay, onStop, onRecord, onCapture;
@@ -58,7 +61,8 @@ private:
     DragNumber tempo { 20.0, 999.0, 0.01, 2, "BPM" };
     FlatButton timeSigButton { "4/4", 13.0f }, quantisationButton { "1 battuta", 12.0f };
     FlatButton paletteButton { "Cerca azioni, device, plugin", 12.5f };
-    juce::String positionText, cpuText;
+    juce::String positionText;
+    FlatButton cpuButton { "CPU 0%", 11.0f };
 };
 
 } // namespace sonora

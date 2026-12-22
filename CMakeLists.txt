@@ -122,6 +122,8 @@ set (SONORA_SESSION_SOURCES
     src/session/Recovery.cpp
     src/session/Recovery.h
     src/session/Tasks.h
+    src/session/Diagnostics.cpp
+    src/session/Diagnostics.h
     src/session/Export.cpp
     src/session/Export.h
     src/session/Capture.cpp
@@ -187,6 +189,8 @@ target_sources (Sonora PRIVATE
     src/app/CommandPalette.cpp
     src/app/ExportPanel.cpp
     src/app/ExportPanel.h
+    src/app/DiagnosticsPanel.cpp
+    src/app/DiagnosticsPanel.h
     src/app/FreezeUI.h
     src/app/PluginIsolation.h
     src/app/TaskOverlay.h
@@ -213,6 +217,12 @@ target_sources (Sonora PRIVATE
     ${SONORA_HOST_SOURCES})
 
 sonora_configure_target (Sonora)
+
+# JACK (e PipeWire, che ne offre le stesse librerie): si carica all'avvio solo se c'e',
+# quindi per compilare servono gli header ma il programma non dipende dalla libreria.
+target_compile_definitions (Sonora PRIVATE
+    $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>
+    $<$<PLATFORM_ID:Linux>:JUCE_JACK_CLIENT_NAME="Ondaria">)
 
 target_link_libraries (Sonora PRIVATE
     SonoraFonts

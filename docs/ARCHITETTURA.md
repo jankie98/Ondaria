@@ -8,7 +8,7 @@ Il documento completo con la scelta della base, i progetti valutati e la roadmap
 2. **Servizi applicativi**: comandi, undo, salvataggio (oggi gestiti da Tracktion `Edit`; verranno separati nel passo 3).
 3. **Motore**: Tracktion Engine (modello `Edit`, grafo audio multi-thread, clip e scene, time-stretch).
 4. **Host dei plugin** (`src/host`): formati JUCE + formato CLAP nostro, scansione isolata.
-5. **Driver**: JUCE (ALSA, JACK, PipeWire tramite JACK, ASIO, WASAPI, MIDI).
+5. **Driver**: JUCE: su Linux ALSA e JACK (anche quello di PipeWire), su Windows WASAPI e DirectSound. ASIO non è attivo: serve l'SDK di Steinberg.
 
 ## Progetti: salvataggio e recupero
 
@@ -43,6 +43,12 @@ Un plugin isolato gira in `ondaria-plugin-scanner --host`. L'audio passa da una 
 - Coda piena: si perdono audio e note nuove, ma note da spegnere e pedali da alzare arrivano appena c'è posto.
 - Processo morto: un gestore dei crash avvisa la DAW attraverso la memoria condivisa, quindi se ne accorge al blocco dopo. Se il gestore non parte (per esempio un `abort()` su Windows) lo si scopre dal canale di controllo o dal limite qui sotto. Nessuna risposta per 5 secondi (15 per la prima dopo la preparazione e nei render): il plugin è considerato bloccato e il suo processo viene chiuso. Caricare uno stato non conta come blocco.
 - Limite: il segnale "Dry" che Tracktion mescola accanto al plugin non è ritardato, come per ogni plugin con latenza.
+
+## Diagnostica audio
+
+- `src/session/Diagnostics.*` legge ogni 125 ms i contatori del motore e della scheda e tiene totali e ultimi eventi con l'ora. Non tocca il thread audio. Le interruzioni sono divise per origine: XRUN segnalati dal driver, blocchi elaborati in più tempo di quanto durano, ritardi dei plugin isolati, uscita silenziata per troppo carico. Uno stesso problema può comparire in più di una voce. I primi 2 secondi dopo l'apertura della scheda non contano.
+- JACK è attivo solo nell'app su Linux (`JUCE_JACK`); la libreria si carica all'avvio se c'è. Il server decide buffer e frequenza. Il driver di JUCE non avvisa quando il server cambia buffer: lo nota la diagnostica. Il motore suona lo stesso con il buffer nuovo; la scheda si riapre, per ricalcolare le latenze, appena il trasporto è fermo.
+- Se il server o la scheda si ferma, l'app avvisa e resta aperta; "Riapri la scheda" ripristina le ultime impostazioni che hanno funzionato (JUCE le dimentica dopo un'apertura fallita).
 
 ## Prossimi passi dell'host
 
