@@ -9,10 +9,12 @@
 #include <clap/clap.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <thread>
 
 namespace
 {
@@ -24,6 +26,7 @@ struct TestGain
     clap_plugin_t plugin {};
     const clap_host_t* host = nullptr;
     double gain = 1.0;
+    bool paused = false;
 };
 
 TestGain* self (const clap_plugin_t* p) { return static_cast<TestGain*> (p->plugin_data); }
@@ -174,6 +177,9 @@ const clap_plugin_descriptor_t descriptor
    #ifdef SONORA_TEST_CRASH_ON_PROCESS
     "org.sonora.test-crash-on-process",
     "Test Crash",
+   #elif defined (SONORA_TEST_SLOW_PROCESS)
+    "org.sonora.test-slow-process",
+    "Test Lento",
    #else
     "org.sonora.test-gain",
     "Test Gain",
@@ -212,6 +218,18 @@ const clap_plugin_t* createPlugin (const clap_host_t* host)
         // Variante per i test dei plugin isolati: con il gain oltre 1,5 va in crash
         if (t.gain > 1.5)
             std::abort();
+       #endif
+
+       #ifdef SONORA_TEST_SLOW_PROCESS
+        // Variante per i test: oltre 1,5 si blocca per sempre, oltre 1,1 fa una pausa sola
+        while (t.gain > 1.5)
+            std::this_thread::sleep_for (std::chrono::milliseconds (50));
+
+        if (t.gain > 1.1 && ! t.paused)
+        {
+            t.paused = true;
+            std::this_thread::sleep_for (std::chrono::milliseconds (700));
+        }
        #endif
 
         const auto& in = proc->audio_inputs[0];

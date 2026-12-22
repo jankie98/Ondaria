@@ -10,6 +10,8 @@
 #include "ScanProtocol.h"
 #include "SharedMemory.h"
 
+#include <array>
+#include <bitset>
 #include <chrono>
 #include <cstdlib>
 #include <thread>
@@ -271,6 +273,19 @@ public:
         text = newText;
     }
 
+    /** Da qui in poi contano solo le risposte ai pezzi da "sequence" in su: quelle prima
+        portano ancora il valore vecchio, e farebbero tornare indietro la manopola. */
+    void ignoreUpdatesBefore (uint32_t sequence)
+    {
+        firstValidSequence = sequence;
+        changeWaiting = false;
+    }
+
+    bool acceptsUpdateFrom (uint32_t sequence) const
+    {
+        return ! changeWaiting && (int32_t) (sequence - firstValidSequence.load()) >= 0;
+    }
+
     /** Il plugin ha cambiato valore (dalla sua finestra o rispondendo a noi). */
     void updateFromPlugin (float v, const char* newText)
     {
@@ -288,6 +303,8 @@ private:
     IsolatedInstance& owner;
     const int index;
     std::atomic<float> value;
+    std::atomic<bool> changeWaiting { false };      ///< un valore nostro deve ancora partire
+    std::atomic<uint32_t> firstValidSequence { 0 };
     float defaultValue;
     juce::String name, label, parameterID;
     int steps;
@@ -324,14 +341,15 @@ public:
         for (auto* p : list)
             proxies.add (static_cast<ProxyParameter*> (p));
 
-        pendingIndices.resize ((size_t) proto::maxParamChanges);
-        pendingValues.resize ((size_t) proto::maxParamChanges);
+        pendingIndices.resize ((size_t) juce::jmax (1, proxies.size()));
+        pendingValues.resize ((size_t) juce::jmax (1, proxies.size()));
+        lateMidi.resize ((size_t) maxLateMidi);
 
         connection->onLost = [this] { markCrashed(); };
         connection->onNotification = [this] (const juce::ValueTree& v)
         {
             if (v.hasType (proto::latency))
-                setLatencySamples ((int) v[latencyID]);
+                setPluginLatency ((int) v[latencyID]);
 
             if (v.hasType (proto::texts))
                 for (auto t : v)
@@ -389,18 +407,27 @@ public:
     void prepareToPlay (double rate, int maximumBlockSize) override
     {
         sampleRate = rate;
-        midiOut.ensureSize (proto::maxMidiEvents * 8);
+        delay = juce::jmax (16, maximumBlockSize);
+        ringSize = 2 * delay;
+        ring.setSize (juce::jmax (1, juce::jmin (getTotalNumOutputChannels(), proto::maxChannels)), ringSize);
+        midiOut.ensureSize ((size_t) maxLateMidi * 16);
+        discardInFlight();
         answeredOnce = false;
+        waitingSince = 0;
 
         if (crashed)
             return;
 
         juce::ValueTree msg (proto::prepare);
         msg.setProperty (sampleRateID, rate, nullptr);
-        msg.setProperty (blockSizeID, juce::jmin (maximumBlockSize, proto::maxBlockSize), nullptr);
+        msg.setProperty (blockSizeID, juce::jmin (delay, proto::maxChunk), nullptr);
+
+        const ControlScope busy (*this);
 
         if (auto reply = connection->request (msg, 15000); reply.isValid())
-            setLatencySamples ((int) reply[latencyID]);
+            pluginLatency = (int) reply[latencyID];
+
+        setPluginLatency (pluginLatency);
     }
 
     void releaseResources() override {}
@@ -419,13 +446,24 @@ public:
 
         const int total = buffer.getNumSamples();
 
-        for (int start = 0; start < total; start += proto::maxBlockSize)
-            processChunk (buffer, midi, start, juce::jmin (proto::maxBlockSize, total - start));
+        // Mai pezzi piu' lunghi del ritardo: l'uscita di un pezzo serve solo ai pezzi dopo
+        const int chunk = juce::jmin (delay, proto::maxChunk);
+
+        for (int start = 0; start < total; start += chunk)
+            processChunk (buffer, midi, start, juce::jmin (chunk, total - start));
 
         midi.swapWith (midiOut);
     }
 
+    /** Scavalcato: il segnale passa com'e' (il motore lo ritarda da se'). Al ritorno non
+        deve sentirsi un pezzo di audio vecchio. */
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override
+    {
+        discardInFlight();
+    }
+
     using juce::AudioPluginInstance::processBlock;
+    using juce::AudioPluginInstance::processBlockBypassed;
 
     //==============================================================================
     void getStateInformation (juce::MemoryBlock& dest) override
@@ -434,8 +472,8 @@ public:
         {
             // Le modifiche che aspettano ancora un blocco audio (motore fermo) vanno nello stato
             juce::ValueTree msg (proto::getState);
-            std::vector<int> indices ((size_t) proto::maxParamChanges);
-            std::vector<float> values ((size_t) proto::maxParamChanges);
+            std::vector<int> indices (pendingIndices.size());
+            std::vector<float> values (pendingValues.size());
             int num = 0;
 
             {
@@ -453,6 +491,8 @@ public:
                 param.setProperty (valueID, values[(size_t) i], nullptr);
                 msg.appendChild (param, nullptr);
             }
+
+            const ControlScope busy (*this);
 
             if (auto reply = connection->request (msg, 15000); reply.hasType (proto::state))
             {
@@ -478,7 +518,12 @@ public:
 
         juce::ValueTree msg (proto::setState);
         msg.setProperty (dataID, juce::var (juce::MemoryBlock (data, (size_t) size)), nullptr);
+        const ControlScope busy (*this);
         const auto reply = connection->request (msg, 15000);
+
+        // I pezzi mandati fin qui portano ancora i valori di prima dello stato
+        for (auto* p : proxies)
+            p->ignoreUpdatesBefore (block->written.load());
 
         // I valori dei parametri dopo lo stato nuovo, subito (senza aspettare un blocco audio)
         for (int i = 0; i < juce::jmin (reply.getNumChildren(), proxies.size()); ++i)
@@ -501,7 +546,7 @@ public:
                 return;
             }
 
-        if (numPending < proto::maxParamChanges)
+        if (numPending < (int) pendingIndices.size())
         {
             pendingIndices[(size_t) numPending] = index;
             pendingValues[(size_t) numPending] = v;
@@ -514,95 +559,213 @@ public:
     bool hasCrashed() const     { return crashed; }
 
 private:
+    /** Mentre il plugin carica uno stato o si prepara non elabora audio: non e' bloccato. */
+    struct ControlScope
+    {
+        explicit ControlScope (IsolatedInstance& i) : owner (i)     { ++owner.controlRequests; }
+        ~ControlScope()                                             { --owner.controlRequests; }
+        IsolatedInstance& owner;
+    };
+
+    void setPluginLatency (int samples)
+    {
+        pluginLatency = samples;
+        setLatencySamples (samples + delay);
+    }
+
+    /** Butta le uscite dei pezzi gia' mandati: quando arrivano sono di prima. */
+    void discardInFlight()
+    {
+        epoch = position;
+        ring.clear();
+        numLateMidi = 0;
+    }
+
+    /** Un pezzo di audio, senza mai aspettare il plugin (tranne che offline):
+        ingressi nella coda, uscite di "delay" campioni fa. */
     void processChunk (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, int start, int num)
     {
-        auto& b = *block;
+        // Offline si aspettano i pezzi prima di questo: cosi' il render e' sempre completo
+        if (isNonRealtime() && ! waitUntilDone())
+            markCrashed();
+
+        const auto written = block->written.load (std::memory_order_relaxed);
+        collectFinished (written);
+
+        if (connection->dead || isStuck (written))
+            markCrashed();
+
+        if (written - block->done.load (std::memory_order_acquire) < (uint32_t) proto::numSlots)
+            send (written, buffer, midi, start, num);
+        else
+            rememberDroppedMidi (midi, start, num);
+
+        position += num;
+        readDelayed (buffer, start, num);
+    }
+
+    void send (uint32_t sequence, const juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, int start, int num)
+    {
+        auto& s = block->slots[sequence % (uint32_t) proto::numSlots];
         const int ins = juce::jmin (getTotalNumInputChannels(), proto::maxChannels);
         const int outs = juce::jmin (getTotalNumOutputChannels(), proto::maxChannels);
         const int available = buffer.getNumChannels();
 
-        b.numSamples = num;
-        b.numInputChannels = ins;
-        b.numOutputChannels = outs;
+        s.numSamples = num;
+        s.numInputChannels = ins;
+        s.numOutputChannels = outs;
 
         for (int ch = 0; ch < juce::jmax (ins, outs); ++ch)
         {
             if (ch < ins && ch < available)
-                juce::FloatVectorOperations::copy (b.audio[ch], buffer.getReadPointer (ch, start), num);
+                juce::FloatVectorOperations::copy (s.audio[ch], buffer.getReadPointer (ch, start), num);
             else
-                juce::FloatVectorOperations::clear (b.audio[ch], num);
+                juce::FloatVectorOperations::clear (s.audio[ch], num);
         }
 
-        int count = 0;
+        s.numMidiIn = s.numMidiOut = s.numParamUpdates = 0;
+        releaseDroppedNotes (s);
 
         for (const auto m : midi)
-        {
-            if (m.samplePosition < start || m.samplePosition >= start + num)
-                continue;
-
-            if (m.numBytes > proto::maxMidiBytes || count >= proto::maxMidiEvents)
-                continue;   // sysex lunghi: non passano
-
-            auto& e = b.midiIn[count++];
-            e.sampleOffset = m.samplePosition - start;
-            e.size = m.numBytes;
-            std::memcpy (e.data, m.data, (size_t) m.numBytes);
-        }
-
-        b.numMidiIn = count;
+            if (m.samplePosition >= start && m.samplePosition < start + num)
+                addMidi (s, m.data, m.numBytes, m.samplePosition - start);
 
         {
             const juce::SpinLock::ScopedLockType sl (pendingLock);
+            const int count = juce::jmin (numPending, proto::maxParamChanges);
 
-            for (int i = 0; i < numPending; ++i)
+            for (int i = 0; i < count; ++i)
             {
-                b.paramChanges[i].index = pendingIndices[(size_t) i];
-                b.paramChanges[i].value = pendingValues[(size_t) i];
+                s.paramChanges[i].index = pendingIndices[(size_t) i];
+                s.paramChanges[i].value = pendingValues[(size_t) i];
+                proxies[pendingIndices[(size_t) i]]->ignoreUpdatesBefore (sequence);
             }
 
-            b.numParamChanges = numPending;
-            numPending = 0;
+            std::copy (pendingIndices.begin() + count, pendingIndices.begin() + numPending, pendingIndices.begin());
+            std::copy (pendingValues.begin() + count, pendingValues.begin() + numPending, pendingValues.begin());
+            s.numParamChanges = count;
+            numPending -= count;
         }
 
-        fillTransport (b, start);
+        fillTransport (s, start);
 
-        b.requestSequence = ++sequence;
+        sent[sequence % (uint32_t) proto::numSlots] = { position, num };
+        block->written.store (sequence + 1, std::memory_order_release);
         requestSemaphore->signal();
+    }
 
-        if (! waitForReply (num))
+    static void addMidi (proto::Slot& s, const juce::uint8* data, int numBytes, int offset)
+    {
+        if (numBytes > proto::maxMidiBytes || s.numMidiIn >= proto::maxMidiEvents)
+            return;   // sysex lunghi: non passano
+
+        auto& e = s.midiIn[s.numMidiIn++];
+        e.sampleOffset = offset;
+        e.size = numBytes;
+        std::memcpy (e.data, data, (size_t) numBytes);
+    }
+
+    /** La coda e' piena e questo pezzo si perde. Le note da spegnere e i pedali da alzare
+        no: senza, resterebbero appesi quando il plugin si riprende. */
+    void rememberDroppedMidi (const juce::MidiBuffer& midi, int start, int num)
+    {
+        for (const auto m : midi)
         {
-            // Niente risposta in tempo: silenzio per questo pezzo. Se il processo e' morto,
-            // o non risponde da piu' blocchi di fila (bloccato), il plugin e' perso.
-            for (int ch = 0; ch < available; ++ch)
-                buffer.clear (ch, start, num);
+            if (m.samplePosition < start || m.samplePosition >= start + num || m.numBytes < 3)
+                continue;
 
-            if (connection->dead || ++missedBlocks >= maxMissedBlocks)
-                markCrashed();
+            const auto status = m.data[0] & 0xf0;
+            const auto channel = (size_t) (m.data[0] & 0x0f);
 
+            if (status == 0x80 || (status == 0x90 && m.data[2] == 0))
+                droppedNoteOffs.set (channel * 128 + (size_t) (m.data[1] & 0x7f));
+            else if (status == 0xb0 && m.data[1] == 64 && m.data[2] < 64)
+                droppedPedalUps.set (channel);
+        }
+    }
+
+    void releaseDroppedNotes (proto::Slot& s)
+    {
+        if (droppedPedalUps.any())
+            for (size_t channel = 0; channel < droppedPedalUps.size(); ++channel)
+                if (droppedPedalUps[channel])
+                {
+                    const juce::uint8 data[] = { (juce::uint8) (0xb0 | channel), 64, 0 };
+                    addMidi (s, data, 3, 0);
+                }
+
+        droppedPedalUps.reset();
+
+        if (droppedNoteOffs.none())
             return;
-        }
 
-        missedBlocks = 0;
+        // Se non ci stanno tutte (con posto per gli eventi di adesso), le altre vanno col pezzo dopo
+        for (size_t i = 0; i < droppedNoteOffs.size() && s.numMidiIn < proto::maxMidiEvents / 2; ++i)
+            if (droppedNoteOffs[i])
+            {
+                const juce::uint8 data[] = { (juce::uint8) (0x80 | (i / 128)), (juce::uint8) (i % 128), 0 };
+                addMidi (s, data, 3, 0);
+                droppedNoteOffs.reset (i);
+            }
+    }
 
-        for (int ch = 0; ch < available; ++ch)
+    /** Prende le uscite dei pezzi finiti, in ordine, e le mette alla loro posizione. */
+    void collectFinished (uint32_t written)
+    {
+        const auto done = block->done.load (std::memory_order_acquire);
+
+        while (collected != done && collected != written)
         {
-            if (ch < outs)
-                juce::FloatVectorOperations::copy (buffer.getWritePointer (ch, start), b.audio[ch], num);
-            else
-                buffer.clear (ch, start, num);
+            const auto index = collected % (uint32_t) proto::numSlots;
+            const auto& s = block->slots[index];
+
+            if (sent[index].position >= epoch)
+            {
+                collectAudio (s, sent[index].position, sent[index].num);
+                collectMidi (s, sent[index].position, sent[index].num);
+            }
+
+            collectParameters (s, collected);
+            ++collected;
+            answeredOnce = true;
+            waitingSince = 0;
         }
+    }
 
-        for (int i = 0; i < juce::jmin (b.numMidiOut, proto::maxMidiEvents); ++i)
+    void collectAudio (const proto::Slot& s, juce::int64 start, int num)
+    {
+        // Quello che andava gia' suonato arriva tardi: al suo posto c'e' stato silenzio
+        const int late = (int) juce::jlimit ((juce::int64) 0, (juce::int64) num, position - delay - start);
+
+        for (int done = late; done < num;)
         {
-            const auto& e = b.midiOut[i];
-            midiOut.addEvent (e.data, juce::jlimit (1, proto::maxMidiBytes, (int) e.size), start + juce::jlimit (0, num - 1, (int) e.sampleOffset));
+            const int offset = (int) ((start + done) % ringSize);
+            const int part = juce::jmin (num - done, ringSize - offset);
+
+            for (int ch = 0; ch < ring.getNumChannels(); ++ch)
+                ring.copyFrom (ch, offset, s.audio[ch] + done, part);
+
+            done += part;
         }
+    }
 
-        for (int i = 0; i < juce::jmin (b.numParamUpdates, proto::maxParamChanges); ++i)
+    void collectMidi (const proto::Slot& s, juce::int64 start, int num)
+    {
+        // Le note in ritardo si tengono: perdere un "note off" le lascerebbe appese
+        for (int i = 0; i < juce::jlimit (0, proto::maxMidiEvents, (int) s.numMidiOut) && numLateMidi < maxLateMidi; ++i)
         {
-            const auto& u = b.paramUpdates[i];
+            const auto& e = s.midiOut[i];
+            lateMidi[(size_t) numLateMidi++] = { start + juce::jlimit (0, num - 1, (int) e.sampleOffset), e };
+        }
+    }
 
-            if (juce::isPositiveAndBelow (u.index, proxies.size()))
+    void collectParameters (const proto::Slot& s, uint32_t sequence)
+    {
+        for (int i = 0; i < juce::jlimit (0, proto::maxParamChanges, (int) s.numParamUpdates); ++i)
+        {
+            const auto& u = s.paramUpdates[i];
+
+            if (juce::isPositiveAndBelow (u.index, proxies.size()) && proxies[u.index]->acceptsUpdateFrom (sequence))
             {
                 char text[proto::maxTextLength];
                 std::memcpy (text, u.text, sizeof (text));
@@ -612,36 +775,94 @@ private:
         }
     }
 
-    bool waitForReply (int numSamples)
+    /** Le uscite di "delay" campioni fa (position e' gia' alla fine del pezzo). Dove il
+        plugin non ha fatto in tempo l'anello e' vuoto: silenzio. */
+    void readDelayed (juce::AudioBuffer<float>& buffer, int start, int num)
     {
-        // All'inizio (caricamento, prime allocazioni) il plugin puo' metterci di piu'; poi
-        // diamo almeno 250 ms, o venti volte la durata del blocco (render offline lenti).
-        const int timeoutMs = ! answeredOnce ? 3000
-                                             : juce::jmax (250, juce::roundToInt (20000.0 * numSamples / sampleRate));
+        const auto from = position - num - delay;
 
-        const auto deadline = juce::Time::getMillisecondCounter() + (juce::uint32) timeoutMs;
+        for (int ch = ring.getNumChannels(); ch < buffer.getNumChannels(); ++ch)
+            buffer.clear (ch, start, num);
 
-        while (juce::Time::getMillisecondCounter() < deadline)
+        for (int done = 0; done < num;)
         {
-            if (replySemaphore->wait (20))
-            {
-                if (block->replySequence == sequence)
-                {
-                    answeredOnce = true;
-                    return true;
-                }
+            const int offset = (int) (((from + done) % ringSize + ringSize) % ringSize);
+            const int part = juce::jmin (num - done, ringSize - offset);
 
-                continue;   // risposta vecchia, arrivata dopo un timeout
+            for (int ch = 0; ch < ring.getNumChannels(); ++ch)
+            {
+                if (ch < buffer.getNumChannels())
+                    buffer.copyFrom (ch, start + done, ring, ch, offset, part);
+
+                ring.clear (ch, offset, part);
             }
 
-            if (connection->dead)
-                return false;
+            done += part;
         }
 
-        return false;
+        int kept = 0;
+
+        for (int i = 0; i < numLateMidi; ++i)
+        {
+            const auto& m = lateMidi[(size_t) i];
+
+            if (m.position < from + num)
+                midiOut.addEvent (m.event.data, juce::jlimit (1, proto::maxMidiBytes, (int) m.event.size),
+                                  start + (int) juce::jmax ((juce::int64) 0, m.position - from));
+            else
+                lateMidi[(size_t) kept++] = m;
+        }
+
+        numLateMidi = kept;
     }
 
-    void fillTransport (proto::SharedBlock& b, int offset)
+    /** Il plugin non finisce un pezzo da troppo tempo. Non si aspetta qui: intanto c'e'
+        silenzio, e un plugin solo lento (che carica campioni, per esempio) si riprende. */
+    bool isStuck (uint32_t written)
+    {
+        if (collected == written || controlRequests > 0)
+        {
+            waitingSince = 0;
+            return false;
+        }
+
+        const auto now = juce::jmax ((juce::uint32) 1, juce::Time::getMillisecondCounter());
+
+        if (waitingSince == 0)
+            waitingSince = now;
+
+        return now - waitingSince > (answeredOnce ? stuckMs : firstAnswerMs);
+    }
+
+    /** Solo offline: aspetta che il plugin finisca tutti i pezzi mandati. */
+    bool waitUntilDone()
+    {
+        const auto written = block->written.load (std::memory_order_relaxed);
+        auto last = block->done.load();
+        auto since = juce::Time::getMillisecondCounter();
+
+        while (last != written)
+        {
+            block->waiting.store (1);
+
+            if (block->done.load() == last)
+                replySemaphore->wait (20);
+
+            if (const auto now = block->done.load(); now != last)
+            {
+                last = now;
+                since = juce::Time::getMillisecondCounter();
+            }
+            else if (connection->dead || juce::Time::getMillisecondCounter() - since > firstAnswerMs)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    void fillTransport (proto::Slot& b, int offset)
     {
         b.hasPosition = 0;
 
@@ -707,10 +928,28 @@ private:
     juce::MemoryBlock lastState;
     juce::MidiBuffer midiOut;
     double sampleRate = 44100.0;
-    uint32_t sequence = 0;
+
+    // Uscite in attesa del loro momento: posizioni in campioni dall'inizio, che crescono sempre
+    struct Sent       { juce::int64 position = 0; int num = 0; };
+    struct LateMidi   { juce::int64 position = 0; proto::MidiEvent event {}; };
+
+    static constexpr int maxLateMidi = 2048;
+    static constexpr juce::uint32 stuckMs = 5000, firstAnswerMs = 15000;
+
+    int delay = 512, ringSize = 1024;           ///< delay: un blocco, la latenza dell'isolamento
+    std::atomic<int> pluginLatency { 0 };
+    juce::AudioBuffer<float> ring { 1, 1024 };
+    std::array<Sent, (size_t) proto::numSlots> sent;
+    std::vector<LateMidi> lateMidi;
+    int numLateMidi = 0;
+    juce::int64 position = 0, epoch = 0;
+    uint32_t collected = 0;
+    std::bitset<16 * 128> droppedNoteOffs;
+    std::bitset<16> droppedPedalUps;
+
     bool answeredOnce = false;
-    int missedBlocks = 0;
-    static constexpr int maxMissedBlocks = 4;
+    juce::uint32 waitingSince = 0;
+    std::atomic<int> controlRequests { 0 };
     std::atomic<bool> crashed { false };
 };
 
@@ -726,6 +965,7 @@ ProxyParameter::ProxyParameter (IsolatedInstance& o, int i, const juce::ValueTre
 
 void ProxyParameter::setValue (float v)
 {
+    changeWaiting = true;
     value = v;
     owner.queueParameterChange (index, v);
 }
@@ -799,6 +1039,7 @@ std::unique_ptr<juce::AudioPluginInstance> createIsolatedInstance (const juce::P
         return {};
     }
 
+    new (region->getData()) proto::SharedBlock;   // memoria gia' azzerata: qui nascono solo gli atomici
     static_cast<proto::SharedBlock*> (region->getData())->magic = proto::magicValue;
 
     auto connection = std::make_shared<Connection>();
@@ -815,7 +1056,7 @@ std::unique_ptr<juce::AudioPluginInstance> createIsolatedInstance (const juce::P
         msg.setProperty (descID, xml->toString (juce::XmlElement::TextFormat().singleLine()), nullptr);
 
     msg.setProperty (sampleRateID, sampleRate, nullptr);
-    msg.setProperty (blockSizeID, juce::jlimit (16, proto::maxBlockSize, blockSize), nullptr);
+    msg.setProperty (blockSizeID, juce::jlimit (16, proto::maxChunk, blockSize), nullptr);
     msg.setProperty (memoryID, region->getPath(), nullptr);
     msg.setProperty (requestID, name + "-a", nullptr);
     msg.setProperty (replyID, name + "-b", nullptr);
@@ -878,7 +1119,7 @@ public:
         return info;
     }
 
-    const proto::SharedBlock* block = nullptr;
+    const proto::Slot* block = nullptr;   ///< il pezzo che si sta elaborando
 };
 
 class HostWorker final : public juce::ChildProcessWorker,
@@ -972,7 +1213,7 @@ private:
             return fail (v, error.isNotEmpty() ? error : juce::String ("Impossibile caricare il plugin"));
 
         instance->enableAllBuses();
-        playHead.block = block;
+        playHead.block = &block->slots[0];
         instance->setPlayHead (&playHead);
         instance->setRateAndBufferSizeDetails (sampleRate, blockSize);
         instance->prepareToPlay (sampleRate, blockSize);
@@ -1031,6 +1272,16 @@ private:
             const juce::ScopedLock sl (processLock);
             sampleRate = (double) v[sampleRateID];
             blockSize = (int) v[blockSizeID];
+
+            // I pezzi in coda sono di prima: la DAW non ne usa piu' le uscite
+            // (ma i parametri che portavano restano validi)
+            const auto written = block->written.load();
+
+            for (auto i = block->done.load(); i != written; ++i)
+                applyParameterChanges (block->slots[i % (uint32_t) proto::numSlots]);
+
+            block->done.store (written);
+
             instance->releaseResources();
             instance->setRateAndBufferSizeDetails (sampleRate, blockSize);
             instance->prepareToPlay (sampleRate, blockSize);
@@ -1044,6 +1295,12 @@ private:
 
     void sendState (const juce::ValueTree& v)
     {
+        // Prima i pezzi in coda, che portano le modifiche piu' vecchie (poi quelle nel messaggio)
+        const auto target = block->written.load();
+
+        for (int i = 0; i < 1000 && (int32_t) (target - block->done.load()) > 0; ++i)
+            juce::Thread::sleep (1);
+
         if (v.getNumChildren() > 0)
         {
             const juce::ScopedLock sl (processLock);
@@ -1119,13 +1376,21 @@ private:
             if (! requestSemaphore->wait (100))
                 continue;
 
+            while (! threadShouldExit())
             {
+                // Il lock si riprende a ogni pezzo: uno stato da caricare non aspetta tutta la coda
                 const juce::ScopedLock sl (processLock);
-                process (*block);
-            }
+                const auto done = block->done.load (std::memory_order_relaxed);
 
-            block->replySequence = block->requestSequence;
-            replySemaphore->signal();
+                if (done == block->written.load (std::memory_order_acquire))
+                    break;
+
+                process (block->slots[done % (uint32_t) proto::numSlots]);
+                block->done.store (done + 1);
+
+                if (block->waiting.exchange (0) != 0)
+                    replySemaphore->signal();
+            }
 
             // La latenza cambiata (per esempio da un'impostazione del plugin) va detta alla DAW
             if (const int l = instance->getLatencySamples(); l != lastLatency)
@@ -1138,9 +1403,25 @@ private:
         }
     }
 
-    void process (proto::SharedBlock& b)
+    void applyParameterChanges (const proto::Slot& b)
     {
-        const int num = juce::jlimit (0, proto::maxBlockSize, (int) b.numSamples);
+        auto& params = instance->getParameters();
+
+        for (int i = 0; i < juce::jlimit (0, proto::maxParamChanges, (int) b.numParamChanges); ++i)
+        {
+            const auto& c = b.paramChanges[i];
+
+            if (juce::isPositiveAndBelow (c.index, params.size()))
+            {
+                params[c.index]->setValue (c.value);
+                markDirty (c.index);   // la DAW vuole il testo del valore nuovo
+            }
+        }
+    }
+
+    void process (proto::Slot& b)
+    {
+        const int num = juce::jlimit (0, proto::maxChunk, (int) b.numSamples);
         const int channels = juce::jmin (proto::maxChannels, juce::jmax (instance->getTotalNumInputChannels(),
                                                                          instance->getTotalNumOutputChannels()));
 
@@ -1162,18 +1443,9 @@ private:
             midiBuffer.addEvent (e.data, juce::jlimit (1, proto::maxMidiBytes, (int) e.size), juce::jlimit (0, juce::jmax (0, num - 1), (int) e.sampleOffset));
         }
 
+        playHead.block = &b;
+        applyParameterChanges (b);
         auto& params = instance->getParameters();
-
-        for (int i = 0; i < juce::jmin ((int) b.numParamChanges, proto::maxParamChanges); ++i)
-        {
-            const auto& c = b.paramChanges[i];
-
-            if (juce::isPositiveAndBelow (c.index, params.size()))
-            {
-                params[c.index]->setValue (c.value);
-                markDirty (c.index);   // la DAW vuole il testo del valore nuovo
-            }
-        }
 
         // Il plugin e' preparato per blocchi di blockSize: quelli piu' lunghi a pezzi
         if (num <= blockSize)

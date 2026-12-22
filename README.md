@@ -69,6 +69,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 - **Plugin in un processo separato:** un plugin instabile può girare isolato, così se va in crash o si blocca muore solo il suo processo. Ondaria continua a suonare, il device tace e la barra in basso avvisa; lo stato resta l'ultimo buono, quindi il progetto non perde niente.
   - Clic destro sul device, "Esegui in un processo separato", oppure dal menu principale "Plugin in un processo separato": nessuno, solo quelli scelti (predefinito) o tutti.
   - Se il processo separato non può partire, il plugin resta spento e il device lo dice: Ondaria non lo carica mai al suo interno senza che tu lo scelga. Le impostazioni restano nel progetto; dal clic destro puoi riprovare.
+  - Il motore audio non aspetta mai un plugin isolato: usa la sua uscita un blocco dopo. Il ritardo è dichiarato, quindi le altre tracce restano allineate; suonando dal vivo si aggiunge un blocco di latenza. Se il plugin è in ritardo si sente silenzio, e se resta bloccato per 5 secondi viene fermato.
   - Un punto accanto al formato indica i device isolati (rosso se il processo è morto). "Riavvia il plugin" lo ricarica con l'ultimo stato.
   - L'audio passa in memoria condivisa, un blocco alla volta; la finestra del plugin si apre a parte.
 - **Tastiera MIDI su schermo** per suonare gli strumenti anche senza controller.

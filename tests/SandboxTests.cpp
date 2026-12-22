@@ -15,6 +15,7 @@ namespace sandbox = sonora::sandbox;
 const juce::File gainPlugin       { SONORA_TEST_GAIN_PLUGIN };
 const juce::File loadCrashPlugin  { SONORA_TEST_CRASH_PLUGIN };
 const juce::File processCrashPlugin { SONORA_TEST_PROCESS_CRASH_PLUGIN };
+const juce::File slowPlugin       { SONORA_TEST_SLOW_PLUGIN };
 const juce::File hostExecutable   { SONORA_SCANNER_PATH };
 
 juce::PluginDescription describe (const juce::File& file)
@@ -68,7 +69,7 @@ struct SandboxTests final : public juce::UnitTest
             expect (instance->acceptsMidi());
 
             instance->prepareToPlay (rate, block);
-            expectEquals (instance->getLatencySamples(), 16);
+            expectEquals (instance->getLatencySamples(), 16 + block);   // la sua, piu' un blocco per l'isolamento
 
             auto& params = instance->getParameters();
             expectEquals (params.size(), 1);
@@ -81,15 +82,25 @@ struct SandboxTests final : public juce::UnitTest
             expectEquals (gain->getText (0.5f, 32), juce::String ("x1.00"));
         }
 
+        // Offline la DAW aspetta il plugin: i risultati non dipendono dalla velocita' della macchina
+        instance->setNonRealtime (true);
+
+        // Le uscite arrivano un blocco dopo: si manda lo stesso ingresso due volte
         auto processConstant = [&] (float input, juce::MidiBuffer& midi)
         {
             juce::AudioBuffer<float> buffer (2, block);
 
-            for (int ch = 0; ch < 2; ++ch)
-                for (int i = 0; i < block; ++i)
-                    buffer.setSample (ch, i, input);
+            for (int pass = 0; pass < 2; ++pass)
+            {
+                for (int ch = 0; ch < 2; ++ch)
+                    juce::FloatVectorOperations::fill (buffer.getWritePointer (ch), input, block);
 
-            instance->processBlock (buffer, midi);
+                if (pass == 1)
+                    midi.clear();
+
+                instance->processBlock (buffer, midi);
+            }
+
             return buffer;
         };
 
@@ -137,10 +148,70 @@ struct SandboxTests final : public juce::UnitTest
         {
             juce::AudioBuffer<float> buffer (2, 10000);
             buffer.clear();
-            buffer.setSample (0, 9999, 1.0f);
+            buffer.setSample (0, 9000, 1.0f);
             juce::MidiBuffer midi;
             instance->processBlock (buffer, midi);
-            expectWithinAbsoluteError (buffer.getSample (0, 9999), 0.5f, 1.0e-6f);
+            expectWithinAbsoluteError (buffer.getSample (0, 9000 + block), 0.5f, 1.0e-6f);
+            expectEquals (buffer.getSample (0, 9000), 0.0f);
+        }
+
+        beginTest ("Pezzi di lunghezza diversa: il ritardo resta sempre un blocco");
+        {
+            juce::AudioBuffer<float> source (2, 8 * block), result (2, 8 * block);
+            juce::Random random (5);
+
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < source.getNumSamples(); ++i)
+                    source.setSample (ch, i, random.nextFloat() - 0.5f);
+
+            for (int done = 0, turn = 0; done < source.getNumSamples(); ++turn)
+            {
+                const int sizes[] = { 1, 32, 100, block, 7 };
+                const int num = juce::jmin (sizes[turn % 5], source.getNumSamples() - done);
+                juce::AudioBuffer<float> piece (2, num);
+                juce::MidiBuffer midi;
+
+                for (int ch = 0; ch < 2; ++ch)
+                    piece.copyFrom (ch, 0, source, ch, done, num);
+
+                instance->processBlock (piece, midi);
+
+                for (int ch = 0; ch < 2; ++ch)
+                    result.copyFrom (ch, done, piece, ch, 0, num);
+
+                done += num;
+            }
+
+            float worst = 0.0f;
+
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = block; i < source.getNumSamples(); ++i)
+                    worst = juce::jmax (worst, std::abs (result.getSample (ch, i) - 0.5f * source.getSample (ch, i - block)));
+
+            expectWithinAbsoluteError (worst, 0.0f, 1.0e-6f);
+        }
+
+        beginTest ("Una manopola che si muove in fretta non torna indietro");
+        {
+            instance->setNonRealtime (false);
+            auto* gain = instance->getParameters()[0];
+            juce::AudioBuffer<float> buffer (2, block);
+            juce::MidiBuffer midi;
+            int jumps = 0;
+
+            for (int i = 0; i <= 100; ++i)
+            {
+                const float v = 0.25f + 0.002f * (float) i;
+                gain->setValueNotifyingHost (v);
+                instance->processBlock (buffer, midi);
+                juce::Thread::sleep (1);
+                jumps += std::abs (gain->getValue() - v) > 1.0e-6f ? 1 : 0;
+            }
+
+            expectEquals (jumps, 0);
+            gain->setValueNotifyingHost (0.25f);
+            instance->setNonRealtime (true);
+            processConstant (0.0f, midi);
         }
 
         beginTest ("Stato salvato e ripristinato");
@@ -187,6 +258,7 @@ struct SandboxTests final : public juce::UnitTest
 
             if (fragile != nullptr)
             {
+                fragile->setNonRealtime (true);
                 fragile->prepareToPlay (rate, block);
 
                 juce::AudioBuffer<float> buffer (2, block);
@@ -194,21 +266,26 @@ struct SandboxTests final : public juce::UnitTest
                 buffer.clear();
                 buffer.setSample (0, 0, 0.5f);
                 fragile->processBlock (buffer, midi);
+                fragile->processBlock (buffer, midi);
                 expectWithinAbsoluteError (buffer.getSample (0, 0), 0.5f, 1.0e-6f);
+                fragile->setNonRealtime (false);
 
                 // Gain oltre 1,5: il plugin di prova chiama abort()
                 fragile->getParameters()[0]->setValueNotifyingHost (0.9f);
 
                 const auto start = juce::Time::getMillisecondCounter();
 
-                for (int i = 0; i < 50 && ! sandbox::hasCrashed (fragile.get()); ++i)
+                for (int i = 0; i < 1000 && ! sandbox::hasCrashed (fragile.get()); ++i)
                 {
+                    // Nell'app il ciclo dei messaggi gira sempre: e' li' che arriva la notizia del crash
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
                     buffer.clear();
                     buffer.setSample (0, 0, 0.5f);
                     fragile->processBlock (buffer, midi);
                 }
 
                 expect (sandbox::hasCrashed (fragile.get()));
+                expect (juce::Time::getMillisecondCounter() - start < 4500);
                 logMessage ("Crash rilevato in " + juce::String (juce::Time::getMillisecondCounter() - start) + " ms");
 
                 buffer.setSample (0, 0, 0.5f);
@@ -225,6 +302,85 @@ struct SandboxTests final : public juce::UnitTest
             }
 
             sandbox::setCrashCallback (nullptr);
+        }
+
+        beginTest ("Un plugin lento o bloccato non fa mai aspettare il thread audio");
+        {
+            juce::String loadError;
+            auto slow = sandbox::createIsolatedInstance (describe (slowPlugin), rate, block, loadError, hostExecutable);
+            expect (slow != nullptr, loadError);
+
+            if (slow != nullptr)
+            {
+                slow->prepareToPlay (rate, block);
+                juce::AudioBuffer<float> buffer (2, block);
+                double worst = 0.0;
+                int noteOffs = 0;
+
+                // Come il motore: un blocco ogni 5,3 ms, con un segnale costante in ingresso
+                auto play = [&] (int ms, juce::MidiBuffer firstMidi = {})
+                {
+                    const auto end = juce::Time::getMillisecondCounterHiRes() + ms;
+                    auto midi = firstMidi;
+
+                    while (juce::Time::getMillisecondCounterHiRes() < end && ! sandbox::hasCrashed (slow.get()))
+                    {
+                        for (int ch = 0; ch < 2; ++ch)
+                            juce::FloatVectorOperations::fill (buffer.getWritePointer (ch), 0.5f, block);
+
+                        const auto before = juce::Time::getMillisecondCounterHiRes();
+                        slow->processBlock (buffer, midi);
+                        worst = juce::jmax (worst, juce::Time::getMillisecondCounterHiRes() - before);
+
+                        for (const auto m : midi)
+                            noteOffs += m.getMessage().isNoteOff() ? 1 : 0;
+
+                        midi.clear();
+                        juce::Thread::sleep (5);
+                    }
+                };
+
+                // Su una macchina carica un singolo blocco puo' arrivare tardi: conta che il suono torni
+                auto playUntil = [&] (float expected)
+                {
+                    for (int i = 0; i < 60; ++i)
+                    {
+                        play (50);
+
+                        if (std::abs (buffer.getSample (0, 0) - expected) < 1.0e-6f)
+                            return true;
+                    }
+
+                    return false;
+                };
+
+                expect (playUntil (0.5f));
+
+                // Una pausa di 0,7 s: silenzio, poi si riprende da solo e la nota si spegne
+                juce::MidiBuffer noteOn, noteOff;
+                noteOn.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+                noteOff.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+                slow->getParameters()[0]->setValueNotifyingHost (0.6f);   // gain 1.2
+                play (450, noteOn);
+                expectEquals (buffer.getMagnitude (0, block), 0.0f);
+                play (50, noteOff);     // a coda piena
+                expect (playUntil (0.6f));
+                expect (! sandbox::hasCrashed (slow.get()));
+                expectEquals (noteOffs, 1);
+                logMessage ("Attesa peggiore del thread audio con il plugin in pausa: " + juce::String (worst, 2) + " ms");
+
+                // Bloccato per sempre: silenzio, poi si dichiara perso
+                slow->getParameters()[0]->setValueNotifyingHost (0.9f);   // gain 1.8
+                const auto start = juce::Time::getMillisecondCounter();
+                play (9000);
+                expect (sandbox::hasCrashed (slow.get()));
+                logMessage ("Blocco rilevato in " + juce::String (juce::Time::getMillisecondCounter() - start)
+                            + " ms, attesa peggiore del thread audio: " + juce::String (worst, 2) + " ms");
+
+                // Prima erano 250 ms o piu' per blocco. Il limite e' largo: le macchine della CI sono condivise
+                expect (worst < 100.0, juce::String (worst));
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+            }
         }
 
         beginTest ("Scelta dei plugin da isolare");
