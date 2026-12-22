@@ -24,6 +24,14 @@ set_target_properties (SlowProcessPlugin PROPERTIES PREFIX "" SUFFIX ".clap"
                        CXX_VISIBILITY_PRESET hidden
                        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/clap-plugins-lenti")
 
+# Variante che chiede all'host di riavviarla mentre suona
+add_library (RestartPlugin MODULE plugins/TestGainPlugin.cpp)
+target_link_libraries (RestartPlugin PRIVATE clap)
+target_compile_definitions (RestartPlugin PRIVATE SONORA_TEST_RESTART=1)
+set_target_properties (RestartPlugin PROPERTIES PREFIX "" SUFFIX ".clap"
+                       CXX_VISIBILITY_PRESET hidden
+                       LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/clap-plugins-lenti")
+
 juce_add_console_app (SonoraHostTests PRODUCT_NAME "SonoraHostTests")
 target_sources (SonoraHostTests PRIVATE HostTests.cpp SandboxTests.cpp ${SONORA_HOST_SOURCES_ABS})
 sonora_configure_target (SonoraHostTests)
@@ -34,8 +42,9 @@ target_compile_definitions (SonoraHostTests PRIVATE
     SONORA_TEST_CRASH_PLUGIN="$<TARGET_FILE:CrashingPlugin>"
     SONORA_TEST_PROCESS_CRASH_PLUGIN="$<TARGET_FILE:CrashOnProcessPlugin>"
     SONORA_TEST_SLOW_PLUGIN="$<TARGET_FILE:SlowProcessPlugin>"
+    SONORA_TEST_RESTART_PLUGIN="$<TARGET_FILE:RestartPlugin>"
     SONORA_SCANNER_PATH="$<TARGET_FILE:sonora-plugin-scanner>")
-add_dependencies (SonoraHostTests TestGainPlugin CrashingPlugin CrashOnProcessPlugin SlowProcessPlugin sonora-plugin-scanner)
+add_dependencies (SonoraHostTests TestGainPlugin CrashingPlugin CrashOnProcessPlugin SlowProcessPlugin RestartPlugin sonora-plugin-scanner)
 
 add_test (NAME SonoraHostTests COMMAND SonoraHostTests)
 

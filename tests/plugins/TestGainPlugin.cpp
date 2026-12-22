@@ -27,6 +27,11 @@ struct TestGain
     const clap_host_t* host = nullptr;
     double gain = 1.0;
     bool paused = false;
+
+    // Solo per la variante che chiede di riavviarsi: conta le regole di CLAP violate dall'host
+    std::atomic<bool> insideProcess { false }, insideMainCall { false };
+    std::atomic<int> violations { 0 }, activations { 0 };
+    int blocks = 0;
 };
 
 TestGain* self (const clap_plugin_t* p) { return static_cast<TestGain*> (p->plugin_data); }
@@ -128,6 +133,12 @@ const clap_plugin_params_t params
     },
     [] (const clap_plugin_t* p, const clap_input_events_t* in, const clap_output_events_t* out)
     {
+       #ifdef SONORA_TEST_RESTART
+        // flush e process mai insieme
+        if (self (p)->insideProcess)
+            ++self (p)->violations;
+       #endif
+
         for (uint32_t i = 0; i < in->size (in); ++i)
             applyEvent (*self (p), in->get (in, i), out);
     }
@@ -137,7 +148,12 @@ const clap_plugin_state_t state
 {
     [] (const clap_plugin_t* p, const clap_ostream_t* stream) -> bool
     {
-        const std::string text = "gain=" + std::to_string (self (p)->gain);
+        std::string text = "gain=" + std::to_string (self (p)->gain);
+
+       #ifdef SONORA_TEST_RESTART
+        text += " violations=" + std::to_string (self (p)->violations) + " activations=" + std::to_string (self (p)->activations);
+       #endif
+
         return stream->write (stream, text.data(), text.size()) == (int64_t) text.size();
     },
     [] (const clap_plugin_t* p, const clap_istream_t* stream) -> bool
@@ -159,13 +175,26 @@ const clap_plugin_state_t state
             return false;
 
         self (p)->gain = std::atof (buffer + 5);
+
+       #ifdef SONORA_TEST_RESTART
+        // Una richiesta fatta dal thread principale: l'host deve aspettare che usciamo da qui
+        self (p)->insideMainCall = true;
+        self (p)->host->request_restart (self (p)->host);
+        self (p)->host->request_callback (self (p)->host);
+        self (p)->insideMainCall = false;
+       #endif
+
         return true;
     }
 };
 
 const clap_plugin_latency_t latency
 {
+   #ifdef SONORA_TEST_RESTART
+    [] (const clap_plugin_t* p) -> uint32_t { return latencySamples + (uint32_t) self (p)->activations; }
+   #else
     [] (const clap_plugin_t*) -> uint32_t { return latencySamples; }
+   #endif
 };
 
 //==============================================================================
@@ -180,6 +209,9 @@ const clap_plugin_descriptor_t descriptor
    #elif defined (SONORA_TEST_SLOW_PROCESS)
     "org.sonora.test-slow-process",
     "Test Lento",
+   #elif defined (SONORA_TEST_RESTART)
+    "org.sonora.test-restart",
+    "Test Riavvio",
    #else
     "org.sonora.test-gain",
     "Test Gain",
@@ -202,8 +234,23 @@ const clap_plugin_t* createPlugin (const clap_host_t* host)
     p.plugin_data = t;
     p.init = [] (const clap_plugin_t*) { return true; };
     p.destroy = [] (const clap_plugin_t* pl) { delete self (pl); };
-    p.activate = [] (const clap_plugin_t*, double, uint32_t, uint32_t) { return true; };
-    p.deactivate = [] (const clap_plugin_t*) {};
+    p.activate = [] (const clap_plugin_t* pl, double, uint32_t, uint32_t)
+    {
+        ++self (pl)->activations;
+
+       #ifdef SONORA_TEST_RESTART
+        // Un'attivazione lenta, come nei plugin che caricano campioni
+        std::this_thread::sleep_for (std::chrono::milliseconds (20));
+       #endif
+
+        return true;
+    };
+    p.deactivate = [] (const clap_plugin_t* pl)
+    {
+        // Mai mentre il plugin elabora, ne' dentro una sua chiamata all'host
+        if (self (pl)->insideProcess || self (pl)->insideMainCall)
+            ++self (pl)->violations;
+    };
     p.start_processing = [] (const clap_plugin_t*) { return true; };
     p.stop_processing = [] (const clap_plugin_t*) {};
     p.reset = [] (const clap_plugin_t*) {};
@@ -236,6 +283,16 @@ const clap_plugin_t* createPlugin (const clap_host_t* host)
         }
        #endif
 
+       #ifdef SONORA_TEST_RESTART
+        t.insideProcess = true;
+        std::this_thread::sleep_for (std::chrono::microseconds (500));
+
+        if (++t.blocks % 10 == 0)
+            t.host->request_restart (t.host);
+
+        t.insideProcess = false;
+       #endif
+
         const auto& in = proc->audio_inputs[0];
         auto& out = proc->audio_outputs[0];
 
@@ -254,7 +311,11 @@ const clap_plugin_t* createPlugin (const clap_host_t* host)
         if (std::strcmp (id, CLAP_EXT_LATENCY) == 0)     return &latency;
         return nullptr;
     };
-    p.on_main_thread = [] (const clap_plugin_t*) {};
+    p.on_main_thread = [] (const clap_plugin_t* pl)
+    {
+        if (self (pl)->insideMainCall)
+            ++self (pl)->violations;
+    };
     return &p;
 }
 
