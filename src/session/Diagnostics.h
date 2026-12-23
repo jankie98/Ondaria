@@ -36,6 +36,11 @@ namespace sonora::diagnostics
 
         bool sameDevice (const Reading&) const;
         double latencyMs (int samples) const        { return sampleRate > 0.0 ? 1000.0 * samples / sampleRate : 0.0; }
+
+        /** Stima del ritardo tra suonare e sentirsi, convertitori esclusi. Il driver spesso non
+            conta tutto (PipeWire via JACK dichiara anche zero): sotto un minimo di blocchi non si va. */
+        double roundTripMs() const                  { return roundTripMs (driver, bufferSize, sampleRate, inputLatency + outputLatency); }
+        static double roundTripMs (const juce::String& driver, int bufferSize, double sampleRate, int declared = 0);
     };
 
     Reading read (te::DeviceManager&, te::Edit*);

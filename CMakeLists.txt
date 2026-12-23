@@ -20,29 +20,36 @@ set (SONORA_VST2_SDK_DIR "" CACHE PATH "Cartella dell'SDK VST2 (opzionale): abil
 # Dipendenze: JUCE (dentro Tracktion Engine), Tracktion Engine, CLAP
 set (TE_ADD_EXAMPLES OFF CACHE BOOL "" FORCE)
 
-# Correzioni nostre a Tracktion Engine (patches/tracktion-*.patch): si applicano al
-# sottomodulo se non ci sono gia'. Vedi patches/README.md.
+# Correzioni nostre a Tracktion Engine (patches/tracktion-*.patch) e a JUCE
+# (patches/juce-*.patch): si applicano ai sottomoduli se non ci sono gia'.
+# Vedi patches/README.md.
 find_package (Git REQUIRED)
-file (GLOB SONORA_TE_PATCHES "${CMAKE_SOURCE_DIR}/patches/tracktion-*.patch")
-set_property (DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SONORA_TE_PATCHES})
 
-foreach (patch IN LISTS SONORA_TE_PATCHES)
-    execute_process (COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace --reverse --check "${patch}"
-                     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/external/tracktion_engine"
-                     RESULT_VARIABLE alreadyApplied OUTPUT_QUIET ERROR_QUIET)
+function (sonora_apply_patches prefix folder)
+    file (GLOB patches "${CMAKE_SOURCE_DIR}/patches/${prefix}-*.patch")
+    set_property (DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
 
-    if (NOT alreadyApplied EQUAL 0)
-        execute_process (COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace "${patch}"
-                         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/external/tracktion_engine"
-                         RESULT_VARIABLE applied ERROR_VARIABLE applyError)
+    foreach (patch IN LISTS patches)
+        execute_process (COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace --reverse --check "${patch}"
+                         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/${folder}"
+                         RESULT_VARIABLE alreadyApplied OUTPUT_QUIET ERROR_QUIET)
 
-        if (NOT applied EQUAL 0)
-            message (FATAL_ERROR "Non riesco ad applicare ${patch} a Tracktion Engine:\n${applyError}")
+        if (NOT alreadyApplied EQUAL 0)
+            execute_process (COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace "${patch}"
+                             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/${folder}"
+                             RESULT_VARIABLE applied ERROR_VARIABLE applyError)
+
+            if (NOT applied EQUAL 0)
+                message (FATAL_ERROR "Non riesco ad applicare ${patch} a ${folder}:\n${applyError}")
+            endif()
+
+            message (STATUS "Applicata a ${folder}: ${patch}")
         endif()
+    endforeach()
+endfunction()
 
-        message (STATUS "Applicata a Tracktion Engine: ${patch}")
-    endif()
-endforeach()
+sonora_apply_patches (tracktion external/tracktion_engine)
+sonora_apply_patches (juce external/tracktion_engine/modules/juce)
 
 add_subdirectory (external/tracktion_engine/modules/juce)
 add_subdirectory (external/tracktion_engine/modules)
@@ -111,6 +118,8 @@ set (SONORA_SESSION_SOURCES
     src/session/Notes.h
     src/session/ParameterEdit.cpp
     src/session/ParameterEdit.h
+    src/session/AudioCards.cpp
+    src/session/AudioCards.h
     src/session/AudioInputs.cpp
     src/session/AudioInputs.h
     src/session/GuitarRig.cpp
@@ -221,6 +230,8 @@ target_sources (Sonora PRIVATE
     src/app/CommandPalette.cpp
     src/app/ExportPanel.cpp
     src/app/ExportPanel.h
+    src/app/AudioSettingsPanel.cpp
+    src/app/AudioSettingsPanel.h
     src/app/DiagnosticsPanel.cpp
     src/app/DiagnosticsPanel.h
     src/app/FreezeUI.h

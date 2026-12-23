@@ -15,6 +15,7 @@
 #include "devices/GuitarDevices.h"
 #include "host/IsolatedPluginScanner.h"
 #include "host/PluginFormats.h"
+#include "session/AudioCards.h"
 
 namespace te = tracktion;
 
@@ -58,7 +59,11 @@ public:
     {
         juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
 
-        engine = std::make_unique<te::Engine> ("Ondaria",
+        // Il blocco di PipeWire si chiede prima che il motore apra la scheda
+        auto storage = std::make_unique<te::PropertyStorage> ("Ondaria");
+        audiocards::requestJackBuffer (*storage);
+
+        engine = std::make_unique<te::Engine> (std::move (storage),
                                                std::make_unique<SonoraUIBehaviour>(),
                                                std::make_unique<SonoraEngineBehaviour>());
 

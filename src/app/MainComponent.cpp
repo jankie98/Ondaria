@@ -5,6 +5,7 @@
 */
 
 #include "MainComponent.h"
+#include "session/AudioCards.h"
 #include "session/Warp.h"
 #include "Animation.h"
 #include "FreezeUI.h"
@@ -38,7 +39,7 @@ MainComponent::MainComponent (te::Engine& e)
     guitarView.getDeviceLatencyMs = [this]
     {
         const auto& r = monitor.getReading();
-        return r.running ? r.latencyMs (r.inputLatency + r.outputLatency) : 0.0;
+        return r.running ? r.roundTripMs() : 0.0;
     };
 
     guitarView.onLiveChanged = [this] (bool on)
@@ -164,13 +165,28 @@ MainComponent::MainComponent (te::Engine& e)
     exportPanel.onStatus = [this] (const juce::String& text) { status (text); };
     addChildComponent (diagnosticsPanel);
     diagnosticsPanel.onStatus = [this] (const juce::String& text) { status (text); };
-    diagnosticsPanel.onShowSettings = [this] { showAudioSettings(); };
+    diagnosticsPanel.onShowSettings = [this] { diagnosticsPanel.dismiss(); showAudioSettings(); };
+    addChildComponent (audioSettings);
+    audioSettings.onStatus = [this] (const juce::String& text) { status (text); };
+    audioSettings.onShowDiagnostics = [this] { showDiagnostics(); };
+    audioSettings.onLayoutChanged = [this] { sessionView.repaint(); arrangement.repaint(); };
+    audioSettings.onBeforeDeviceChange = [this]
+    {
+        // Cambiare scheda a meta' di una presa la taglierebbe comunque: meglio chiuderla per bene
+        if (edit != nullptr)
+            edit->getTransport().stop (false, false);
+    };
+    sessionView.onManageInputs = [this] { showAudioSettings (AudioSettingsPanel::Page::inputs); };
+    arrangement.onManageInputs = [this] { showAudioSettings (AudioSettingsPanel::Page::inputs); };
     diagnosticsPanel.onReopenDevice = [this]
     {
         const auto error = restarter.restart (engine.getDeviceManager());
+        audiocards::restoreChannels (engine);
         updateDiagnostics();
         status (error.isEmpty() ? juce::String ("Scheda audio riaperta") : "La scheda audio non si riapre: " + error);
     };
+
+    audiocards::restoreChannels (engine);
 
     // Tastiera virtuale: permette di suonare gli strumenti anche senza controller.
     auto& dm = engine.getDeviceManager();
@@ -178,9 +194,11 @@ MainComponent::MainComponent (te::Engine& e)
     if (dm.createVirtualMidiDevice (keyboardDeviceName).wasOk())
         dm.dispatchPendingUpdates();
 
+    const auto midiOff = loadMidiInputsOff (engine);
+
     for (auto& m : dm.getMidiInDevices())
     {
-        m->setEnabled (true);
+        m->setEnabled (! midiOff.contains (m->getName()));
         m->setMonitorMode (te::InputDevice::MonitorMode::on);
 
         if (m->getName() == keyboardDeviceName)
@@ -645,6 +663,7 @@ void MainComponent::resized()
     guitarView.getLiveView().setBounds (r);
     exportPanel.setBounds (r);
     diagnosticsPanel.setBounds (r);
+    audioSettings.setBounds (r);
 
     topBar.setBounds (r.removeFromTop (metrics::topBarHeight));
     r.removeFromBottom (statusBarHeight);
@@ -1416,19 +1435,9 @@ void MainComponent::updateEnduranceTest()
     });
 }
 
-void MainComponent::showAudioSettings()
+void MainComponent::showAudioSettings (AudioSettingsPanel::Page page)
 {
-    auto selector = std::make_unique<juce::AudioDeviceSelectorComponent> (engine.getDeviceManager().deviceManager,
-                                                                          0, 512, 1, 512, true, true, true, false);
-    selector->setSize (560, 460);
-
-    juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (selector.release());
-    options.dialogTitle = "Impostazioni audio e MIDI";
-    options.dialogBackgroundColour = colours::background;
-    options.useNativeTitleBar = true;
-    options.resizable = true;
-    options.launchAsync();
+    audioSettings.show (page);
 }
 
 } // namespace sonora

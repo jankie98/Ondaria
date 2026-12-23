@@ -17,6 +17,7 @@
 #include "session/Reference.h"
 #include "DeviceChainComponent.h"
 #include "AudioClipEditor.h"
+#include "AudioSettingsPanel.h"
 #include "PianoRoll.h"
 #include "PluginBrowserComponent.h"
 #include "SessionView.h"
@@ -75,7 +76,7 @@ private:
     static juce::File getProjectsFolder();
 
     void insertDevice (const juce::PluginDescription&);
-    void showAudioSettings();
+    void showAudioSettings (AudioSettingsPanel::Page = AudioSettingsPanel::Page::card);
     void showMainMenu();
     void toggleTheme();
     void togglePerformance();
@@ -138,6 +139,7 @@ private:
     bool enduranceWasLooping = false;
     tracktion::TimeRange enduranceOldLoop;
     DiagnosticsPanel diagnosticsPanel { monitor };
+    AudioSettingsPanel audioSettings { engine };
 
     IconButton keyboardButton { "Tastiera MIDI su schermo", icons::keyboard() };
     FlatButton addDeviceButton { "+ Aggiungi device", 12.0f };

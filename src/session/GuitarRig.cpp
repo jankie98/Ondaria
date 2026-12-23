@@ -5,6 +5,7 @@
 */
 
 #include "GuitarRig.h"
+#include "AudioInputs.h"
 #include "Presets.h"
 #include "Racks.h"
 #include "Recording.h"
@@ -234,11 +235,11 @@ te::AudioTrack* ensureTrack (te::Edit& edit)
     juce::String input;
 
     for (auto& c : choices)
-        if (c.id.startsWith ("audio:") && (input.isEmpty() || c.name.endsWith ("(mono)")))
+        if (recording::isAudioInputID (c.id) && (input.isEmpty() || ! c.stereo))
         {
             input = c.id;
 
-            if (c.name.endsWith ("(mono)"))
+            if (! c.stereo)
                 break;
         }
 
@@ -383,13 +384,7 @@ juce::String getModuleSummary (te::Plugin& p)
 
 te::WaveInputDevice* getInputDevice (te::AudioTrack& t)
 {
-    const auto input = recording::getInput (t);
-
-    for (auto d : t.edit.engine.getDeviceManager().getWaveInputDevices())
-        if (d->isEnabled() && input == "audio:" + d->getName())
-            return d;
-
-    return nullptr;
+    return recording::findAudioInput (t.edit.engine, recording::getInput (t));
 }
 
 //==============================================================================

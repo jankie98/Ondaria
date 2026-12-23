@@ -256,7 +256,7 @@ public:
 
         g.setColour (colours::text);
         g.setFont (fonts::ui (14.0f));
-        g.drawText (choice.name.fromFirstOccurrenceOf ("Audio: ", false, false), r, juce::Justification::centredLeft, true);
+        g.drawText (recordingui::nameWithNumber (choice), r, juce::Justification::centredLeft, true);
     }
 
     recording::InputChoice choice;
@@ -389,20 +389,18 @@ void GuitarSetup::updateInputs()
     if (edit == nullptr)
         return;
 
-    const auto devices = engine.getDeviceManager().getWaveInputDevices();
     std::vector<std::pair<recording::InputChoice, te::WaveInputDevice*>> inputs;
 
     for (auto& c : recording::getInputChoices (*edit))
-        for (auto d : devices)
-            if (d->isEnabled() && c.id == "audio:" + d->getName())
-                inputs.push_back ({ c, d });
+        if (auto d = recording::findAudioInput (engine, c.id))
+            inputs.push_back ({ c, d });
 
     // Prima i singoli: una chitarra occupa un ingresso solo
     std::stable_sort (inputs.begin(), inputs.end(), [] (auto& a, auto& b) { return a.second->getChannels().size() < b.second->getChannels().size(); });
 
     const bool same = std::equal (rows.begin(), rows.end(), inputs.begin(), inputs.end(), [] (auto& row, auto& input)
     {
-        return row->choice.id == input.first.id && row->level.getDevice() == input.second;
+        return row->choice.id == input.first.id && row->choice.name == input.first.name && row->level.getDevice() == input.second;
     });
 
     if (same)
@@ -418,6 +416,10 @@ void GuitarSetup::updateInputs()
         rowHolder.addAndMakeVisible (*row);
         rows.push_back (std::move (row));
     }
+
+    // Le scelte salvate prima portano il nome della porta
+    if (auto d = recording::findAudioInput (engine, choice.input))
+        choice.input = recording::getAudioInputID (*d);
 
     const bool known = std::any_of (rows.begin(), rows.end(), [this] (auto& r) { return r->choice.id == choice.input; });
     choose (known ? choice.input : rows.empty() ? juce::String() : rows.front()->choice.id, known && chosenByHand);

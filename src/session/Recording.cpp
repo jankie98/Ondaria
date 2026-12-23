@@ -5,6 +5,7 @@
 */
 
 #include "Recording.h"
+#include "AudioInputs.h"
 #include "Session.h"
 
 namespace te = tracktion;
@@ -18,7 +19,7 @@ namespace
     const juce::Identifier inputProperty ("sonoraInput");
     const juce::Identifier armedProperty ("sonoraArmed");
     const juce::Identifier listenOnlyProperty ("sonoraListenOnly"), replaceTakesProperty ("sonoraReplaceTakes");
-    const juce::String audioPrefix ("audio:"), trackPrefix ("track:");
+    const juce::String trackPrefix ("track:");
 
     bool isMidi (const te::InputDevice& d)
     {
@@ -51,7 +52,7 @@ namespace
         if (isMidi (d))
             return input == midiInputID;
 
-        return isAudio (d) && input == audioPrefix + d.getName();
+        return isAudio (d) && findAudioInput (track.edit.engine, input) == &d;
     }
 
     bool hasTarget (te::InputDeviceInstance& inst, te::EditItemID id)
@@ -76,12 +77,16 @@ namespace
 //==============================================================================
 std::vector<InputChoice> getInputChoices (te::Edit& e)
 {
-    std::vector<InputChoice> choices { { {}, "Nessun ingresso" }, { midiInputID, "Tutti gli ingressi MIDI" } };
+    std::vector<InputChoice> choices { { {}, "Nessun ingresso", {}, false }, { midiInputID, "Tutti gli ingressi MIDI", {}, false } };
+    const auto layout = AudioLayout::load (e.engine);
 
     for (auto inst : e.getAllInputDevices())
-        if (auto d = dynamic_cast<te::WaveInputDevice*> (&inst->getInputDevice()); d != nullptr && isAudio (*d) && d->isEnabled())
-            choices.push_back ({ audioPrefix + d->getName(),
-                                 "Audio: " + d->getName() + (d->getChannels().size() == 1 ? " (mono)" : " (stereo)") });
+        if (auto d = dynamic_cast<te::WaveInputDevice*> (&inst->getInputDevice()); d != nullptr && isAudio (*d) && d->isEnabled() && layout.shows (*d))
+        {
+            const auto id = getAudioInputID (*d);
+            const bool stereo = d->getChannels().size() > 1;
+            choices.push_back ({ id, layout.getName (*d), id.fromFirstOccurrenceOf ("#", false, false) + (stereo ? " stereo" : ""), stereo });
+        }
 
     return choices;
 }
@@ -107,7 +112,10 @@ juce::String getInputName (const te::AudioTrack& t)
         return source != nullptr ? "Uscita di " + source->getName() : juce::String ("Traccia eliminata");
     }
 
-    return input.fromFirstOccurrenceOf (audioPrefix, false, false);
+    if (auto d = findAudioInput (t.edit.engine, input))
+        return AudioLayout::load (t.edit.engine).getName (*d);
+
+    return "Ingresso non disponibile";
 }
 
 void setInput (te::AudioTrack& t, const juce::String& inputID)
@@ -119,6 +127,25 @@ void setInputToOutputOf (te::AudioTrack& t, const te::AudioTrack& source)
 {
     jassert (&t != &source && &t.edit == &source.edit);
     setInput (t, trackPrefix + source.itemID.toString());
+}
+
+bool canListenTo (const te::AudioTrack& t, const te::AudioTrack& source)
+{
+    if (&t.edit != &source.edit)
+        return false;
+
+    // Il numero di tracce limita i passi anche se un progetto contiene gia' un giro
+    const te::AudioTrack* next = &source;
+
+    for (int i = te::getAudioTracks (t.edit).size(); next != nullptr && i >= 0; --i)
+    {
+        if (next == &t)
+            return false;
+
+        next = getInputTrack (*next);
+    }
+
+    return next == nullptr;
 }
 
 te::AudioTrack* getInputTrack (const te::AudioTrack& t)

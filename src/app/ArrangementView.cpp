@@ -988,7 +988,7 @@ void ArrangementView::showHeaderMenu (te::AudioTrack& track)
     if (recorder != nullptr)
     {
         juce::WeakReference<recording::Recorder> rec (recorder);
-        m.addSubMenu ("Ingresso", recordingui::inputMenu (*recorder, track));
+        m.addSubMenu ("Ingresso", recordingui::inputMenu (*recorder, track, onManageInputs));
         m.addItem ("Arma per la registrazione", true, recording::isExplicitlyArmed (track), [t, rec]
         {
             if (rec != nullptr)

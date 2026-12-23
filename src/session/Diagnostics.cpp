@@ -84,6 +84,16 @@ Reading read (te::DeviceManager& dm, te::Edit* edit)
     return r;
 }
 
+double Reading::roundTripMs (const juce::String& driver, int bufferSize, double sampleRate, int declared)
+{
+    if (sampleRate <= 0.0)
+        return 0.0;
+
+    // Con JACK su PipeWire e una scheda USB: 76 ms misurati a 1024 campioni e 48 kHz, circa 3,5 blocchi
+    const double blocks = driver == "JACK" ? 3.5 : 2.0;
+    return 1000.0 * juce::jmax ((double) declared, blocks * bufferSize) / sampleRate;
+}
+
 bool isRealtimeAllowed()
 {
    #if JUCE_LINUX
