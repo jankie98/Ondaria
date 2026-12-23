@@ -66,6 +66,9 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Suoni: sette di partenza allo stesso volume, più i tuoi (tutta la catena, IR compresa) in file `.ondasuono` da scambiare tra progetti.
   - Primo avvio in tre passi: ingresso, livello, suono. Ricorda le scelte per i progetti nuovi e si rivede dal menu del suono.
   - Registrazione: solo la chitarra pulita (DI), solo il suono finito, o entrambi su due tracce allineate; la presa finita non raddoppia la DI. Rifare una presa silenzia quella di prima, senza cancellarla.
+  - Modalità live (F11 nella vista chitarra): suoni in pulsanti grandi (tasti 1-8 e frecce), effetti da accendere al volo, volume, accordatore leggibile da lontano, registrazione. Esc per uscire.
+  - Finestra compatta: suono, accordatore, quattro manopole, registrazione e ascolto; resta sopra alle altre finestre mentre Ondaria è ridotta a icona.
+  - Un clic sull'accordatore zittisce la chitarra e lo lascia acceso.
   - L'ascolto resta spento finché non lo accendi, a meno di aver detto che usi le cuffie. Provato solo con una chitarra simulata: il timbro va ancora giudicato con uno strumento vero.
 - **Manopole uguali per tutti i device e i plugin:** Maiusc per la regolazione fine, doppio clic per il valore iniziale (segnato da un puntino), rotella, clic sul numero per scriverlo. Ctrl+Z annulla anche i movimenti delle manopole.
 - **Preset dei device:** la cartella nell'intestazione del device (o il clic destro) salva le impostazioni con un nome e le richiama in qualsiasi progetto. "Valori iniziali" riporta tutto com'era all'inizio, e Ctrl+Z annulla in un colpo solo. Valgono per i device di Ondaria e per quelli integrati; i plugin esterni usano i loro. Ogni preset è un piccolo file, quindi si copia e si condivide.

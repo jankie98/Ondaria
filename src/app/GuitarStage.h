@@ -1,0 +1,110 @@
+/*
+    Sonora - DAW open source
+    Copyright (C) 2026 Sonora contributors
+    SPDX-License-Identifier: AGPL-3.0-or-later
+*/
+
+#pragma once
+
+#include "GuitarPanels.h"
+
+namespace sonora
+{
+
+/** Quello che gli schermi da suonare possono chiedere a Guitar Studio. */
+struct GuitarRemote
+{
+    virtual ~GuitarRemote() = default;
+
+    virtual tracktion::AudioTrack* getGuitar() = 0;                 ///< nullptr finche' non e' pronta
+    virtual recording::Recorder* getRecorder() = 0;
+    virtual const std::vector<guitar::Sound>& getSounds() = 0;
+    virtual void chooseSound (const guitar::Sound&) = 0;
+    virtual void stepSound (int direction) = 0;
+    virtual void record() = 0;
+    virtual void toggleMute() = 0;                                  ///< muto e accorda
+    virtual void setLiveView (bool) = 0;
+    virtual void setCompactView (bool) = 0;
+};
+
+//==============================================================================
+/** Schermo da palco: suoni in pulsanti grandi, effetti da accendere e spegnere, accordatore
+    che si legge da lontano. Numeri da 1 a 8 per i suoni, frecce per scorrere, Esc per uscire. */
+class GuitarLive final : public juce::Component
+{
+public:
+    explicit GuitarLive (GuitarRemote&);
+    ~GuitarLive() override;
+
+    /** Dal timer della vista. */
+    void refresh();
+
+    /** Resta qualche secondo: qui la barra di stato non si vede. */
+    void showMessage (const juce::String&);
+
+    /** La traccia e' cambiata: lascia andare tutto quello che le apparteneva. */
+    void trackChanged();
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
+
+private:
+    class Pad;
+    class EffectButton;
+    class VolumeFader;
+
+    static constexpr int padsPerPage = 8;
+    void rebuildEffects();
+    void showPage (int);
+
+    GuitarRemote& remote;
+    std::vector<std::unique_ptr<Pad>> pads;
+    std::vector<std::unique_ptr<EffectButton>> effects;     ///< in fondo Ascolto e Muto e accorda
+    std::unique_ptr<VolumeFader> volume;
+    LevelMeter meter;
+    TunerStrip tuner;
+    FlatButton recordButton { "Registra", 16.0f };
+    IconButton closeButton, previousPage, nextPage;
+    juce::Rectangle<int> titleArea, volumeArea;
+    juce::String soundName, position, message;
+    juce::uint32 messageEnd = 0;
+    int page = 0, ticks = 0;
+};
+
+//==============================================================================
+/** Contenuto della finestra compatta: l'essenziale per suonare mentre si usa altro. */
+class GuitarCompact final : public juce::Component
+{
+public:
+    explicit GuitarCompact (GuitarRemote&);
+    ~GuitarCompact() override;
+
+    /** La finestra che lo contiene, gia' visibile. */
+    static std::unique_ptr<juce::DocumentWindow> createWindow (GuitarRemote&);
+
+    void refresh();
+    void trackChanged();
+    void showMessage (const juce::String&);
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    void rebuildControls();
+
+    GuitarRemote& remote;
+    IconButton previousButton, nextButton, pinButton, liveButton;
+    FlatButton soundButton { {}, 15.0f }, recordButton { "Registra", 13.5f }, listenButton { "Ascolto", 13.0f }, muteButton { "Muto e accorda", 12.5f };
+    TunerStrip tuner;
+    LevelMeter output;
+    std::unique_ptr<InputLevel> input;
+    std::vector<std::unique_ptr<ParameterControl>> controls;
+    tracktion::Plugin::Array shownModules;
+    juce::Rectangle<int> panelArea, inputArea;
+    juce::String message;
+    juce::uint32 messageEnd = 0;
+    int ticks = 0;
+};
+
+} // namespace sonora

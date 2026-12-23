@@ -190,6 +190,38 @@ namespace icons
         return { p, false };
     }
 
+    Icon expand()
+    {
+        juce::Path p;
+
+        for (int corner = 0; corner < 4; ++corner)
+        {
+            const float x = corner % 2 == 0 ? 0.08f : 0.92f, y = corner < 2 ? 0.08f : 0.92f;
+            p.startNewSubPath (x, y + (corner < 2 ? 0.26f : -0.26f));
+            p.lineTo (x, y);
+            p.lineTo (x + (corner % 2 == 0 ? 0.26f : -0.26f), y);
+        }
+
+        return { p, false };
+    }
+
+    Icon miniWindow()
+    {
+        juce::Path p;
+        p.addRoundedRectangle (0.04f, 0.14f, 0.92f, 0.72f, 0.1f);
+        p.addRectangle (0.54f, 0.48f, 0.26f, 0.2f);
+        return { p, false };
+    }
+
+    Icon pin()
+    {
+        juce::Path p;
+        p.startNewSubPath (0.32f, 0.08f); p.lineTo (0.68f, 0.08f);
+        p.startNewSubPath (0.38f, 0.08f); p.lineTo (0.36f, 0.42f); p.lineTo (0.22f, 0.6f); p.lineTo (0.78f, 0.6f); p.lineTo (0.64f, 0.42f); p.lineTo (0.62f, 0.08f);
+        p.startNewSubPath (0.5f, 0.6f); p.lineTo (0.5f, 0.95f);
+        return { p, false };
+    }
+
     Icon headphones()
     {
         juce::Path p;

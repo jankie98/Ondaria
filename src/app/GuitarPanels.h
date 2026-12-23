@@ -7,6 +7,7 @@
 #pragma once
 
 #include "ParameterControl.h"
+#include "TunerReading.h"
 #include "Widgets.h"
 #include "session/GuitarRig.h"
 
@@ -57,6 +58,31 @@ namespace guitarlevel
 {
     inline constexpr float silent = -55.0f, low = -30.0f, high = -5.0f, clipping = -1.0f;
 }
+
+//==============================================================================
+/** Accordatore sempre in vista: nota, scala in cent e scostamento. Un clic zittisce la chitarra
+    e lo lascia acceso; finche' e' muta lo dice, su ogni schermo. */
+class TunerStrip final : public juce::Component,
+                         public juce::SettableTooltipClient
+{
+public:
+    TunerStrip();
+
+    /** Per leggerlo da lontano, sul palco. */
+    void setLarge (bool b)                      { large = b; repaint(); }
+
+    /** Dal timer della vista. */
+    void refresh (tracktion::AudioTrack*);
+
+    std::function<void()> onToggleMute;
+
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+private:
+    TunerReading reading;
+    bool present = false, large = false, muted = false;
+};
 
 //==============================================================================
 /** I tre passi del primo avvio: ingresso, livello, suono. Non tocca il progetto finche' non

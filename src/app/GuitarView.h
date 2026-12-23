@@ -8,6 +8,7 @@
 
 #include "GuitarBrowser.h"
 #include "GuitarPanels.h"
+#include "GuitarStage.h"
 #include "TunerReading.h"
 #include "session/Recording.h"
 
@@ -21,6 +22,7 @@ namespace sonora
     Lavora sulla traccia della chitarra (session/GuitarRig.h): quello che si fa qui si
     ritrova in session e arrangement, e viceversa. */
 class GuitarView final : public juce::Component,
+                         public GuitarRemote,
                          private juce::Timer
 {
 public:
@@ -36,6 +38,28 @@ public:
     /** Registra la chitarra o ferma la presa. False se la chitarra non e' ancora pronta. */
     bool toggleRecording();
 
+    /** Schermo da palco: la finestra principale lo mostra sopra a tutto quando onLiveChanged lo chiede. */
+    GuitarLive& getLiveView()                   { return live; }
+    bool isLive() const                         { return live.isVisible(); }
+    void setLive (bool);
+    std::function<void (bool)> onLiveChanged;
+
+    /** Finestra piccola che resta sopra alle altre. */
+    void showCompactWindow (bool);
+    bool isCompactWindowOpen() const            { return compact != nullptr; }
+    std::function<void (bool)> onCompactChanged;
+
+    // GuitarRemote
+    tracktion::AudioTrack* getGuitar() override                 { return settingUp ? nullptr : track; }
+    recording::Recorder* getRecorder() override                 { return recorder; }
+    const std::vector<guitar::Sound>& getSounds() override      { return browser.getSounds(); }
+    void chooseSound (const guitar::Sound&) override;
+    void stepSound (int direction) override;
+    void record() override                                      { toggleRecording(); }
+    void toggleMute() override;
+    void setLiveView (bool b) override                          { setLive (b); }
+    void setCompactView (bool b) override                       { showCompactWindow (b); }
+
     /** Quando la traccia della chitarra nasce o la vista compare: la sceglie anche altrove. */
     std::function<void (tracktion::AudioTrack*)> onTrackShown;
 
@@ -47,7 +71,6 @@ public:
     void visibilityChanged() override;
 
 private:
-    class TunerStrip;
     class SoundTitle;
     class InputColumn;
     class OutputColumn;
@@ -58,8 +81,7 @@ private:
     void play (const GuitarPreferences&);
     void showSetup (bool);
     void trackChanged();
-    void chooseSound (const guitar::Sound&);
-    void stepSound (int direction);
+    void updateTimer();
     void showSoundsMenu();
     void showSaveMenu();
     void showSoundMenu (const guitar::Sound&, juce::Point<int>);
@@ -69,6 +91,9 @@ private:
     void addModule (const juce::String& type);
     void select (tracktion::Plugin*);
     void status (const juce::String&);
+
+    /** Come status, ma si legge anche in modalita' live e nella finestra compatta. */
+    void notice (const juce::String&);
     bool canEdit();
     void ask (const juce::String& title, const juce::String& message, const juce::String& action, std::function<void()> onYes);
 
@@ -79,7 +104,7 @@ private:
     tracktion::AudioTrack* track = nullptr;         ///< lo stesso di trackPtr
 
     GuitarBrowser browser;
-    IconButton previousButton, nextButton, saveButton;
+    IconButton previousButton, nextButton, saveButton, compactButton, liveButton;
     std::unique_ptr<SoundTitle> title;
     std::unique_ptr<TunerStrip> tuner;
     std::unique_ptr<InputColumn> input;
@@ -88,6 +113,8 @@ private:
     std::unique_ptr<ChainStrip> chain;
     GuitarSetup setup;
     GuitarRecordBar recordBar;
+    GuitarLive live;
+    std::unique_ptr<juce::DocumentWindow> compact;
     bool settingUp = false;                         ///< i tre passi, chiesti dal menu dell'ingresso
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> latencyArea;

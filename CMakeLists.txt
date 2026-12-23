@@ -235,6 +235,7 @@ target_sources (Sonora PRIVATE
     src/app/AmpVisualisers.cpp
     src/app/GuitarBrowser.cpp
     src/app/GuitarPanels.cpp
+    src/app/GuitarStage.cpp
     src/app/GuitarView.cpp
     src/app/GuitarVisualisers.cpp
     src/app/ParameterControl.cpp
