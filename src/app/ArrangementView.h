@@ -48,6 +48,7 @@ public:
     std::function<void (tracktion::AudioTrack*)> onTrackSelected;
     std::function<void (tracktion::Clip*)> onClipSelected;
     std::function<void (const juce::String&)> onStatus;
+    std::function<void()> onManageInputs;       ///< dal menu Ingresso di una traccia
 
     juce::String getHintAt (juce::Point<int>) override;
 

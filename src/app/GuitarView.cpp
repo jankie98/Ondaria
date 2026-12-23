@@ -8,6 +8,7 @@
 #include "DeviceVisualiser.h"
 #include "FreezeUI.h"
 #include "ParameterControl.h"
+#include "RecordingUI.h"
 #include "devices/AmpDevices.h"
 #include "session/ParameterEdit.h"
 
@@ -160,7 +161,7 @@ public:
         if (d != connected)
             connect (d);
 
-        chooser.setButtonText (view.track == nullptr ? juce::String() : d != nullptr ? d->getName() : juce::String ("Scegli..."));
+        chooser.setButtonText (view.track == nullptr ? juce::String() : d != nullptr ? recording::getInputName (*view.track) : juce::String ("Scegli..."));
         trim.setEnabled (d != nullptr);
 
         if (d != nullptr)
@@ -270,11 +271,11 @@ private:
             return;
 
         juce::PopupMenu m;
-        const auto current = recording::getInput (*view.track);
+        const auto current = connected != nullptr ? recording::getAudioInputID (*connected) : juce::String();
 
         for (auto& c : recording::getInputChoices (view.track->edit))
-            if (c.id.startsWith ("audio:"))
-                m.addItem (c.name.fromFirstOccurrenceOf ("Audio: ", false, false), true, c.id == current, [this, c]
+            if (recording::isAudioInputID (c.id))
+                m.addItem (recordingui::nameWithNumber (c), true, c.id == current, [this, c]
                 {
                     if (view.track == nullptr)
                         return;
@@ -314,11 +315,17 @@ public:
     explicit OutputColumn (GuitarView& v) : view (v)
     {
         listen.setTooltip (juce::String::fromUTF8 ("Senti la chitarra attraverso la catena. Con le casse accese un microfono o una chitarra "
-                                                   "vicina possono fischiare: usa le cuffie o parti a volume basso"));
+                                                   "vicina possono fischiare: usa le cuffie o parti a volume basso. Se con Ascolto acceso senti "
+                                                   "anche il suono pulito, abbassa l'ascolto diretto sulla scheda (sulla UMC404HD gira MIX verso PB)"));
         listen.onClick = [this]
         {
             if (view.track != nullptr && view.recorder != nullptr)
+            {
                 guitar::setListening (*view.recorder, *view.track, ! guitar::isListening (*view.track));
+
+                if (guitar::isListening (*view.track))
+                    view.status ("Ascolto acceso. Se senti anche il suono pulito, abbassa l'ascolto diretto sulla scheda");
+            }
 
             refresh();
         };
@@ -346,8 +353,15 @@ public:
 
     void refresh()
     {
-        listen.setToggleState (view.track != nullptr && view.recorder != nullptr && view.recorder->isArmed (*view.track),
-                               juce::dontSendNotification);
+        const bool on = view.track != nullptr && view.recorder != nullptr && view.recorder->isArmed (*view.track);
+        listen.setToggleState (on, juce::dontSendNotification);
+
+        if (const bool warn = view.track != nullptr && ! on; warn != warning)
+        {
+            warning = warn;
+            resized();
+            repaint();
+        }
 
         if (volume != nullptr)
             volume->refresh();
@@ -370,6 +384,13 @@ public:
         g.drawText ("Uscita", titleArea, juce::Justification::centredLeft);
         drawMeterScale (g, meter.getBounds(), meter.getRight() + 8);
         g.setFont (fonts::ui (11.0f));
+
+        if (warning)
+        {
+            g.setColour (colours::warning);
+            g.drawFittedText (juce::String::fromUTF8 ("Ascolto \xc3\xa8 spento: ampli ed effetti non si sentono"), warningArea, juce::Justification::centredTop, 4, 1.0f);
+        }
+
         g.setColour (peak > 0.0f ? colours::record : colours::textDim);
         g.drawText (peak <= -60.0f ? juce::String ("Silenzio") : "Picco " + juce::String (peak, 1) + " dB", peakArea, juce::Justification::centred);
     }
@@ -380,6 +401,13 @@ public:
         titleArea = r.removeFromTop (18);
         r.removeFromTop (12);
         listen.setBounds (r.removeFromTop (36));
+
+        if (warning)
+        {
+            r.removeFromTop (8);
+            warningArea = r.removeFromTop (30).expanded (6, 0);
+        }
+
         r.removeFromTop (12);
         auto bottom = r.removeFromBottom (92);
 
@@ -401,13 +429,22 @@ private:
         void paintButton (juce::Graphics& g, bool over, bool) override
         {
             const bool on = getToggleState();
-            g.setColour (on ? (over ? colours::accent.brighter (0.1f) : colours::accent) : (over ? colours::hover : colours::panelLight));
+            const auto fill = on ? colours::accent : colours::warning;
+            g.setColour (over ? fill.brighter (0.1f) : fill);
             g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
-            const auto ink = on ? colours::ink : colours::textMid;
+            const auto ink = colours::ink;
+            g.setFont (fonts::ui (12.0f, fonts::Weight::medium));
+
+            if (! on)
+            {
+                g.setColour (ink);
+                g.drawText ("Accendi Ascolto", getLocalBounds(), juce::Justification::centred);
+                return;
+            }
+
             auto r = getLocalBounds().withSizeKeepingCentre (72, getHeight());
             icons::draw (g, icons::headphones(), r.removeFromLeft (15).withSizeKeepingCentre (15, 15).toFloat(), ink);
             g.setColour (ink);
-            g.setFont (fonts::ui (12.0f, fonts::Weight::medium));
             g.drawText ("Ascolto", r.withTrimmedLeft (8), juce::Justification::centredLeft);
         }
     };
@@ -416,7 +453,8 @@ private:
     ListenButton listen;
     LevelMeter meter;
     std::unique_ptr<ParameterControl> volume;
-    juce::Rectangle<int> titleArea, peakArea;
+    juce::Rectangle<int> titleArea, peakArea, warningArea;
+    bool warning = false;
     float peak = -100.0f;
     juce::uint32 peakTime = 0;
 };
@@ -1710,7 +1748,7 @@ void GuitarView::paint (juce::Graphics& g)
     g.drawText (latencyText, r.removeFromTop (17), juce::Justification::centredLeft);
     g.setColour (colours::textDim);
     g.setFont (fonts::ui (11.0f));
-    g.drawText ("latenza dichiarata", r, juce::Justification::centredLeft);
+    g.drawText ("ritardo stimato", r, juce::Justification::centredLeft);
 }
 
 void GuitarView::resized()

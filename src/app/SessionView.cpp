@@ -733,7 +733,7 @@ private:
 
         if (auto rec = view.recorder)
         {
-            m.addSubMenu ("Ingresso", recordingui::inputMenu (*rec, *t));
+            m.addSubMenu ("Ingresso", recordingui::inputMenu (*rec, *t, view.onManageInputs));
             m.addItem ("Arma per la registrazione", true, recording::isExplicitlyArmed (*t),
                        [t, r = juce::WeakReference<recording::Recorder> (rec)]
                        {

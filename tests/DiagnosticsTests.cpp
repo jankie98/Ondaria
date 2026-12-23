@@ -192,6 +192,34 @@ public:
             expectEquals (m.getPeakCpu(), 1.0);
         }
 
+        beginTest ("Il ritardo stimato segue le misure: 13 ms a 128 campioni, 76 ms a 1024");
+        {
+            expectWithinAbsoluteError (dg::Reading::roundTripMs ("JACK", 128, 48000.0), 13.0, 0.5);
+            expectWithinAbsoluteError (dg::Reading::roundTripMs ("JACK", 1024, 48000.0), 76.0, 0.5);
+            expectEquals (dg::Reading::roundTripMs ("ASIO", 128, 48000.0, 960), 20.0, "Se il driver dichiara di piu', vale lui");
+            expectEquals (dg::Reading::roundTripMs ("JACK", 128, 0.0), 0.0);
+        }
+
+        beginTest ("Se l'audio salta piu' volte si consiglia il blocco dopo");
+        {
+            dg::Monitor m;
+            r.driverXruns = r.slowBlocks = 0;
+            m.update (r, at (0));
+            r.driverXruns = 3;
+            m.update (r, at (10));
+            expectEquals (m.getSuggestedBuffer (at (11)), 0, "Un salto solo puo' capitare");
+            r.driverXruns = 6;
+            m.update (r, at (40));
+            expectEquals (m.getSuggestedBuffer (at (41)), 256);
+            expectEquals (m.getSuggestedBuffer (at (400)), 0, "Dopo un po' di calma non serve piu'");
+
+            r.bufferSize = r.openedBufferSize = 256;
+            m.update (r, at (50));
+            expectEquals (m.getSuggestedBuffer (at (51)), 0, "Col blocco nuovo si riparte da capo");
+            r.bufferSize = r.openedBufferSize = 128;
+            r.driverXruns = 0;
+        }
+
         beginTest ("Gli eventi non crescono all'infinito");
         {
             dg::Monitor m;

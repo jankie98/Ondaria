@@ -47,6 +47,7 @@ public:
 
     /** Messaggi brevi per la barra di stato. */
     std::function<void (const juce::String&)> onStatus;
+    std::function<void()> onManageInputs;       ///< dal menu Ingresso di una traccia
 
     void paint (juce::Graphics&) override;
     void resized() override;
