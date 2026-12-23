@@ -22,13 +22,15 @@ namespace sonora::recording
 /** Un ingresso che si puo' scegliere per una traccia. */
 struct InputChoice
 {
-    juce::String id;    ///< "" nessuno, "midi" tutti gli ingressi MIDI, "audio:<nome>", "track:<id>" l'uscita di una traccia
-    juce::String name;  ///< nome da mostrare
+    juce::String id;        ///< "" nessuno, "midi" tutti gli ingressi MIDI, "audio:#1" o "audio:#1+2", "track:<id>" l'uscita di una traccia
+    juce::String name;      ///< nome da mostrare
+    juce::String detail;    ///< per l'audio, il numero sulla scheda: "1", "3+4 stereo"
+    bool stereo = false;
 };
 
 inline const juce::String midiInputID { "midi" };
 
-/** Ingressi disponibili nel progetto (nessuno, MIDI e gli ingressi audio attivi). */
+/** Ingressi disponibili nel progetto: nessuno, MIDI e gli ingressi audio che l'utente tiene accesi. */
 std::vector<InputChoice> getInputChoices (tracktion::Edit&);
 
 /** Ingresso della traccia (MIDI se non e' mai stato scelto). */
@@ -39,6 +41,9 @@ void setInput (tracktion::AudioTrack&, const juce::String& inputID);
 /** La traccia registra quello che esce da un'altra traccia dello stesso progetto. Non la si
     sente dall'ingresso: la sorgente suona gia' per conto suo. */
 void setInputToOutputOf (tracktion::AudioTrack&, const tracktion::AudioTrack& source);
+
+/** True se la traccia puo' ascoltare la sorgente senza che il segnale torni su se stesso. */
+bool canListenTo (const tracktion::AudioTrack&, const tracktion::AudioTrack& source);
 
 /** La traccia di cui questa registra l'uscita, o nullptr. */
 tracktion::AudioTrack* getInputTrack (const tracktion::AudioTrack&);

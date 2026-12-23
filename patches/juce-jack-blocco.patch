@@ -1,0 +1,26 @@
+diff --git a/modules/juce_audio_devices/native/juce_JackAudio.cpp b/modules/juce_audio_devices/native/juce_JackAudio.cpp
+index 00f87fb..95f385d 100644
+--- a/modules/juce_audio_devices/native/juce_JackAudio.cpp
++++ b/modules/juce_audio_devices/native/juce_JackAudio.cpp
+@@ -355,6 +355,21 @@ public:
+             });
+         }
+ 
++        // PipeWire settles the buffer size a few cycles after the client is activated. Until then it can
++        // report 0, which would leave the callback silent for good, or the size of the previous graph
++        // rather than the one asked for with PIPEWIRE_QUANTUM.
++        const auto requestedSize = SystemStats::getEnvironmentVariable ("PIPEWIRE_QUANTUM", {}).getIntValue();
++
++        for (int i = 0; i < 200; ++i)
++        {
++            const auto size = static_cast<int> (juce::jack_get_buffer_size (client));
++
++            if (size > 0 && (requestedSize <= 0 || size == requestedSize || i >= 60))
++                break;
++
++            Thread::sleep (5);
++        }
++
+         updateActivePorts();
+ 
+         return lastError;

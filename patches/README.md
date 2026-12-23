@@ -1,8 +1,9 @@
-# Correzioni a Tracktion Engine
+# Correzioni a Tracktion Engine e JUCE
 
-Il motore è un sottomodulo git fermo a una versione precisa. Le correzioni che servono a
-Ondaria e che il motore non ha ancora stanno qui come patch, e CMake le applica al
-sottomodulo durante la configurazione, se non sono già applicate.
+Il motore è un sottomodulo git fermo a una versione precisa, e contiene JUCE. Le correzioni
+che servono a Ondaria e che loro non hanno ancora stanno qui come patch, e CMake le applica
+ai sottomoduli durante la configurazione, se non sono già applicate: `tracktion-*.patch` a
+Tracktion Engine, `juce-*.patch` a JUCE.
 
 ## tracktion-timestretch-allineamento.patch
 
@@ -27,4 +28,27 @@ Per rigenerare la patch dopo averla modificata:
 
 ```
 git -C external/tracktion_engine diff > patches/tracktion-timestretch-allineamento.patch
+```
+
+## juce-schede-alsa-dirette.patch
+
+Su Linux JUCE elenca solo i dispositivi ALSA virtuali (`default`, `pipewire` e simili). Il
+codice per aprire direttamente le schede c'è già, ma non è collegato: la patch aggiunge il
+tipo "ALSA HW" all'elenco dei driver. Serve al modo "Solo Ondaria" delle impostazioni audio.
+
+## juce-jack-blocco.patch
+
+PipeWire decide la grandezza del blocco qualche ciclo dopo l'apertura di un client JACK.
+Fino ad allora può dichiarare 0, e JUCE lasciava la scheda muta fino alla riapertura, oppure
+il blocco di prima invece di quello chiesto con `PIPEWIRE_QUANTUM`. La patch aspetta il
+valore giusto: al massimo 0,3 secondi se il server ne impone un altro, un secondo se resta 0.
+
+## Rigenerare le patch di JUCE
+
+I file di JUCE hanno i ritorni a capo di Windows, quindi si tolgono:
+
+```
+cd external/tracktion_engine/modules/juce
+git diff -- modules/juce_audio_devices/audio_io | tr -d '\r' > ../../../../patches/juce-schede-alsa-dirette.patch
+git diff -- modules/juce_audio_devices/native | tr -d '\r' > ../../../../patches/juce-jack-blocco.patch
 ```

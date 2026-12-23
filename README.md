@@ -33,7 +33,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Se una traccia sta suonando le clip della session, il pulsante "Torna all'arrangement" la riporta alla linea del tempo.
 - **Registrazione:**
   - Ogni traccia ha un ingresso (tutti gli ingressi MIDI, un ingresso audio o nessuno), scelto dal menu della traccia, e un pulsante di armamento accanto a M e S.
-  - Gli ingressi audio si scelgono a coppie (stereo) o uno per uno (mono): una chitarra sull'ingresso 1 si sente al centro e si registra in mono, e due tracce possono usare insieme i due ingressi della stessa coppia.
+  - Gli ingressi audio sono mono, uno per presa: una chitarra sull'ingresso 1 si sente al centro e si registra in mono. Nelle impostazioni audio due ingressi vicini si uniscono in stereo, ognuno prende un nome ("Chitarra") e quelli che non usi si spengono: il menu della traccia mostra solo gli ingressi accesi.
   - La traccia selezionata con ingresso MIDI è armata in automatico (cerchio più tenue): la tastiera la suona e la registra subito.
   - F9 o il pulsante rosso registra nell'arrangement sulle tracce armate.
   - Session: sulle tracce armate gli slot vuoti mostrano un cerchio. Cliccalo per registrare dal prossimo punto di quantizzazione; cliccalo di nuovo per fermarti a tempo: la clip parte subito in loop.
@@ -61,7 +61,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Cabinet: quattro casse calcolate da Ondaria (non sono misure di casse vere) o una tua IR in WAV, AIFF o FLAC, che resta dentro il progetto e nei preset. Posizione del microfono e tagli su bassi e alti. Si spegne se l'ampli che usi ha già la cassa.
   - Chorus stereo e Delay stereo: allargano una chitarra mono; le ripetizioni del delay si scuriscono e possono rimbalzare tra i lati.
 - **Guitar Studio** (terza vista, Tab per cambiare): una traccia "Chitarra" con la catena già pronta.
-  - Ingresso con meter, consiglio sul livello e trim (vale per l'ingresso della scheda e viene prima di tutto, registrazione compresa); accordatore sempre in vista; latenza dichiarata da scheda e plugin.
+  - Ingresso con meter, consiglio sul livello e trim (vale per l'ingresso della scheda e viene prima di tutto, registrazione compresa); accordatore sempre in vista; ritardo stimato di scheda e plugin; un avviso quando Ascolto è spento.
   - Catena a schede: clic per aprire un modulo in grande, clic sul punto per accenderlo o spegnerlo, trascina per cambiare l'ordine. Il microfono davanti alla cassa si trascina.
   - Suoni: sette di partenza allo stesso volume, più i tuoi (tutta la catena, IR compresa) in file `.ondasuono` da scambiare tra progetti.
   - Primo avvio in tre passi: ingresso, livello, suono. Ricorda le scelte per i progetti nuovi e si rivede dal menu del suono.
@@ -94,7 +94,10 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Un punto accanto al formato indica i device isolati (rosso se il processo è morto). "Riavvia il plugin" lo ricarica con l'ultimo stato.
   - L'audio passa in memoria condivisa, un blocco alla volta; la finestra del plugin si apre a parte.
 - **Tastiera MIDI su schermo** per suonare gli strumenti anche senza controller.
-- **JACK e PipeWire (Linux):** oltre ad ALSA, nelle impostazioni audio si può scegliere JACK. Con PipeWire serve la sua libreria JACK (su Arch il pacchetto `pipewire-jack`). Il buffer lo decide il server.
+- **Impostazioni audio e MIDI** (dal menu), in quattro pagine:
+  - Scheda: da dove entra e da dove esce il suono, il ritardo stimato mentre suoni con la grandezza del blocco, la frequenza, e se gli altri programmi possono suonare insieme a Ondaria. Ogni scheda compare una volta sola, con tutti i suoi canali.
+  - Ingressi: nome, livello, acceso o spento, stereo. Uscite: nome, suono di prova, da dove esce il Master. MIDI: quali controller usare.
+- **JACK e PipeWire (Linux):** "Suonano insieme" usa JACK. Con PipeWire serve la sua libreria JACK (su Arch il pacchetto `pipewire-jack`): Ondaria chiede un blocco di 128 campioni a 48 kHz, che si cambia nelle impostazioni. Se l'avvii con `pw-jack -p 256` tiene quello, finché non ne scegli uno dal pannello. Se l'audio salta più volte, Ondaria consiglia il blocco più grande. Con un server JACK classico il blocco lo decide il server. "Solo Ondaria" apre la scheda direttamente con ALSA.
 - **Diagnostica audio:** clic su CPU in alto a destra, o dal menu. Mostra scheda, buffer, latenza dichiarata, carico e le interruzioni dell'audio con l'ora e la causa (XRUN del driver, progetto troppo pesante, plugin isolato in ritardo). La scritta CPU diventa rossa per qualche secondo dopo un'interruzione. "Copia rapporto" mette tutto negli appunti.
 - **Prove di riferimento** (menu, o palette): creano una sessione acustica o elettrica con suoni sintetici, effetti, mandate e automazioni, sempre uguale, per confrontare computer e versioni. La prova di durata fa suonare il progetto aperto per 5 minuti o un'ora e scrive in `Documenti/Ondaria/Rapporti` se l'audio si è interrotto. L'obiettivo è un'ora a 48 kHz e 128 campioni senza interruzioni.
 - **Registrazione che si vede mentre suoni:** durante la registrazione la clip rossa mostra subito la forma d'onda dell'audio in arrivo, o le note MIDI che stai suonando (quelle tenute si allungano in tempo reale), sia nell'arrangement sia negli slot della session view.
@@ -161,8 +164,8 @@ cmake --build build --config Release
 **Prova di un'ora (Linux con PipeWire):**
 
 1. Installa la libreria JACK di PipeWire e dai all'audio la precedenza sugli altri programmi. Su Arch: `sudo pacman -S pipewire-jack realtime-privileges`, poi `sudo gpasswd -a $USER realtime`, e rientra nella sessione.
-2. Imposta 48 kHz e 128 campioni: `pw-metadata -n settings 0 clock.force-rate 48000` e `pw-metadata -n settings 0 clock.force-quantum 128`. Con il valore 0 si torna alla scelta automatica.
-3. In Ondaria: Impostazioni audio, tipo JACK. Dal menu, Prove di riferimento: crea la sessione acustica e avvia la prova, prima da 5 minuti e poi da un'ora.
+2. In Ondaria: Impostazioni audio e MIDI, pagina Scheda. Scegli la scheda, 128 campioni, 48 kHz e "Suonano insieme".
+3. Dal menu, Prove di riferimento: crea la sessione acustica e avvia la prova, prima da 5 minuti e poi da un'ora.
 4. Il rapporto finisce in `Documenti/Ondaria/Rapporti`.
 
 **Test:** `ctest --test-dir build -C Release --output-on-failure`. I test caricano due plugin CLAP di prova (uno valido e uno che va in crash) e verificano parametri, audio, note, stato, latenza e scansione isolata.

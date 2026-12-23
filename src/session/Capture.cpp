@@ -6,6 +6,7 @@
 
 #include "Capture.h"
 #include "Arrangement.h"
+#include "AudioInputs.h"
 #include "Notes.h"
 #include "Recording.h"
 #include "Session.h"
@@ -24,12 +25,6 @@ namespace
     constexpr float loudThreshold = 0.004f;       // circa -48 dBFS
     constexpr double mappingTolerance = 0.1;      // secondi oltre i bordi di un tratto
     constexpr int maxBars = 64;
-
-    juce::String audioDeviceName (const te::AudioTrack& t)
-    {
-        const auto input = recording::getInput (t);
-        return input.startsWith ("audio:") ? input.fromFirstOccurrenceOf ("audio:", false, false) : juce::String();
-    }
 
     te::ClipSlot* firstFreeSlot (te::AudioTrack& t)
     {
@@ -388,16 +383,9 @@ bool Capturer::hasSomethingFor (const te::AudioTrack& t) const
         return false;
     }
 
-    const auto name = audioDeviceName (t);
-
-    if (name.isEmpty())
-        return false;
-
-    for (auto* dev : engine.getDeviceManager().getWaveInputDevices())
+    if (auto* dev = recording::findAudioInput (engine, input))
     {
-        if (dev->getName() != name)
-            continue;
-
+        const auto name = dev->getName();
         const auto consumedIt = audioConsumedUpTo.find (name);
         const auto consumed = consumedIt != audioConsumedUpTo.end() ? consumedIt->second : -1;
         const auto oldest = devicePosition.load() - ring.getNumSamples();
@@ -472,11 +460,8 @@ juce::Result Capturer::captureTrack (te::AudioTrack& t, Destination dest, record
     if (input == recording::midiInputID)
         return captureMidi (t, dest, recorder, created);
 
-    const auto name = audioDeviceName (t);
-
-    for (auto* dev : engine.getDeviceManager().getWaveInputDevices())
-        if (dev->getName() == name)
-            return captureAudio (t, *dev, dest, recorder, created);
+    if (auto* dev = recording::findAudioInput (engine, input))
+        return captureAudio (t, *dev, dest, recorder, created);
 
     return juce::Result::fail (t.getName() + ": nessun ingresso da cui catturare");
 }

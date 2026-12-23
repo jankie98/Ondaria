@@ -7,29 +7,84 @@
 #pragma once
 
 #include "Theme.h"
+#include "session/AudioInputs.h"
 #include "session/Recording.h"
 
 /** Pezzi d'interfaccia della registrazione usati da piu' viste. */
 namespace sonora::recordingui
 {
 
-/** Sottomenu "Ingresso" di una traccia. */
-inline juce::PopupMenu inputMenu (recording::Recorder& recorder, tracktion::AudioTrack& track)
+/** Il numero dell'ingresso accanto al nome, se il nome non lo dice gia'. */
+inline juce::String nameWithNumber (const recording::InputChoice& c)
+{
+    return c.name.startsWith ("Ingress") || c.detail.isEmpty() ? c.name : c.name + "  (" + c.detail + ")";
+}
+
+/** Sottomenu "Ingresso" di una traccia: gli ingressi accesi della scheda, il MIDI e le altre
+    tracce. onManage apre le impostazioni sugli ingressi. */
+inline juce::PopupMenu inputMenu (recording::Recorder& recorder, tracktion::AudioTrack& track, std::function<void()> onManage)
 {
     juce::PopupMenu m;
     const auto current = recording::getInput (track);
     tracktion::AudioTrack::Ptr t (&track);
     juce::WeakReference<recording::Recorder> rec (&recorder);
 
-    for (auto& choice : recording::getInputChoices (track.edit))
+    const auto choices = recording::getInputChoices (track.edit);
+    auto device = recording::findAudioInput (track.edit.engine, current);
+    const auto currentID = device != nullptr ? recording::getAudioInputID (*device) : current;
+
+    auto choose = [t, rec] (const juce::String& id)
     {
-        m.addItem (choice.name, true, choice.id == current, [t, rec, id = choice.id]
+        return [t, rec, id]
         {
             recording::setInput (*t, id);
 
             if (rec != nullptr)
                 rec->syncInputs();
-        });
+        };
+    };
+
+    bool listed = false;
+    const auto card = recording::AudioLayout::load (track.edit.engine).getDeviceName();
+    m.addSectionHeader (card.isEmpty() ? juce::String ("Audio") : card);
+
+    for (auto& c : choices)
+    {
+        if (! recording::isAudioInputID (c.id))
+            continue;
+
+        listed = listed || c.id == currentID;
+        m.addItem (nameWithNumber (c), true, c.id == currentID, choose (c.id));
+    }
+
+    // Quello in uso resta in vista anche se e' spento nelle impostazioni o la scheda non ce l'ha
+    if (recording::isAudioInputID (current) && ! listed)
+        m.addItem (recording::getInputName (track) + (device != nullptr ? " (spento)" : ""), false, true, nullptr);
+
+    m.addSectionHeader ("MIDI");
+    m.addItem ("Tutti i controller", true, current == recording::midiInputID, choose (recording::midiInputID));
+
+    juce::PopupMenu others;
+    auto source = recording::getInputTrack (track);
+
+    for (auto other : tracktion::getAudioTracks (track.edit))
+        if (recording::canListenTo (track, *other))
+            others.addItem (other->getName(), true, other == source, [t, rec, o = tracktion::AudioTrack::Ptr (other)]
+            {
+                recording::setInputToOutputOf (*t, *o);
+
+                if (rec != nullptr)
+                    rec->syncInputs();
+            });
+
+    m.addSectionHeader ("Altro");
+    m.addSubMenu ("Uscita di un'altra traccia", others, others.getNumItems() > 0, nullptr, source != nullptr);
+    m.addItem ("Nessun ingresso", true, current.isEmpty(), choose ({}));
+
+    if (onManage != nullptr)
+    {
+        m.addSeparator();
+        m.addItem ("Rinomina e gestisci gli ingressi...", std::move (onManage));
     }
 
     return m;
