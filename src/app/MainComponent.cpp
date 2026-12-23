@@ -41,6 +41,36 @@ MainComponent::MainComponent (te::Engine& e)
         return r.running ? r.latencyMs (r.inputLatency + r.outputLatency) : 0.0;
     };
 
+    guitarView.onLiveChanged = [this] (bool on)
+    {
+        auto& live = guitarView.getLiveView();
+        live.setVisible (on);
+
+        if (on)
+        {
+            live.setBounds (getLocalBounds());
+            live.toFront (true);
+        }
+        else
+        {
+            guitarView.grabKeyboardFocus();
+        }
+
+        if (auto window = findParentComponentOfClass<juce::ResizableWindow>())
+        {
+            if (on)
+                wasFullScreenBeforePerformance = window->isFullScreen();
+
+            if (on || ! wasFullScreenBeforePerformance)
+                window->setFullScreen (on);
+        }
+    };
+    guitarView.onCompactChanged = [this] (bool open)
+    {
+        if (auto window = findParentComponentOfClass<juce::DocumentWindow>())
+            window->setMinimised (open);
+    };
+
     topBar.onViewChanged = [this] (TopBar::View v) { setView (v); };
     topBar.onShowMenu = [this] { showMainMenu(); };
     topBar.onShowCommandPalette = [this] { showCommandPalette(); };
@@ -122,6 +152,7 @@ MainComponent::MainComponent (te::Engine& e)
 
     addChildComponent (arrangement);
     addChildComponent (guitarView);
+    addChildComponent (guitarView.getLiveView());
     addChildComponent (keyboard);
     addChildComponent (pianoRoll);
     addChildComponent (audioEditor);
@@ -611,6 +642,7 @@ void MainComponent::resized()
 {
     auto r = getLocalBounds();
     palette.setBounds (r);
+    guitarView.getLiveView().setBounds (r);
     exportPanel.setBounds (r);
     diagnosticsPanel.setBounds (r);
 
@@ -854,7 +886,20 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
 
     if (key == juce::KeyPress::spaceKey && ! cmd)      { togglePlay(); return true; }
     if (key == juce::KeyPress::F9Key)                   { toggleRecord(); return true; }
-    if (key == juce::KeyPress::F11Key)                  { togglePerformance(); return true; }
+    if (key == juce::KeyPress::F11Key)
+    {
+        if (view == TopBar::View::guitar && ! performance::enabled)
+            guitarView.setLive (! guitarView.isLive());
+        else
+            togglePerformance();
+
+        return true;
+    }
+
+    // Sul palco un tasto sbagliato non deve cambiare progetto o vista
+    if (guitarView.isLive() && key != juce::KeyPress::spaceKey && key != juce::KeyPress::F9Key)
+        return true;
+
     if (key == juce::KeyPress::escapeKey && performance::enabled) { togglePerformance(); return true; }
     if (cmd && mods.isShiftDown() && is ('c'))          { captureNow(); return true; }
     if (cmd && mods.isShiftDown() && is ('r'))          { showExport(); return true; }
@@ -1112,6 +1157,8 @@ void MainComponent::showCommandPalette()
     add ("Session view", "Tab", [this] { setView (TopBar::View::session); });
     add ("Arrangement", "Tab", [this] { setView (TopBar::View::arrangement); });
     add ("Guitar Studio (suona la chitarra)", "Tab", [this] { setView (TopBar::View::guitar); });
+    add (juce::String::fromUTF8 ("Guitar Studio: modalit\xc3\xa0 live"), "F11", [this] { setView (TopBar::View::guitar); guitarView.setLive (true); });
+    add ("Guitar Studio: finestra compatta", {}, [this] { setView (TopBar::View::guitar); guitarView.showCompactWindow (true); });
     add ("Metronomo", {}, [this] { if (edit != nullptr) edit->clickTrackEnabled = ! edit->clickTrackEnabled.get(); });
     add ("Mostra o nascondi la tastiera", {}, [this] { keyboardButton.triggerClick(); });
     add ("Mostra la catena di device", {}, [this] { setDetail (Detail::devices); });

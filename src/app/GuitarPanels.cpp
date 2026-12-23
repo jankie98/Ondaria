@@ -92,6 +92,119 @@ float InputLevel::update()
 }
 
 //==============================================================================
+namespace
+{
+    float centsToX (juce::Rectangle<float> r, float cents)
+    {
+        return juce::jmap (juce::jlimit (-50.0f, 50.0f, cents), -50.0f, 50.0f, r.getX(), r.getRight());
+    }
+}
+
+TunerStrip::TunerStrip()
+{
+    setTooltip ("Accordatore: suona una corda alla volta. Verde entro 5 cent. Clic: muto e accorda");
+}
+
+void TunerStrip::refresh (te::AudioTrack* t)
+{
+    auto device = t != nullptr ? guitar::getTuner (*t) : nullptr;
+
+    if (device == nullptr)
+    {
+        if (std::exchange (present, false))
+        {
+            reading = {};
+            repaint();
+        }
+
+        return;
+    }
+
+    const bool changed = std::exchange (muted, device->isMuted()) != device->isMuted();
+
+    if (reading.update (*device) || changed || ! std::exchange (present, true))
+        repaint();
+}
+
+void TunerStrip::mouseUp (const juce::MouseEvent& e)
+{
+    if (onToggleMute && e.mouseWasClicked() && ! e.mods.isPopupMenu())
+        onToggleMute();
+}
+
+void TunerStrip::paint (juce::Graphics& g)
+{
+    g.setColour (colours::panel);
+    g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
+    auto r = getLocalBounds().reduced (14, 0);
+
+    if (muted)
+    {
+        g.setColour (colours::warning);
+        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.75f), 10.0f, 1.5f);
+        g.setFont (fonts::ui (large ? 16.0f : 11.5f, fonts::Weight::semibold));
+        g.drawText ("Muto", r.removeFromRight (large ? 58 : 38), juce::Justification::centredRight);
+    }
+
+    const auto& note = reading.note;
+    const bool inTune = note && std::abs (note->cents) <= 5.0f;
+    const auto main = (! note ? colours::textDim : inTune ? colours::play : colours::warning).withAlpha (reading.faded ? 0.5f : 1.0f);
+
+    auto name = r.removeFromLeft (large ? 116 : 46);
+    const float noteSize = large ? 56.0f : 22.0f;
+    g.setColour (main);
+
+    if (note)
+    {
+        const auto font = fonts::ui (noteSize, fonts::Weight::semibold);
+        const auto text = TunerReading::nameOf (*note);
+        const int w = (int) juce::GlyphArrangement::getStringWidth (font, text) + 2;
+        g.setFont (font);
+        g.drawText (text, name.removeFromLeft (w), juce::Justification::centredLeft, false);
+        g.setFont (fonts::ui (large ? 22.0f : 12.0f, fonts::Weight::semibold));
+        g.drawText (juce::String (TunerReading::octaveOf (*note)), name.withTrimmedTop (large ? 26 : 8), juce::Justification::centredLeft, false);
+    }
+    else
+    {
+        g.setFont (fonts::ui (noteSize, fonts::Weight::semibold));
+        g.drawText ("-", name, juce::Justification::centredLeft);
+    }
+
+    g.setFont (fonts::mono (large ? 14.0f : 11.0f));
+    g.setColour (colours::textMid);
+    auto cents = r.removeFromRight (large ? 84 : 62);
+
+    if (note)
+    {
+        const int c = juce::roundToInt (note->cents);
+        g.drawText ((c > 0 ? "+" : "") + juce::String (c) + " cent", cents, juce::Justification::centredRight);
+    }
+
+    if (! reading.running)
+    {
+        g.setColour (colours::textDim);
+        g.setFont (fonts::ui (large ? 15.0f : 11.5f));
+        g.drawText ("Accendi Ascolto per accordare", r.getUnion (cents), juce::Justification::centred);
+        return;
+    }
+
+    const auto scale = r.reduced (6, 0).toFloat();
+
+    for (int c = -50; c <= 50; c += 5)
+    {
+        const float h = (c % 25 == 0 ? 18.0f : 12.0f) * (large ? 2.6f : 1.0f);
+        g.setColour (std::abs (c) <= 5 ? colours::play.withAlpha (0.7f) : colours::outline);
+        g.fillRect (centsToX (scale, (float) c) - 0.75f, scale.getCentreY() - h / 2.0f, 1.5f, h);
+    }
+
+    if (note)
+    {
+        g.setColour (main);
+        g.fillRoundedRectangle (juce::Rectangle<float> (large ? 5.0f : 3.5f, large ? 58.0f : 24.0f).withCentre ({ centsToX (scale, note->cents), scale.getCentreY() }), 1.5f);
+    }
+}
+
+//==============================================================================
 class GuitarSetup::InputRow final : public juce::Button
 {
 public:

@@ -126,105 +126,6 @@ private:
 };
 
 //==============================================================================
-/** Accordatore sempre in vista: nota, scala in cent e scostamento. */
-class GuitarView::TunerStrip final : public juce::Component,
-                                     public juce::SettableTooltipClient
-{
-public:
-    TunerStrip() { setTooltip ("Accordatore: suona una corda alla volta. Verde entro 5 cent"); }
-
-    void refresh (te::AudioTrack* t)
-    {
-        auto device = t != nullptr ? guitar::getTuner (*t) : nullptr;
-
-        if (device == nullptr)
-        {
-            if (std::exchange (present, false))
-            {
-                reading = {};
-                repaint();
-            }
-
-            return;
-        }
-
-        if (reading.update (*device) || ! std::exchange (present, true))
-            repaint();
-    }
-
-    void paint (juce::Graphics& g) override
-    {
-        g.setColour (colours::panel);
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
-        auto r = getLocalBounds().reduced (14, 0);
-        const auto& note = reading.note;
-        const bool inTune = note && std::abs (note->cents) <= 5.0f;
-        const auto main = (! note ? colours::textDim : inTune ? colours::play : colours::warning).withAlpha (reading.faded ? 0.5f : 1.0f);
-
-        auto name = r.removeFromLeft (46);
-        g.setColour (main);
-
-        if (note)
-        {
-            const auto font = fonts::ui (22.0f, fonts::Weight::semibold);
-            const auto text = TunerReading::nameOf (*note);
-            const int w = (int) textWidth (font, text) + 2;
-            g.setFont (font);
-            g.drawText (text, name.removeFromLeft (w), juce::Justification::centredLeft, false);
-            g.setFont (fonts::ui (12.0f, fonts::Weight::semibold));
-            g.drawText (juce::String (TunerReading::octaveOf (*note)), name.withTrimmedTop (8), juce::Justification::centredLeft, false);
-        }
-        else
-        {
-            g.setFont (fonts::ui (22.0f, fonts::Weight::semibold));
-            g.drawText ("-", name, juce::Justification::centredLeft);
-        }
-
-        g.setFont (fonts::mono (11.0f));
-        g.setColour (colours::textMid);
-        auto cents = r.removeFromRight (62);
-
-        if (note)
-        {
-            const int c = juce::roundToInt (note->cents);
-            g.drawText ((c > 0 ? "+" : "") + juce::String (c) + " cent", cents, juce::Justification::centredRight);
-        }
-
-        if (! reading.running)
-        {
-            g.setColour (colours::textDim);
-            g.setFont (fonts::ui (11.5f));
-            g.drawText ("Accendi Ascolto per accordare", r.getUnion (cents), juce::Justification::centred);
-            return;
-        }
-
-        const auto scale = r.reduced (6, 0).toFloat();
-
-        for (int c = -50; c <= 50; c += 5)
-        {
-            const float h = c % 25 == 0 ? 18.0f : 12.0f;
-            g.setColour (std::abs (c) <= 5 ? colours::play.withAlpha (0.7f) : colours::outline);
-            g.fillRect (xFor (scale, (float) c) - 0.75f, scale.getCentreY() - h / 2.0f, 1.5f, h);
-        }
-
-        if (note)
-        {
-            g.setColour (main);
-            g.fillRoundedRectangle (juce::Rectangle<float> (3.5f, 24.0f).withCentre ({ xFor (scale, note->cents), scale.getCentreY() }), 1.5f);
-        }
-    }
-
-private:
-    static float xFor (juce::Rectangle<float> r, float cents)
-    {
-        return juce::jmap (juce::jlimit (-50.0f, 50.0f, cents), -50.0f, 50.0f, r.getX(), r.getRight());
-    }
-
-    TunerReading reading;
-    bool present = false;
-};
-
-//==============================================================================
 /** Da dove entra la chitarra e quanto forte. */
 class GuitarView::InputColumn final : public juce::Component
 {
@@ -1279,17 +1180,22 @@ GuitarView::GuitarView (te::Engine& e)
     : engine (e), browser (e),
       previousButton ("Suono precedente", icons::chevron (-1)), nextButton ("Suono successivo", icons::chevron (1)),
       saveButton ("Salva il suono", icons::folder()),
+      compactButton ("Finestra compatta: resta sopra alle altre", icons::miniWindow()),
+      liveButton (juce::String::fromUTF8 ("Modalit\xc3\xa0 live a schermo intero (F11)"), icons::expand()),
       title (std::make_unique<SoundTitle>()), tuner (std::make_unique<TunerStrip>()),
       input (std::make_unique<InputColumn> (*this)), output (std::make_unique<OutputColumn> (*this)),
       panel (std::make_unique<ModulePanel> (*this)), chain (std::make_unique<ChainStrip> (*this)),
-      setup (e), recordBar (e)
+      setup (e), recordBar (e), live (*this)
 {
-    for (auto* b : { &previousButton, &nextButton, &saveButton })
+    for (auto* b : { &previousButton, &nextButton, &saveButton, &compactButton, &liveButton })
         b->setDrawsBackground (true);
 
     previousButton.onClick = [this] { stepSound (-1); };
     nextButton.onClick = [this] { stepSound (1); };
     saveButton.onClick = [this] { showSaveMenu(); };
+    compactButton.onClick = [this] { showCompactWindow (compact == nullptr); };
+    liveButton.onClick = [this] { setLive (true); };
+    tuner->onToggleMute = [this] { toggleMute(); };
     title->onClick = [this] { showSoundsMenu(); };
 
     browser.onSoundChosen = [this] (const guitar::Sound& s) { chooseSound (s); };
@@ -1300,9 +1206,9 @@ GuitarView::GuitarView (te::Engine& e)
 
     setup.onPlay = [this] (const GuitarPreferences& p) { play (p); };
     setup.onShowAudioSettings = [this] { if (onShowAudioSettings) onShowAudioSettings(); };
-    recordBar.onStatus = [this] (const juce::String& s) { status (s); };
+    recordBar.onStatus = [this] (const juce::String& s) { notice (s); };
 
-    for (auto c : std::initializer_list<juce::Component*> { &browser, &previousButton, &nextButton, &saveButton, title.get(), tuner.get(),
+    for (auto c : std::initializer_list<juce::Component*> { &browser, &previousButton, &nextButton, &saveButton, &compactButton, &liveButton, title.get(), tuner.get(),
                                                             input.get(), output.get(), panel.get(), chain.get(), &recordBar })
         addAndMakeVisible (c);
 
@@ -1315,6 +1221,7 @@ GuitarView::GuitarView (te::Engine& e)
 
 GuitarView::~GuitarView()
 {
+    compact.reset();
     setEdit (nullptr);
 }
 
@@ -1341,19 +1248,24 @@ void GuitarView::setRecorder (recording::Recorder* r)       { recorder = r; }
 void GuitarView::visibilityChanged()
 {
     // Fuori vista non serve consumare: la traccia vive lo stesso
+    updateTimer();
+
     if (isVisible())
     {
-        startTimerHz (30);
         browser.rebuild();
         timerCallback();
 
         if (track != nullptr && onTrackShown)
             onTrackShown (track);
     }
+}
+
+void GuitarView::updateTimer()
+{
+    if (isVisible() || compact != nullptr || live.isVisible())
+        startTimerHz (30);
     else
-    {
         stopTimer();
-    }
 }
 
 void GuitarView::timerCallback()
@@ -1369,10 +1281,16 @@ void GuitarView::timerCallback()
             onTrackShown (track);
     }
 
-    if (setup.isVisible())
+    if (setup.isShowing())
         setup.refresh();
 
-    if (track == nullptr || settingUp)
+    if (auto c = compact != nullptr ? dynamic_cast<GuitarCompact*> (compact->getContentComponent()) : nullptr)
+        c->refresh();
+
+    if (live.isVisible())
+        return live.refresh();
+
+    if (track == nullptr || settingUp || ! isVisible())
         return;
 
     ++tick;
@@ -1409,6 +1327,21 @@ void GuitarView::timerCallback()
 void GuitarView::trackChanged()
 {
     chain->clear();
+    live.trackChanged();
+
+    if (auto c = compact != nullptr ? dynamic_cast<GuitarCompact*> (compact->getContentComponent()) : nullptr)
+        c->trackChanged();
+
+    // Senza chitarra la finestra piccola non ha niente da mostrare: torna quella grande
+    if (compact != nullptr && getGuitar() == nullptr)
+    {
+        compact.reset();
+        updateTimer();
+
+        if (onCompactChanged)
+            onCompactChanged (false);
+    }
+
     output->setTrack (track);
     browser.setTrack (track);
     recordBar.setTrack (track, recorder);
@@ -1417,7 +1350,7 @@ void GuitarView::trackChanged()
 
     const bool ready = track != nullptr && ! settingUp;
 
-    for (auto c : std::initializer_list<juce::Component*> { &previousButton, &nextButton, &saveButton, title.get(), tuner.get(),
+    for (auto c : std::initializer_list<juce::Component*> { &previousButton, &nextButton, &saveButton, &compactButton, &liveButton, title.get(), tuner.get(),
                                                             input.get(), output.get(), panel.get(), chain.get(), &recordBar, &browser })
         c->setVisible (ready);
 
@@ -1493,7 +1426,7 @@ bool GuitarView::canEdit()
 
     if (freeze::isFrozen (*track))
     {
-        status (freezeui::frozenNotice (*track));
+        notice (freezeui::frozenNotice (*track));
         return false;
     }
 
@@ -1504,6 +1437,59 @@ void GuitarView::status (const juce::String& s)
 {
     if (onStatus)
         onStatus (s);
+}
+
+void GuitarView::notice (const juce::String& s)
+{
+    status (s);
+    live.showMessage (s);
+
+    if (auto c = compact != nullptr ? dynamic_cast<GuitarCompact*> (compact->getContentComponent()) : nullptr)
+        c->showMessage (s);
+}
+
+/** Un gesto da palco: non entra nell'annulla. */
+void GuitarView::toggleMute()
+{
+    if (auto t = track != nullptr ? guitar::getTuner (*track) : nullptr)
+        t->setMuted (! t->isMuted());
+}
+
+void GuitarView::setLive (bool on)
+{
+    if (on == live.isVisible() || (on && getGuitar() == nullptr))
+        return;
+
+    if (onLiveChanged)
+        onLiveChanged (on);
+
+    updateTimer();
+
+    if (on)
+        live.refresh();
+}
+
+void GuitarView::showCompactWindow (bool show)
+{
+    if (show == (compact != nullptr) || (show && getGuitar() == nullptr))
+        return;
+
+    if (show)
+    {
+        compact = GuitarCompact::createWindow (*this);
+        updateTimer();
+        timerCallback();
+    }
+    else
+    {
+        // Lo chiede un pulsante della finestra stessa: si chiude quando il clic e' finito
+        juce::MessageManager::callAsync ([w = std::shared_ptr<juce::DocumentWindow> (std::move (compact))] {});
+        compact = nullptr;
+        updateTimer();
+    }
+
+    if (onCompactChanged)
+        onCompactChanged (show);
 }
 
 void GuitarView::select (te::Plugin* p)      { chain->select (p); }
@@ -1517,7 +1503,7 @@ void GuitarView::chooseSound (const guitar::Sound& s)
     edit->getUndoManager().beginNewTransaction ("Suono: " + s.name);
     const auto r = guitar::applySound (*track, s);
     title->set (guitar::getSoundName (*track), guitar::isSoundModified (*track));
-    status (r.wasOk() ? "Suono: " + s.name : r.getErrorMessage());
+    r.wasOk() ? status ("Suono: " + s.name) : notice (r.getErrorMessage());
 }
 
 void GuitarView::stepSound (int direction)
@@ -1743,6 +1729,10 @@ void GuitarView::resized()
     nextButton.setBounds (square (header.removeFromLeft (36)));
     header.removeFromLeft (8);
     saveButton.setBounds (square (header.removeFromLeft (36)));
+    liveButton.setBounds (square (header.removeFromRight (36)));
+    header.removeFromRight (8);
+    compactButton.setBounds (square (header.removeFromRight (36)));
+    header.removeFromRight (8);
     latencyArea = header.removeFromRight (124);
     header.removeFromRight (8);
     tuner->setBounds (header.removeFromRight (juce::jmin (348, header.getWidth() - 8)));

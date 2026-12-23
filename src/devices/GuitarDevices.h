@@ -61,6 +61,10 @@ public:
 
     float getReference() const                          { return reference.getCurrentValue(); }
 
+    /** Muto: l'accordatore ascolta, il resto della catena no. */
+    bool isMuted() const                                { return mute.isOn(); }
+    void setMuted (bool b)                              { mute.setParameter (b ? 1.0f : 0.0f, juce::sendNotification); }
+
     dsp::PitchTracker tracker;
 
 private:

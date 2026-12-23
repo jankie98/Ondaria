@@ -75,6 +75,9 @@ namespace icons
     Icon automation();
     Icon chevron (int direction);       ///< -1 sinistra, 1 destra, 0 giu'
     Icon headphones();
+    Icon expand();                      ///< schermo intero
+    Icon miniWindow();                  ///< finestra piccola
+    Icon pin();
 
     /** Disegna un'icona nel rettangolo dato. */
     void draw (juce::Graphics&, const Icon&, juce::Rectangle<float>, juce::Colour);

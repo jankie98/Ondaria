@@ -56,6 +56,9 @@ public:
 
     void setColour (juce::Colour);
 
+    /** Nome mostrato al posto di quello del parametro. */
+    void setTitle (const juce::String& s)       { title = s; repaint(); }
+
     /** Manopola e scritte grandi, per i pannelli con spazio e per il tocco. */
     void setLarge (bool);
 
@@ -86,6 +89,7 @@ private:
     tracktion::AutomatableParameter::Ptr param;
     const devices::ParameterSpec* spec = nullptr;   ///< nullptr: non e' un device di Ondaria
     tracktion::RackType::Ptr rack;
+    juce::String title;
     KnobSlider slider;
     std::unique_ptr<SwitchButton> button;
     std::unique_ptr<juce::TextEditor> editor;
