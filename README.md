@@ -94,6 +94,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Un punto accanto al formato indica i device isolati (rosso se il processo è morto). "Riavvia il plugin" lo ricarica con l'ultimo stato.
   - L'audio passa in memoria condivisa, un blocco alla volta; la finestra del plugin si apre a parte.
 - **Tastiera MIDI su schermo** per suonare gli strumenti anche senza controller.
+- **Thread audio:** al massimo 4, compreso quello della scheda. Se un progetto molto pesante non ce la fa e la CPU ha molti core, si può alzare avviando Ondaria con la variabile d'ambiente `ONDARIA_THREAD_AUDIO=8`.
 - **Impostazioni audio e MIDI** (dal menu), in quattro pagine:
   - Scheda: da dove entra e da dove esce il suono, il ritardo stimato mentre suoni con la grandezza del blocco, la frequenza, e se gli altri programmi possono suonare insieme a Ondaria. Ogni scheda compare una volta sola, con tutti i suoi canali.
   - Ingressi: nome, livello, acceso o spento, stereo. Uscite: nome, suono di prova, da dove esce il Master. MIDI: quali controller usare.

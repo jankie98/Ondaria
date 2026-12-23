@@ -1,0 +1,125 @@
+diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp b/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp
+index 9e37688..a0459b0 100644
+--- a/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp
++++ b/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp
+@@ -108,6 +108,7 @@ int LockFreeMultiThreadedNodePlayer::process (const Node::ProcessContext& pc)
+     // by the time postNewGraph destroys a retired PreparedNode, the pool
+     // threads can no longer pick it up
+     threadPool->setCurrentNode (preparedNode);
++    threadPool->setCallingThread();
+ 
+     // Reset the stream range
+     numSamplesToProcess = pc.numSamples;
+diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.h b/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.h
+index d1a8168..955a10b 100644
+--- a/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.h
++++ b/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.h
+@@ -165,6 +165,8 @@ public:
+         */
+         bool process()
+         {
++            matchCallingThreadPriority();
++
+             // The numActiveProcessCalls counter brackets all access to the
+             // current PreparedNode from pool threads so that
+             // waitForThreadsToQuiesce can tell when a retired PreparedNode can
+@@ -204,9 +206,32 @@ public:
+             assert (nodeInUse || shouldExit());
+         }
+ 
++        /** Called by the player at the start of each block, on the thread that is calling it.
++            The pool threads then run just below that thread, whatever audio driver or render
++            created it, rather than at the highest priority of the whole system.
++        */
++        void setCallingThread()
++        {
++            callingThreadPriority.store (getCurrentThreadRealtimePriority(), std::memory_order_relaxed);
++        }
++
+         LockFreeMultiThreadedNodePlayer& player;
+ 
+     private:
++        void matchCallingThreadPriority()
++        {
++            // Each pool thread belongs to a single pool, so this only changes with the caller
++            thread_local int current = -2;
++
++            if (const int wanted = callingThreadPriority.load (std::memory_order_relaxed);
++                wanted != current && wanted != -1)
++            {
++                current = wanted;
++                setCurrentThreadRealtimePriority (wanted > 1 ? wanted - 1 : wanted);
++            }
++        }
++
++        std::atomic<int> callingThreadPriority { -1 };
+         std::atomic<bool> threadsShouldExit { false };
+         std::atomic<int> numActiveProcessCalls { 0 };
+         std::atomic<LockFreeMultiThreadedNodePlayer::PreparedNode*> currentPreparedNode { nullptr };
+diff --git a/modules/tracktion_graph/utilities/tracktion_Threads.cpp b/modules/tracktion_graph/utilities/tracktion_Threads.cpp
+index 497adb3..da21520 100644
+--- a/modules/tracktion_graph/utilities/tracktion_Threads.cpp
++++ b/modules/tracktion_graph/utilities/tracktion_Threads.cpp
+@@ -12,6 +12,8 @@
+ 
+ #ifdef _WIN32
+  #include <windows.h>
++#elif defined (__linux__)
++ #include <sched.h>
+ #endif
+ 
+ namespace tracktion::inline graph {
+@@ -113,6 +115,32 @@ namespace tracktion::inline graph {
+     }
+ #endif
+ 
++#if JUCE_LINUX
++int getCurrentThreadRealtimePriority()
++{
++    // Not pthread_getschedparam: it caches, so would miss a priority given to the thread from
++    // outside, which is what rtkit does for PipeWire
++    struct sched_param param {};
++    const int policy = sched_getscheduler (0);
++
++    if (policy < 0 || sched_getparam (0, &param) != 0)
++        return -1;
++
++    const int withoutFlags = policy & ~SCHED_RESET_ON_FORK;
++    return withoutFlags == SCHED_FIFO || withoutFlags == SCHED_RR ? param.sched_priority : 0;
++}
++
++bool setCurrentThreadRealtimePriority (int nativePriority)
++{
++    struct sched_param param {};
++    param.sched_priority = nativePriority;
++    return pthread_setschedparam (pthread_self(), nativePriority > 0 ? SCHED_RR : SCHED_OTHER, &param) == 0;
++}
++#else
++int getCurrentThreadRealtimePriority()              { return -1; }
++bool setCurrentThreadRealtimePriority (int)         { return false; }
++#endif
++
+ bool setThreadPriority (std::thread& t, int priority)
+ {
+     return setThreadPriority (t.native_handle(), priority);
+diff --git a/modules/tracktion_graph/utilities/tracktion_Threads.h b/modules/tracktion_graph/utilities/tracktion_Threads.h
+index 1517e22..17761e4 100644
+--- a/modules/tracktion_graph/utilities/tracktion_Threads.h
++++ b/modules/tracktion_graph/utilities/tracktion_Threads.h
+@@ -21,6 +21,16 @@ namespace tracktion::inline graph {
+ */
+ bool setThreadPriority (std::thread&, int priority);
+ 
++/** Returns the native realtime priority of the current thread, 0 if it isn't a realtime
++    thread or -1 if this isn't supported on the platform (only Linux is).
++*/
++int getCurrentThreadRealtimePriority();
++
++/** Sets the native realtime priority of the current thread, 0 for a normal thread.
++    Does nothing on platforms other than Linux.
++*/
++bool setCurrentThreadRealtimePriority (int nativePriority);
++
+ /** Tries to upgrade the current thread to realtime priority. */
+ bool tryToUpgradeCurrentThreadToRealtime (const juce::Thread::RealtimeOptions&);
+ 

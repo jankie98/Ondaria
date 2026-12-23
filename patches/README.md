@@ -27,7 +27,19 @@ casi.
 Per rigenerare la patch dopo averla modificata:
 
 ```
-git -C external/tracktion_engine diff > patches/tracktion-timestretch-allineamento.patch
+git -C external/tracktion_engine diff -- modules/tracktion_engine > patches/tracktion-timestretch-allineamento.patch
+```
+
+## tracktion-thread-audio.patch
+
+I thread che aiutano a calcolare l'audio partivano alla priorità massima del sistema (99),
+sopra quello di JACK e quello di PipeWire che dovevano servire. Anche l'esportazione e il
+congelamento lo facevano, su tutte le CPU. Ora, su Linux, a ogni blocco leggono la priorità
+di chi li chiama e si mettono appena sotto; se chi chiama è un thread normale, sono normali.
+Su Windows e macOS non cambia niente.
+
+```
+git -C external/tracktion_engine diff -- modules/tracktion_graph > patches/tracktion-thread-audio.patch
 ```
 
 ## juce-schede-alsa-dirette.patch
