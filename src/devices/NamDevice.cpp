@@ -44,7 +44,7 @@ namespace
         juce::MemoryInputStream in (zipped, false);
         juce::GZIPDecompressorInputStream gzip (&in, false, juce::GZIPDecompressorInputStream::gzipFormat);
         juce::MemoryBlock out;
-        gzip.readIntoMemoryBlock (out, (ssize_t) largestFile);
+        gzip.readIntoMemoryBlock (out, (juce::pointer_sized_int) largestFile);
         return out;
     }
 

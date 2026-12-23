@@ -142,7 +142,7 @@ ImportResult import (te::Engine& engine, const juce::Array<juce::File>& files)
                 juce::MemoryBlock data;
 
                 if (stream != nullptr)
-                    stream->readIntoMemoryBlock (data, (ssize_t) largestFile);
+                    stream->readIntoMemoryBlock (data, (juce::pointer_sized_int) largestFile);
 
                 add (entry->filename.replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false), data);
             }
