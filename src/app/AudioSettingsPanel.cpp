@@ -732,6 +732,9 @@ void AudioSettingsPanel::timerCallback()
         else if (auto midi = dynamic_cast<MidiRow*> (r.get()))
             midi->refresh();
     }
+
+    if (page == Page::card)
+        repaint (warningArea);
 }
 
 juce::Rectangle<int> AudioSettingsPanel::panelArea() const
@@ -871,7 +874,12 @@ void AudioSettingsPanel::paint (juce::Graphics& g)
     const bool mixed = config.input.isNotEmpty() && config.output.isNotEmpty() && config.input != config.output;
     auto message = error;
 
-    if (message.isEmpty() && mixed)
+    if (const int size = getSuggestedBuffer != nullptr ? getSuggestedBuffer() : 0; message.isEmpty() && size > 0)
+    {
+        message = "L'audio sta saltando: prova " + juce::String (size) + " campioni"
+                    + utf8 (". Il ritardo sale un po', ma il suono \xc3\xa8 pi\xc3\xb9 stabile.");
+    }
+    else if (message.isEmpty() && mixed)
     {
         message = utf8 ("Entrata e uscita sono su due schede: dal vivo il ritardo pu\xc3\xb2 aumentare.");
 
@@ -886,7 +894,7 @@ void AudioSettingsPanel::paint (juce::Graphics& g)
                       warningArea, juce::Justification::centredLeft, 1, 0.8f);
 
     const double ms = diagnostics::read (engine.getDeviceManager(), nullptr).roundTripMs();
-    const auto colour = ms <= 0.0 ? colours::textDim : ms < 13.0 ? colours::play : ms < 25.0 ? colours::warning : colours::record;
+    const auto colour = ms <= 0.0 ? colours::textDim : ms < 15.0 ? colours::play : ms < 25.0 ? colours::warning : colours::record;
     g.setColour (colours::panel.interpolatedWith (colours::panelLight, 0.35f));
     g.fillRoundedRectangle (delayArea.toFloat(), 10.0f);
     auto r = delayArea.reduced (18, 12);
@@ -899,7 +907,7 @@ void AudioSettingsPanel::paint (juce::Graphics& g)
     g.drawText ("Ritardo mentre suoni", top.removeFromTop (20), juce::Justification::centredLeft);
     g.setColour (colour);
     g.setFont (fonts::ui (13.0f));
-    g.drawText (ms <= 0.0 ? utf8 ("La scheda \xc3\xa8 ferma") : ms < 13.0 ? juce::String ("Va bene per suonare")
+    g.drawText (ms <= 0.0 ? utf8 ("La scheda \xc3\xa8 ferma") : ms < 15.0 ? juce::String ("Va bene per suonare")
                           : ms < 25.0 ? juce::String ("Si comincia a sentire") : juce::String ("Adatto al mixaggio, non a suonare"),
                 top, juce::Justification::centredLeft);
     g.setColour (colours::textDim);

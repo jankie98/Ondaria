@@ -89,9 +89,11 @@ double Reading::roundTripMs (const juce::String& driver, int bufferSize, double 
     if (sampleRate <= 0.0)
         return 0.0;
 
-    // Con JACK su PipeWire e una scheda USB: 76 ms misurati a 1024 campioni e 48 kHz, circa 3,5 blocchi
-    const double blocks = driver == "JACK" ? 3.5 : 2.0;
-    return 1000.0 * juce::jmax ((double) declared, blocks * bufferSize) / sampleRate;
+    // Con JACK su PipeWire e una scheda USB si sono misurati 13 ms a 128 campioni e 76 ms a 1024
+    // (48 kHz): una parte cresce col blocco, l'altra e' fissa (USB e convertitori)
+    const bool jack = driver == "JACK";
+    const double blockMs = 1000.0 * bufferSize / sampleRate;
+    return juce::jmax (1000.0 * declared / sampleRate, jack ? 3.36 * blockMs + 4.4 : 2.0 * blockMs);
 }
 
 bool isRealtimeAllowed()
@@ -191,6 +193,19 @@ void Monitor::update (const Reading& r, juce::Time now)
 
     if (r.cpu > overloadLimit && (first || before.cpu <= overloadLimit))
         add (Kind::overload, 1, now);
+}
+
+int Monitor::getSuggestedBuffer (juce::Time now) const
+{
+    constexpr int largest = 512;
+    int bursts = 0;
+
+    // Un salto isolato capita: contano le raffiche ripetute con le impostazioni di adesso
+    for (auto e = events.rbegin(); e != events.rend() && e->kind != Kind::deviceChanged; ++e)
+        if ((e->kind == Kind::driverXrun || e->kind == Kind::slowBlock) && (now - e->last).inSeconds() < 120.0)
+            ++bursts;
+
+    return bursts >= 2 && current.running && current.bufferSize > 0 && current.bufferSize < largest ? current.bufferSize * 2 : 0;
 }
 
 void Monitor::reset()

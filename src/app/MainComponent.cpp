@@ -168,6 +168,7 @@ MainComponent::MainComponent (te::Engine& e)
     diagnosticsPanel.onShowSettings = [this] { diagnosticsPanel.dismiss(); showAudioSettings(); };
     addChildComponent (audioSettings);
     audioSettings.onStatus = [this] (const juce::String& text) { status (text); };
+    audioSettings.getSuggestedBuffer = [this] { return monitor.getSuggestedBuffer (juce::Time::getCurrentTime()); };
     audioSettings.onShowDiagnostics = [this] { showDiagnostics(); };
     audioSettings.onLayoutChanged = [this] { sessionView.repaint(); arrangement.repaint(); };
     audioSettings.onBeforeDeviceChange = [this]
@@ -1319,6 +1320,13 @@ void MainComponent::updateDiagnostics()
         status (juce::String::fromUTF8 ("La scheda audio si \xc3\xa8 fermata: riaprila da Diagnostica audio (clic su CPU)"));
 
     topBar.setAudioWarning (monitor.hadRecentInterruption (now) || ! monitor.getReading().running, monitor.getTotalInterruptions());
+
+    // Una volta sola per ogni blocco: l'avviso resta nelle impostazioni audio
+    if (const int size = monitor.getSuggestedBuffer (now); size > 0 && size != suggestedBuffer)
+    {
+        suggestedBuffer = size;
+        status ("L'audio sta saltando: prova " + juce::String (size) + " campioni in Impostazioni audio");
+    }
 
     updateEnduranceTest();
 

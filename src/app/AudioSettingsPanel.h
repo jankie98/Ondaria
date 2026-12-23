@@ -36,6 +36,7 @@ public:
     std::function<void()> onLayoutChanged;                  ///< nomi o ingressi accesi diversi
     std::function<void()> onBeforeDeviceChange;             ///< ferma il trasporto
     std::function<void (const juce::String&)> onStatus;
+    std::function<int()> getSuggestedBuffer;                ///< 0 se l'audio non salta
 
     void paint (juce::Graphics&) override;
     void resized() override;

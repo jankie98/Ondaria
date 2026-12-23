@@ -133,6 +133,7 @@ private:
     CommandPalette palette;
     ExportPanel exportPanel;
     diagnostics::Monitor monitor;
+    int suggestedBuffer = 0;                    ///< l'ultimo consigliato nella barra di stato
     diagnostics::DeviceRestarter restarter;
     std::unique_ptr<endurance::SampleClock> sampleClock;    // solo durante la prova
     std::unique_ptr<endurance::Test> enduranceTest;

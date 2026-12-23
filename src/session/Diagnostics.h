@@ -37,8 +37,8 @@ namespace sonora::diagnostics
         bool sameDevice (const Reading&) const;
         double latencyMs (int samples) const        { return sampleRate > 0.0 ? 1000.0 * samples / sampleRate : 0.0; }
 
-        /** Stima del ritardo tra suonare e sentirsi, convertitori esclusi. Il driver spesso non
-            conta tutto (PipeWire via JACK dichiara anche zero): sotto un minimo di blocchi non si va. */
+        /** Stima del ritardo tra suonare e sentirsi. Il driver spesso non conta tutto (PipeWire via
+            JACK dichiara anche zero): sotto un minimo di blocchi non si va. */
         double roundTripMs() const                  { return roundTripMs (driver, bufferSize, sampleRate, inputLatency + outputLatency); }
         static double roundTripMs (const juce::String& driver, int bufferSize, double sampleRate, int declared = 0);
     };
@@ -77,6 +77,9 @@ namespace sonora::diagnostics
 
         /** C'e' stata un'interruzione negli ultimi secondi. */
         bool hadRecentInterruption (juce::Time now, double seconds = 10.0) const;
+
+        /** Il blocco da provare se l'audio salta piu' volte in due minuti, 0 se va bene cosi'. */
+        int getSuggestedBuffer (juce::Time now) const;
 
         /** Tutto in testo, da copiare in una segnalazione. */
         juce::String createReport (juce::Time now) const;

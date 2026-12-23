@@ -86,6 +86,31 @@ namespace
         return mask;
     }
 
+    struct JackRequest
+    {
+        int bufferSize = defaultJackBuffer;
+        double sampleRate = defaultJackRate;
+    };
+
+    /** Quello scelto dal pannello; altrimenti quello chiesto da fuori (pw-jack -p); altrimenti il nostro. */
+    JackRequest getJackRequest (juce::PropertiesFile& file)
+    {
+        JackRequest r;
+
+        for (auto name : { "PIPEWIRE_LATENCY", "PIPEWIRE_QUANTUM" })
+        {
+            const auto value = juce::SystemStats::getEnvironmentVariable (name, {});
+
+            if (const int size = value.upToFirstOccurrenceOf ("/", false, false).getIntValue(); size > 0)
+                r.bufferSize = size;
+
+            if (const double rate = value.fromFirstOccurrenceOf ("/", false, false).getDoubleValue(); rate > 0.0)
+                r.sampleRate = rate;
+        }
+
+        return { file.getIntValue (jackBufferKey, r.bufferSize), file.getDoubleValue (jackRateKey, r.sampleRate) };
+    }
+
     void setJackRequest ([[maybe_unused]] int bufferSize, [[maybe_unused]] double sampleRate)
     {
        #if JUCE_LINUX
@@ -230,7 +255,7 @@ Config getCurrent (juce::AudioDeviceManager& dm)
     return c;
 }
 
-juce::Result open (te::Engine& engine, const Config& wanted)
+static juce::Result openCard (te::Engine& engine, const Config& wanted, bool rememberRequest)
 {
     auto& dm = engine.getDeviceManager().deviceManager;
     const auto before = getCurrent (dm);
@@ -238,7 +263,7 @@ juce::Result open (te::Engine& engine, const Config& wanted)
 
     // Una scheda JACK senza collegamenti dichiara un blocco di 0
     if (config.typeName == jackType && config.bufferSize <= 0)
-        config.bufferSize = engine.getPropertyStorage().getPropertiesFile().getIntValue (jackBufferKey, defaultJackBuffer);
+        config.bufferSize = getJackRequest (engine.getPropertyStorage().getPropertiesFile()).bufferSize;
 
     auto tryToOpen = [&dm] (const Config& c) -> juce::String
     {
@@ -295,7 +320,7 @@ juce::Result open (te::Engine& engine, const Config& wanted)
         return juce::Result::fail (error);
     }
 
-    if (config.typeName == jackType)
+    if (rememberRequest && config.typeName == jackType)
     {
         auto& file = engine.getPropertyStorage().getPropertiesFile();
         file.setValue (jackBufferKey, config.bufferSize);
@@ -353,6 +378,11 @@ juce::Array<double> getSampleRates (juce::AudioDeviceManager& dm)
     return rates.isEmpty() ? available : rates;
 }
 
+juce::Result open (te::Engine& engine, const Config& config)
+{
+    return openCard (engine, config, true);
+}
+
 void restoreChannels (te::Engine& engine)
 {
     auto& dm = engine.getDeviceManager().deviceManager;
@@ -372,11 +402,12 @@ void restoreChannels (te::Engine& engine)
     if ((inputs.isZero() && outputs.isZero()) || (setup.inputChannels == inputs && setup.outputChannels == outputs))
         return;
 
-    auto& file = engine.getPropertyStorage().getPropertiesFile();
+    // Riapre da sola: non deve diventare una scelta salvata
+    const auto request = getJackRequest (engine.getPropertyStorage().getPropertiesFile());
     auto config = getCurrent (dm);
-    config.bufferSize = file.getIntValue (jackBufferKey, defaultJackBuffer);
-    config.sampleRate = file.getDoubleValue (jackRateKey, defaultJackRate);
-    [[maybe_unused]] auto r = open (engine, config);
+    config.bufferSize = request.bufferSize;
+    config.sampleRate = request.sampleRate;
+    [[maybe_unused]] auto r = openCard (engine, config, false);
 }
 
 void requestJackBuffer (te::PropertyStorage& storage)
@@ -389,7 +420,8 @@ void requestJackBuffer (te::PropertyStorage& storage)
         return;
    #endif
 
-    setJackRequest (file.getIntValue (jackBufferKey, defaultJackBuffer), file.getDoubleValue (jackRateKey, defaultJackRate));
+    const auto request = getJackRequest (file);
+    setJackRequest (request.bufferSize, request.sampleRate);
 }
 
 } // namespace sonora::audiocards
