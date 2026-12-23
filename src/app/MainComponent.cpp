@@ -764,6 +764,10 @@ void MainComponent::toggleRecord()
     if (recorder == nullptr)
         return;
 
+    // In Guitar Studio si registra la chitarra, nel modo scelto li'
+    if (view == TopBar::View::guitar && guitarView.toggleRecording())
+        return;
+
     const bool wasRecording = edit->getTransport().isRecording();
 
     if (auto res = recorder->toggleArrangementRecording(); res.failed())

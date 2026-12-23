@@ -7,6 +7,7 @@
 #pragma once
 
 #include <tracktion_engine/tracktion_engine.h>
+#include <set>
 
 /** Registrazione: ingressi delle tracce, armamento, registrazione
     nell'arrangement e negli slot della session.
@@ -21,7 +22,7 @@ namespace sonora::recording
 /** Un ingresso che si puo' scegliere per una traccia. */
 struct InputChoice
 {
-    juce::String id;    ///< "" nessuno, "midi" tutti gli ingressi MIDI, "audio:<nome>"
+    juce::String id;    ///< "" nessuno, "midi" tutti gli ingressi MIDI, "audio:<nome>", "track:<id>" l'uscita di una traccia
     juce::String name;  ///< nome da mostrare
 };
 
@@ -34,6 +35,21 @@ std::vector<InputChoice> getInputChoices (tracktion::Edit&);
 juce::String getInput (const tracktion::AudioTrack&);
 juce::String getInputName (const tracktion::AudioTrack&);
 void setInput (tracktion::AudioTrack&, const juce::String& inputID);
+
+/** La traccia registra quello che esce da un'altra traccia dello stesso progetto. Non la si
+    sente dall'ingresso: la sorgente suona gia' per conto suo. */
+void setInputToOutputOf (tracktion::AudioTrack&, const tracktion::AudioTrack& source);
+
+/** La traccia di cui questa registra l'uscita, o nullptr. */
+tracktion::AudioTrack* getInputTrack (const tracktion::AudioTrack&);
+
+/** Armata, la traccia si sente dal vivo ma non registra (salvato nel progetto, fuori dall'undo). */
+bool isListenOnly (const tracktion::AudioTrack&);
+void setListenOnly (tracktion::AudioTrack&, bool);
+
+/** Una presa nuova silenzia quelle che copre, invece di suonarci insieme. Vale anche per la
+    traccia che registra l'uscita di questa, e per quella da cui questa registra. */
+void setNewTakesReplaceOld (tracktion::AudioTrack&, bool);
 
 /** Armamento scelto con il pulsante (salvato nel progetto, non entra nell'undo). */
 bool isExplicitlyArmed (const tracktion::AudioTrack&);
@@ -84,6 +100,15 @@ public:
     /** Pulsante di registrazione dell'arrangement: avvia o ferma la registrazione
         sulle tracce armate (il trasporto parte se e' fermo). */
     juce::Result toggleArrangementRecording();
+
+    /** Come toggleArrangementRecording, ma parte quando il motore ha finito di applicare gli
+        armamenti appena cambiati: altrimenti fermerebbe la presa e la riprenderebbe un attimo
+        dopo, perdendo l'inizio. onStarted arriva dal ciclo dei messaggi. */
+    void startArrangementRecordingSoon (std::function<void (juce::Result)> onStarted);
+
+    /** Registra nell'arrangement una traccia che non e' armata, senza farla sentire: serve a
+        prendere la chitarra pulita con l'ascolto spento. Alla fine tutto torna com'era. */
+    void startSilentTake (tracktion::AudioTrack&, std::function<void (juce::Result)> onStarted);
 
     /** True se una traccia sta registrando sulla linea del tempo. */
     bool isRecordingInto (const tracktion::AudioTrack&) const;
@@ -137,6 +162,10 @@ private:
 
     void timerCallback() override;
     void updateLiveTakes();
+    bool willRecord (const tracktion::AudioTrack&) const;
+    void connectTrackInputs (const juce::Array<tracktion::AudioTrack*>&);
+    void finishArrangementTake();
+    void muteOldTakes (tracktion::AudioTrack&, tracktion::TimeRange, const std::set<tracktion::EditItemID>& keep);
     void midiKeyStateChanged (tracktion::AudioTrack*, const juce::Array<int>& on, const juce::Array<int>& vels,
                               const juce::Array<int>& off) override;
     void finishSlotClip (tracktion::Clip&, std::optional<tracktion::MonotonicBeat> launchAt, bool launch);
@@ -146,6 +175,8 @@ private:
     tracktion::EditItemID selectedTrackID;
     std::vector<PendingAlign> pendingAligns;
     int ticksUntilSync = 0;
+    tracktion::EditItemID silentTrackID;                             ///< vedi startSilentTake
+    std::optional<std::set<tracktion::EditItemID>> clipsBeforeTake;  ///< c'e' una presa nell'arrangement da chiudere
     std::map<tracktion::EditItemID, LiveTake> liveTakes;
     juce::SharedResourcePointer<tracktion::MidiInputDevice::MidiKeyChangeDispatcher> keyDispatcher;
 

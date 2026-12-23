@@ -18,6 +18,7 @@ namespace sonora::guitar
 
 namespace
 {
+    const juce::Identifier recordModeProperty ("ondariaRecordMode");
     const juce::Identifier guitarProperty ("ondariaGuitar"), soundProperty ("ondariaSound"), signatureProperty ("ondariaSoundSignature");
     constexpr int formatVersion = 1;
     const char* const fileSuffix = ".ondasuono";
@@ -242,6 +243,7 @@ te::AudioTrack* ensureTrack (te::Edit& edit)
         }
 
     recording::setInput (*t, input);
+    recording::setNewTakesReplaceOld (*t, true);
 
     if (auto tuner = edit.getPluginCache().createNewPlugin (devices::TunerDevice::xmlTypeName, {}))
         t->pluginList.insertPlugin (tuner, 0, nullptr);
@@ -388,6 +390,107 @@ te::WaveInputDevice* getInputDevice (te::AudioTrack& t)
             return d;
 
     return nullptr;
+}
+
+//==============================================================================
+RecordMode getRecordMode (te::AudioTrack& t)
+{
+    const auto s = t.state.getProperty (recordModeProperty).toString();
+    return s == "di" ? RecordMode::di : s == "sound" ? RecordMode::sound : RecordMode::both;
+}
+
+te::AudioTrack* findSoundTrack (te::AudioTrack& guitar)
+{
+    for (auto t : te::getAudioTracks (guitar.edit))
+        if (recording::getInputTrack (*t) == &guitar)
+            return t;
+
+    return nullptr;
+}
+
+bool isListening (const te::AudioTrack& t)
+{
+    return recording::isExplicitlyArmed (t);
+}
+
+namespace
+{
+    /** Porta armamento e ascolto delle due tracce al modo scelto. */
+    void syncTracks (recording::Recorder& recorder, te::AudioTrack& guitar)
+    {
+        const auto mode = getRecordMode (guitar);
+        recording::setListenOnly (guitar, mode == RecordMode::sound);
+
+        if (auto t = findSoundTrack (guitar))
+            recorder.setArmed (*t, isListening (guitar) && mode != RecordMode::di);
+
+        recorder.syncInputs();
+    }
+}
+
+void setRecordMode (recording::Recorder& recorder, te::AudioTrack& guitar, RecordMode mode)
+{
+    guitar.state.setProperty (recordModeProperty, mode == RecordMode::di ? "di" : mode == RecordMode::sound ? "sound" : "both", nullptr);
+    syncTracks (recorder, guitar);
+}
+
+void setListening (recording::Recorder& recorder, te::AudioTrack& guitar, bool on)
+{
+    recorder.setArmed (guitar, on);
+    syncTracks (recorder, guitar);
+}
+
+void toggleRecording (recording::Recorder& recorder, te::AudioTrack& guitar, std::function<void (juce::Result)> onDone)
+{
+    auto& edit = guitar.edit;
+
+    if (edit.getTransport().isRecording())
+    {
+        // Ci si ferma del tutto e si torna all'inizio: Play fa sentire la presa
+        auto sound = findSoundTrack (guitar);
+        const auto start = recorder.isRecordingInto (guitar) || sound == nullptr ? recorder.getPunchInTime (guitar) : recorder.getPunchInTime (*sound);
+        const auto r = recorder.toggleArrangementRecording();
+        edit.getTransport().stop (false, false);
+
+        if (start)
+            edit.getTransport().setPosition (*start);
+
+        return onDone (r);
+    }
+
+    if (guitar.isFrozen (te::Track::anyFreeze))
+        return onDone (juce::Result::fail (juce::String::fromUTF8 ("La chitarra \xc3\xa8 congelata: scongelala per registrare")));
+
+    if (getInputDevice (guitar) == nullptr)
+        return onDone (juce::Result::fail (juce::String::fromUTF8 ("Scegli prima l'ingresso della chitarra")));
+
+    const auto mode = getRecordMode (guitar);
+
+    if (! isListening (guitar))
+    {
+        if (mode == RecordMode::di)
+            return recorder.startSilentTake (guitar, std::move (onDone));
+
+        return onDone (juce::Result::fail ("Accendi Ascolto per registrare il suono finito, oppure scegli Solo DI"));
+    }
+
+    if (mode != RecordMode::di && findSoundTrack (guitar) == nullptr)
+    {
+        edit.getUndoManager().beginNewTransaction ("Traccia del suono finito");
+        te::AudioTrack::Ptr t = edit.insertNewAudioTrack (te::TrackInsertPoint (guitar, false), nullptr);
+
+        if (t == nullptr)
+            return onDone (juce::Result::fail ("Non riesco a creare la traccia del suono finito"));
+
+        t->setName (guitar.getName() + " suono");
+        t->setColour (juce::Colour (0xff7c9cff));
+        recording::setInputToOutputOf (*t, guitar);
+        recording::setNewTakesReplaceOld (*t, true);
+        session::ensureGrid (edit);
+    }
+
+    syncTracks (recorder, guitar);
+    recorder.startArrangementRecordingSoon (std::move (onDone));
 }
 
 //==============================================================================

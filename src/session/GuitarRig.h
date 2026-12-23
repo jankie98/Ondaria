@@ -8,6 +8,7 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 
+#include "Recording.h"
 #include "devices/GuitarDevices.h"
 
 /** Guitar Studio senza interfaccia: la traccia della chitarra, i suoi moduli e i suoni.
@@ -54,6 +55,28 @@ tracktion::AutomatableParameter::Ptr getMainParameter (tracktion::Plugin&);
 //==============================================================================
 /** L'ingresso audio scelto per la traccia, se e' collegato. */
 tracktion::WaveInputDevice* getInputDevice (tracktion::AudioTrack&);
+
+/** Cosa resta registrato. La DI e' la chitarra pulita: riascoltandola passa dalla catena, e il
+    suono si puo' cambiare anche dopo. Il suono finito e' l'uscita della catena, su una
+    traccia sua. */
+enum class RecordMode { di, both, sound };
+
+RecordMode getRecordMode (tracktion::AudioTrack&);
+
+/** Cambia cosa si registra, dalla prossima presa. */
+void setRecordMode (recording::Recorder&, tracktion::AudioTrack&, RecordMode);
+
+/** La traccia del suono finito, o nullptr se non e' mai servita. */
+tracktion::AudioTrack* findSoundTrack (tracktion::AudioTrack& guitar);
+
+/** Ascolto dal vivo attraverso la catena. */
+bool isListening (const tracktion::AudioTrack&);
+void setListening (recording::Recorder&, tracktion::AudioTrack&, bool);
+
+/** Avvia una presa nel modo scelto, o ferma quella in corso. Con l'ascolto spento si puo'
+    registrare solo la DI: il suono finito esiste solo se la chitarra passa dalla catena.
+    onDone dice com'e' andata, anche piu' tardi. */
+void toggleRecording (recording::Recorder&, tracktion::AudioTrack&, std::function<void (juce::Result)> onDone);
 
 //==============================================================================
 /** Un suono: tutta la catena, con ordine, moduli accesi e valori. */

@@ -17,7 +17,8 @@ namespace
 {
     const juce::Identifier inputProperty ("sonoraInput");
     const juce::Identifier armedProperty ("sonoraArmed");
-    const juce::String audioPrefix ("audio:");
+    const juce::Identifier listenOnlyProperty ("sonoraListenOnly"), replaceTakesProperty ("sonoraReplaceTakes");
+    const juce::String audioPrefix ("audio:"), trackPrefix ("track:");
 
     bool isMidi (const te::InputDevice& d)
     {
@@ -30,9 +31,23 @@ namespace
         return d.getDeviceType() == te::InputDevice::waveDevice;
     }
 
-    /** True se l'ingresso della traccia corrisponde al dispositivo. */
-    bool inputMatches (const juce::String& input, const te::InputDevice& d)
+    /** L'uscita di una traccia usata come ingresso. */
+    bool isTrackOutput (const te::InputDevice& d)
     {
+        return d.getDeviceType() == te::InputDevice::trackWaveDevice;
+    }
+
+    /** True se l'ingresso della traccia corrisponde al dispositivo. */
+    bool inputMatches (const te::AudioTrack& track, const te::InputDevice& d)
+    {
+        const auto input = getInput (track);
+
+        if (isTrackOutput (d))
+        {
+            auto source = getInputTrack (track);
+            return source != nullptr && &source->getWaveInputDevice() == &d;
+        }
+
         if (isMidi (d))
             return input == midiInputID;
 
@@ -86,12 +101,53 @@ juce::String getInputName (const te::AudioTrack& t)
     if (input == midiInputID)
         return "MIDI";
 
+    if (input.startsWith (trackPrefix))
+    {
+        auto source = getInputTrack (t);
+        return source != nullptr ? "Uscita di " + source->getName() : juce::String ("Traccia eliminata");
+    }
+
     return input.fromFirstOccurrenceOf (audioPrefix, false, false);
 }
 
 void setInput (te::AudioTrack& t, const juce::String& inputID)
 {
     t.state.setProperty (inputProperty, inputID, nullptr);
+}
+
+void setInputToOutputOf (te::AudioTrack& t, const te::AudioTrack& source)
+{
+    jassert (&t != &source && &t.edit == &source.edit);
+    setInput (t, trackPrefix + source.itemID.toString());
+}
+
+te::AudioTrack* getInputTrack (const te::AudioTrack& t)
+{
+    const auto input = getInput (t);
+
+    if (! input.startsWith (trackPrefix))
+        return nullptr;
+
+    auto source = te::findAudioTrackForID (t.edit, te::EditItemID::fromString (input.fromFirstOccurrenceOf (trackPrefix, false, false)));
+    return source != &t ? source : nullptr;
+}
+
+bool isListenOnly (const te::AudioTrack& t)
+{
+    return t.state.getProperty (listenOnlyProperty, false);
+}
+
+void setListenOnly (te::AudioTrack& t, bool listenOnly)
+{
+    if (listenOnly)
+        t.state.setProperty (listenOnlyProperty, true, nullptr);
+    else
+        t.state.removeProperty (listenOnlyProperty, nullptr);
+}
+
+void setNewTakesReplaceOld (te::AudioTrack& t, bool replace)
+{
+    t.state.setProperty (replaceTakesProperty, replace, nullptr);
 }
 
 bool isExplicitlyArmed (const te::AudioTrack& t)
@@ -168,7 +224,7 @@ void Recorder::updateLiveTakes()
 
         for (auto inst : edit.getAllInputDevices())
         {
-            if (inst->getInputDevice().isTrackDevice())
+            if (inst->getInputDevice().isTrackDevice() && ! isTrackOutput (inst->getInputDevice()))
                 continue;
 
             for (auto target : targets)
@@ -224,6 +280,11 @@ bool Recorder::isArmed (const te::AudioTrack& t) const
             && ! t.isFrozen (te::Track::anyFreeze);
 }
 
+bool Recorder::willRecord (const te::AudioTrack& t) const
+{
+    return (isArmed (t) && ! isListenOnly (t)) || t.itemID == silentTrackID;
+}
+
 void Recorder::setArmed (te::AudioTrack& t, bool armed)
 {
     t.state.setProperty (armedProperty, armed, nullptr);
@@ -234,13 +295,36 @@ void Recorder::syncInputs()
 {
     bool changed = false;
     auto tracks = te::getAudioTracks (edit);
+    connectTrackInputs (tracks);
 
     for (auto inst : edit.getAllInputDevices())
     {
         auto& device = inst->getInputDevice();
 
-        if (device.isTrackDevice() || ! (isMidi (device) || isAudio (device)))
+        if (! (isMidi (device) || isAudio (device) || isTrackOutput (device)))
             continue;
+
+        if (isAudio (device))
+        {
+            // Di norma si sente chi e' armato. Due eccezioni: una traccia che si ascolta senza
+            // registrare, e una che registra senza farsi sentire
+            auto mode = te::InputDevice::MonitorMode::automatic;
+
+            for (auto t : tracks)
+                if (inputMatches (*t, device))
+                {
+                    if (t->itemID == silentTrackID)
+                        mode = te::InputDevice::MonitorMode::off;
+                    else if (isArmed (*t) && isListenOnly (*t))
+                        mode = te::InputDevice::MonitorMode::on;
+                }
+
+            if (device.getMonitorMode() != mode && ! inst->isRecording())
+            {
+                device.setMonitorMode (mode);
+                changed = true;
+            }
+        }
 
         // Le tracce che devono ricevere questo ingresso. Il MIDI va anche alla
         // traccia selezionata, per suonarla anche quando non e' armata.
@@ -248,9 +332,7 @@ void Recorder::syncInputs()
 
         for (auto t : tracks)
         {
-            const auto input = getInput (*t);
-
-            if (! inputMatches (input, device))
+            if (! inputMatches (*t, device))
                 continue;
 
             const bool armed = isArmed (*t);
@@ -258,7 +340,11 @@ void Recorder::syncInputs()
             if (isMidi (device) && ! armed && t->itemID != selectedTrackID)
                 continue;
 
-            wanted.push_back ({ t, armed });
+            // Un ingresso sempre aperto si sentirebbe anche dalle tracce spente
+            if (isAudio (device) && ! armed && device.getMonitorMode() == te::InputDevice::MonitorMode::on)
+                continue;
+
+            wanted.push_back ({ t, willRecord (*t) });
         }
 
         // Le destinazioni non si possono cambiare mentre l'ingresso registra.
@@ -298,12 +384,50 @@ void Recorder::syncInputs()
         edit.restartPlayback();
 }
 
+void Recorder::connectTrackInputs (const juce::Array<te::AudioTrack*>& tracks)
+{
+    juce::Array<te::AudioTrack*> sources;
+
+    for (auto t : tracks)
+        if (auto source = getInputTrack (*t))
+            sources.addIfNotAlreadyThere (source);
+
+    for (auto t : tracks)
+    {
+        auto& device = t->getWaveInputDevice();
+        const bool used = sources.contains (t);
+
+        if (device.isEnabled() != used && ! isRecording())
+            device.setEnabled (used);
+
+        if (! used)
+            continue;
+
+        if (device.getMonitorMode() != te::InputDevice::MonitorMode::off)
+            device.setMonitorMode (te::InputDevice::MonitorMode::off);
+
+        // Il motore allinea da solo le prese che arrivano dalla scheda, ma non quelle dall'uscita
+        // di una traccia: chi suona dal vivo sente la base con il ritardo della scheda e del grafo,
+        // e la presa va anticipata di altrettanto
+        double ms = edit.engine.getDeviceManager().getRecordAdjustmentMs();
+
+        if (auto context = edit.getTransport().getCurrentPlaybackContext())
+            if (const double rate = context->getSampleRate(); rate > 0.0)
+                ms += 1000.0 * context->getLatencySamples() / rate;
+
+        if (std::abs (device.getRecordAdjustmentMs() - ms) > 0.01 && ! isRecording())
+            device.setRecordAdjustmentMs (ms);
+
+        edit.getEditInputDevices().getInstanceStateForInputDevice (device);
+    }
+}
+
 juce::Array<te::InputDeviceInstance*> Recorder::inputsFor (const te::AudioTrack& t) const
 {
     juce::Array<te::InputDeviceInstance*> result;
 
     for (auto inst : edit.getAllInputDevices())
-        if (! inst->getInputDevice().isTrackDevice() && hasTarget (*inst, t.itemID))
+        if ((! inst->getInputDevice().isTrackDevice() || isTrackOutput (inst->getInputDevice())) && hasTarget (*inst, t.itemID))
             result.add (inst);
 
     return result;
@@ -317,13 +441,14 @@ juce::Result Recorder::toggleArrangementRecording()
     if (transport.isRecording())
     {
         transport.stopRecording (false);
+        finishArrangementTake();
         return juce::Result::ok();
     }
 
     juce::Array<te::AudioTrack*> armed;
 
     for (auto t : te::getAudioTracks (edit))
-        if (isArmed (*t))
+        if (willRecord (*t))
             armed.add (t);
 
     if (armed.isEmpty())
@@ -342,10 +467,118 @@ juce::Result Recorder::toggleArrangementRecording()
 
     syncInputs();
     edit.dispatchPendingUpdatesSynchronously();
+
+    std::set<te::EditItemID> before;
+
+    for (auto t : te::getAudioTracks (edit))
+        for (auto c : t->getClips())
+            before.insert (c->itemID);
+
     transport.record (false);
 
-    return transport.isRecording() ? juce::Result::ok()
-                                   : juce::Result::fail ("La registrazione non e' partita: controlla gli ingressi");
+    if (! transport.isRecording())
+        return juce::Result::fail ("La registrazione non e' partita: controlla gli ingressi");
+
+    // La presa che si sta rifacendo non deve suonare sotto quella nuova
+    const auto now = transport.getPosition(), start = getPunchInTime (*armed.getFirst()).value_or (now);
+
+    for (auto t : armed)
+        muteOldTakes (*t, { start, start + te::TimeDuration::fromSeconds (0.01) }, {});
+
+    clipsBeforeTake = std::move (before);
+    return juce::Result::ok();
+}
+
+void Recorder::startArrangementRecordingSoon (std::function<void (juce::Result)> onStarted)
+{
+    // I messaggi arrivano in ordine: due giri lasciano passare gli aggiornamenti in coda e
+    // quelli che ne nascono
+    auto start = [weakThis = juce::WeakReference<Recorder> (this), onStarted = std::move (onStarted)]
+    {
+        if (weakThis == nullptr)
+            return;
+
+        if (weakThis->isRecording())
+        {
+            onStarted (juce::Result::fail ("C'e' gia' una registrazione in corso"));
+            return;
+        }
+
+        const auto r = weakThis->toggleArrangementRecording();
+
+        if (r.failed() && std::exchange (weakThis->silentTrackID, {}).isValid())
+            weakThis->syncInputs();
+
+        onStarted (r);
+    };
+
+    juce::MessageManager::callAsync ([start = std::move (start)] { juce::MessageManager::callAsync (start); });
+}
+
+void Recorder::startSilentTake (te::AudioTrack& t, std::function<void (juce::Result)> onStarted)
+{
+    if (isRecording())
+        return onStarted (juce::Result::fail ("C'e' gia' una registrazione in corso"));
+
+    if (getInput (t).isEmpty() || t.isFrozen (te::Track::anyFreeze))
+        return onStarted (juce::Result::fail ("La traccia non ha un ingresso, oppure e' congelata"));
+
+    silentTrackID = t.itemID;
+    syncInputs();
+    startArrangementRecordingSoon (std::move (onStarted));
+}
+
+void Recorder::muteOldTakes (te::AudioTrack& track, te::TimeRange range, const std::set<te::EditItemID>& keep)
+{
+    if (! track.state[replaceTakesProperty])
+        return;
+
+    const auto source = getInputTrack (track);
+
+    for (auto t : te::getAudioTracks (edit))
+        if (t == &track || t == source || getInputTrack (*t) == &track)
+            for (auto c : t->getClips())
+                if (keep.count (c->itemID) == 0 && ! c->isMuted() && c->getEditTimeRange().overlaps (range))
+                    c->setMuted (true);
+}
+
+void Recorder::finishArrangementTake()
+{
+    if (! clipsBeforeTake)
+        return;
+
+    const auto before = *std::exchange (clipsBeforeTake, std::nullopt);
+
+    auto takes = [&before] (te::AudioTrack& t)
+    {
+        juce::Array<te::Clip*> list;
+
+        for (auto c : t.getClips())
+            if (before.count (c->itemID) == 0)
+                list.add (c);
+
+        return list;
+    };
+
+    std::set<te::EditItemID> newClips;
+
+    for (auto t : te::getAudioTracks (edit))
+        for (auto c : takes (*t))
+            newClips.insert (c->itemID);
+
+    for (auto t : te::getAudioTracks (edit))
+        for (auto c : takes (*t))
+            muteOldTakes (*t, c->getEditTimeRange(), newClips);
+
+    // Registrate insieme, la presa pulita e quella finita suonerebbero doppie: la prima
+    // passa di nuovo dalla catena, quindi la seconda resta li' silenziata
+    for (auto t : te::getAudioTracks (edit))
+        if (auto source = getInputTrack (*t); source != nullptr && ! takes (*source).isEmpty())
+            for (auto c : takes (*t))
+                c->setMuted (true);
+
+    if (std::exchange (silentTrackID, {}).isValid())
+        syncInputs();
 }
 
 bool Recorder::isRecordingInto (const te::AudioTrack& t) const
@@ -614,6 +847,10 @@ void Recorder::removeIdleSlotTargets()
 void Recorder::timerCallback()
 {
     updateLiveTakes();
+
+    // La presa puo' finire anche fermando il trasporto
+    if (clipsBeforeTake && ! edit.getTransport().isRecording())
+        finishArrangementTake();
 
     for (auto it = pendingAligns.begin(); it != pendingAligns.end();)
     {
