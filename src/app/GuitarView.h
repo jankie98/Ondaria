@@ -7,6 +7,7 @@
 #pragma once
 
 #include "GuitarBrowser.h"
+#include "GuitarPanels.h"
 #include "TunerReading.h"
 #include "session/Recording.h"
 
@@ -32,6 +33,9 @@ public:
     std::function<void (const juce::String&)> onStatus;
     std::function<void()> onShowAudioSettings;
 
+    /** Registra la chitarra o ferma la presa. False se la chitarra non e' ancora pronta. */
+    bool toggleRecording();
+
     /** Quando la traccia della chitarra nasce o la vista compare: la sceglie anche altrove. */
     std::function<void (tracktion::AudioTrack*)> onTrackShown;
 
@@ -51,8 +55,9 @@ private:
     class ChainStrip;
 
     void timerCallback() override;
+    void play (const GuitarPreferences&);
+    void showSetup (bool);
     void trackChanged();
-    void createTrack();
     void chooseSound (const guitar::Sound&);
     void stepSound (int direction);
     void showSoundsMenu();
@@ -81,7 +86,9 @@ private:
     std::unique_ptr<OutputColumn> output;
     std::unique_ptr<ModulePanel> panel;
     std::unique_ptr<ChainStrip> chain;
-    FlatButton createButton { "Prepara la chitarra", 14.0f };
+    GuitarSetup setup;
+    GuitarRecordBar recordBar;
+    bool settingUp = false;                         ///< i tre passi, chiesti dal menu dell'ingresso
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> latencyArea;
     juce::String latencyText;

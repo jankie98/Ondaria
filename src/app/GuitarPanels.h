@@ -1,0 +1,150 @@
+/*
+    Sonora - DAW open source
+    Copyright (C) 2026 Sonora contributors
+    SPDX-License-Identifier: AGPL-3.0-or-later
+*/
+
+#pragma once
+
+#include "ParameterControl.h"
+#include "Widgets.h"
+#include "session/GuitarRig.h"
+
+namespace sonora
+{
+
+/** Quello che Guitar Studio ricorda da un progetto all'altro. */
+struct GuitarPreferences
+{
+    juce::String input, sound;
+    bool headphones = false;    ///< niente casse accese: l'ascolto puo' partire da solo
+    bool ready = false;         ///< i tre passi sono gia' stati fatti
+
+    static GuitarPreferences load (tracktion::Engine&);
+    void save (tracktion::Engine&) const;
+};
+
+/** Legge il livello di un ingresso, anche se la scheda cambia sotto. */
+class InputLevel
+{
+public:
+    explicit InputLevel (tracktion::Engine& e) : engine (e) {}
+    ~InputLevel()                               { connect (nullptr); }
+
+    void connect (tracktion::WaveInputDevice*);
+    tracktion::WaveInputDevice* getDevice() const   { return device; }
+
+    /** Da chiamare a ogni fotogramma: sale subito, scende piano. */
+    float update();
+
+    float getLevel() const                      { return level; }
+
+    /** Il piu' alto degli ultimi due secondi. */
+    float getHighest() const                    { return highest; }
+
+private:
+    tracktion::Engine& engine;
+    tracktion::WaveInputDevice* device = nullptr;
+    tracktion::LevelMeasurer::Client client;
+    float level = -100.0f, highest = -100.0f;
+    juce::uint32 highestTime = 0;
+
+    JUCE_DECLARE_NON_COPYABLE (InputLevel)
+};
+
+/** Livelli che contano per una chitarra, in dB. */
+namespace guitarlevel
+{
+    inline constexpr float silent = -55.0f, low = -30.0f, high = -5.0f, clipping = -1.0f;
+}
+
+//==============================================================================
+/** I tre passi del primo avvio: ingresso, livello, suono. Non tocca il progetto finche' non
+    si preme Suona. */
+class GuitarSetup final : public juce::Component
+{
+public:
+    explicit GuitarSetup (tracktion::Engine&);
+    ~GuitarSetup() override;
+
+    void setEdit (tracktion::Edit*);
+
+    /** Parte dalle scelte gia' fatte. */
+    void begin (const GuitarPreferences&);
+
+    /** Dal timer della vista. */
+    void refresh();
+
+    std::function<void (const GuitarPreferences&)> onPlay;
+    std::function<void()> onShowAudioSettings;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    class InputRow;
+    class SoundCard;
+
+    void updateInputs();
+    void choose (const juce::String& inputID, bool byHand);
+
+    tracktion::Engine& engine;
+    tracktion::Edit* edit = nullptr;
+    GuitarPreferences choice;
+    bool chosenByHand = false;
+    int ticks = 0;
+
+    juce::Viewport viewport;
+    juce::Component rowHolder;
+    std::vector<std::unique_ptr<InputRow>> rows;
+    std::vector<std::unique_ptr<SoundCard>> sounds;
+    InputLevel level;
+    float peak = -100.0f;
+    KnobSlider trim;
+    FlatButton settingsButton { "Impostazioni audio...", 12.0f }, headphonesButton { "Uso le cuffie", 13.0f }, playButton { "Suona", 14.0f };
+    juce::Rectangle<int> heading, inputCard, levelCard, soundCard, warningArea, barArea, trimLabel, adviceArea;
+};
+
+//==============================================================================
+/** Registra, tempo della presa, onde e scelta di cosa registrare. */
+class GuitarRecordBar final : public juce::Component
+{
+public:
+    explicit GuitarRecordBar (tracktion::Engine&);
+    ~GuitarRecordBar() override;
+
+    void setTrack (tracktion::AudioTrack*, recording::Recorder*);
+
+    /** Dal timer della vista. */
+    void refresh();
+
+    /** Avvia o ferma la presa. */
+    void toggle();
+
+    std::function<void (const juce::String&)> onStatus;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    class RecordButton;
+    class TextButton;
+    class Lane;
+
+    void showCountInMenu();
+    juce::String countInText() const;
+
+    tracktion::Engine& engine;
+    tracktion::AudioTrack* track = nullptr;
+    juce::WeakReference<recording::Recorder> recorder;
+
+    std::unique_ptr<RecordButton> button;
+    std::unique_ptr<Lane> di, sound;
+    std::unique_ptr<juce::Button> countInButton;
+    FlatButton modes[3] { FlatButton { "Solo DI", 12.0f }, FlatButton { "DI e suono", 12.0f }, FlatButton { "Solo suono", 12.0f } };
+    juce::Rectangle<int> timeArea, noteArea, diLabel, soundLabel, modeLabel, modeArea;
+    juce::String timeText { "00:00.0" }, noteText;
+    bool recording = false;
+};
+
+} // namespace sonora

@@ -896,6 +896,12 @@ void ArrangementView::drawClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<
             drawWarpedWaveform (g, *thumb, *wc, body.toFloat(), colour.brighter (0.3f));
     }
 
+    if (c.isMuted())
+    {
+        g.setColour (colours::background.withAlpha (0.6f));
+        g.fillRoundedRectangle (clipRect (c).toFloat(), 5.0f);
+    }
+
     if (isOnFrozenTrack (c))
         freezeui::drawFrozenVeil (g, clipRect (c).toFloat(), 5.0f);
 
@@ -1355,6 +1361,11 @@ void ArrangementView::showClipMenu (te::Clip& c)
 
         if (auto copy = arrangement::duplicateClip (*clip); copy != nullptr && safe != nullptr)
             safe->selectClip (copy);
+    });
+    m.addItem (clip->isMuted() ? "Fai sentire" : "Silenzia", [clip]
+    {
+        clip->edit.getUndoManager().beginNewTransaction (clip->isMuted() ? "Fai sentire la clip" : "Silenzia la clip");
+        clip->setMuted (! clip->isMuted());
     });
     m.addSeparator();
     m.addItem ("Elimina", [safe, clip]

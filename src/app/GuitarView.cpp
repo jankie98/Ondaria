@@ -19,7 +19,7 @@ namespace sonora
 namespace
 {
     constexpr float cardRadius = 12.0f;
-    constexpr int gap = 12, columnWidth = 132, chainHeight = 132, headerHeight = 44;
+    constexpr int gap = 12, columnWidth = 132, chainHeight = 132, recordHeight = 110, headerHeight = 44;
 
     void drawCard (juce::Graphics& g, juce::Rectangle<int> r, juce::Colour c)
     {
@@ -279,8 +279,8 @@ public:
             highestTime = now;
         }
 
-        const auto next = d == nullptr ? Advice::noInput : highest < -55.0f ? Advice::silent : highest < -30.0f ? Advice::low
-                                       : highest > -1.0f ? Advice::clipping : highest > -5.0f ? Advice::high : Advice::good;
+        const auto next = d == nullptr ? Advice::noInput : highest < guitarlevel::silent ? Advice::silent : highest < guitarlevel::low ? Advice::low
+                                       : highest > guitarlevel::clipping ? Advice::clipping : highest > guitarlevel::high ? Advice::high : Advice::good;
 
         if (next != advice || ! juce::approximatelyEqual (shownTrim, trim.getValue()))
         {
@@ -388,6 +388,7 @@ private:
             m.addItem ("Nessun ingresso audio attivo", false, false, nullptr);
 
         m.addSeparator();
+        m.addItem ("Rivedi i tre passi...", [this] { view.showSetup (true); });
         m.addItem ("Impostazioni audio...", [this] { if (view.onShowAudioSettings) view.onShowAudioSettings(); });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (chooser));
     }
@@ -416,7 +417,7 @@ public:
         listen.onClick = [this]
         {
             if (view.track != nullptr && view.recorder != nullptr)
-                view.recorder->setArmed (*view.track, ! recording::isExplicitlyArmed (*view.track));
+                guitar::setListening (*view.recorder, *view.track, ! guitar::isListening (*view.track));
 
             refresh();
         };
@@ -1280,7 +1281,8 @@ GuitarView::GuitarView (te::Engine& e)
       saveButton ("Salva il suono", icons::folder()),
       title (std::make_unique<SoundTitle>()), tuner (std::make_unique<TunerStrip>()),
       input (std::make_unique<InputColumn> (*this)), output (std::make_unique<OutputColumn> (*this)),
-      panel (std::make_unique<ModulePanel> (*this)), chain (std::make_unique<ChainStrip> (*this))
+      panel (std::make_unique<ModulePanel> (*this)), chain (std::make_unique<ChainStrip> (*this)),
+      setup (e), recordBar (e)
 {
     for (auto* b : { &previousButton, &nextButton, &saveButton })
         b->setDrawsBackground (true);
@@ -1296,16 +1298,15 @@ GuitarView::GuitarView (te::Engine& e)
     browser.onImportCabinet = [this] { importCabinet(); };
     browser.onStatus = [this] (const juce::String& s) { status (s); };
 
-    createButton.setBaseColour (colours::accent);
-    createButton.setOnColours (colours::accent, colours::ink);
-    createButton.setToggleState (true, juce::dontSendNotification);
-    createButton.onClick = [this] { createTrack(); };
+    setup.onPlay = [this] (const GuitarPreferences& p) { play (p); };
+    setup.onShowAudioSettings = [this] { if (onShowAudioSettings) onShowAudioSettings(); };
+    recordBar.onStatus = [this] (const juce::String& s) { status (s); };
 
     for (auto c : std::initializer_list<juce::Component*> { &browser, &previousButton, &nextButton, &saveButton, title.get(), tuner.get(),
-                                                            input.get(), output.get(), panel.get(), chain.get() })
+                                                            input.get(), output.get(), panel.get(), chain.get(), &recordBar })
         addAndMakeVisible (c);
 
-    addChildComponent (createButton);
+    addChildComponent (setup);
 
     // Un clic nel vuoto non deve portare la tastiera nella ricerca: spazio e Tab restano dell'app
     setWantsKeyboardFocus (true);
@@ -1322,7 +1323,14 @@ void GuitarView::setEdit (te::Edit* e)
     edit = e;
     track = nullptr;
     trackPtr = nullptr;
+    settingUp = false;
+    setup.setEdit (e);
     trackChanged();
+
+    // Aprendo un progetto la chitarra non parte da sola, a meno di suonare in cuffia
+    if (edit != nullptr && recorder != nullptr)
+        if (auto t = guitar::findTrack (*edit); t != nullptr && guitar::isListening (*t) && ! GuitarPreferences::load (engine).headphones)
+            guitar::setListening (*recorder, *t, false);
 
     if (edit != nullptr && isShowing())
         timerCallback();
@@ -1361,10 +1369,14 @@ void GuitarView::timerCallback()
             onTrackShown (track);
     }
 
-    if (track == nullptr)
+    if (setup.isVisible())
+        setup.refresh();
+
+    if (track == nullptr || settingUp)
         return;
 
     ++tick;
+    recordBar.refresh();
     input->refresh();
     output->refresh();
     chain->refresh();
@@ -1399,16 +1411,30 @@ void GuitarView::trackChanged()
     chain->clear();
     output->setTrack (track);
     browser.setTrack (track);
+    recordBar.setTrack (track, recorder);
     input->refresh();
     tuner->refresh (track);
 
-    const bool ready = track != nullptr;
+    const bool ready = track != nullptr && ! settingUp;
 
     for (auto c : std::initializer_list<juce::Component*> { &previousButton, &nextButton, &saveButton, title.get(), tuner.get(),
-                                                            input.get(), output.get(), panel.get(), chain.get() })
+                                                            input.get(), output.get(), panel.get(), chain.get(), &recordBar, &browser })
         c->setVisible (ready);
 
-    createButton.setVisible (! ready);
+    if (! ready && edit != nullptr)
+    {
+        auto p = GuitarPreferences::load (engine);
+
+        if (track != nullptr)
+        {
+            p.input = recording::getInput (*track);
+            p.sound = guitar::getSoundName (*track);
+        }
+
+        setup.begin (p);
+    }
+
+    setup.setVisible (! ready);
 
     if (ready)
         title->set (guitar::getSoundName (*track), guitar::isSoundModified (*track));
@@ -1417,18 +1443,47 @@ void GuitarView::trackChanged()
     repaint();
 }
 
-void GuitarView::createTrack()
+void GuitarView::play (const GuitarPreferences& p)
 {
-    if (edit == nullptr)
+    if (edit == nullptr || recorder == nullptr)
         return;
 
-    edit->getUndoManager().beginNewTransaction ("Traccia della chitarra");
+    p.save (engine);
+    edit->getUndoManager().beginNewTransaction ("Prepara la chitarra");
+    const bool isNew = guitar::findTrack (*edit) == nullptr;
+    auto t = guitar::ensureTrack (*edit);
 
-    if (guitar::ensureTrack (*edit) == nullptr)
+    if (t == nullptr)
         return status ("Non riesco a creare la traccia della chitarra");
 
+    recording::setInput (*t, p.input);
+
+    // Rifacendo i tre passi su una chitarra gia' pronta, il suono cambia solo se se ne sceglie un altro
+    if (isNew || guitar::getSoundName (*t) != p.sound)
+        for (auto& s : guitar::getFactorySounds())
+            if (s.name == p.sound)
+                [[maybe_unused]] auto r = guitar::applySound (*t, s);
+
+    guitar::setListening (*recorder, *t, p.headphones);
+    showSetup (false);
     timerCallback();
-    status ("Traccia \"Chitarra\" pronta: accendi Ascolto per suonare");
+    status (p.headphones ? "Suona: la chitarra passa da " + guitar::getSoundName (*t)
+                         : juce::String ("Chitarra pronta. Abbassa il volume e accendi Ascolto per suonare"));
+}
+
+void GuitarView::showSetup (bool show)
+{
+    settingUp = show;
+    trackChanged();
+}
+
+bool GuitarView::toggleRecording()
+{
+    if (track == nullptr || settingUp)
+        return false;
+
+    recordBar.toggle();
+    return true;
 }
 
 bool GuitarView::canEdit()
@@ -1659,22 +1714,8 @@ void GuitarView::paint (juce::Graphics& g)
 {
     g.fillAll (colours::background);
 
-    if (track == nullptr)
-    {
-        auto r = getLocalBounds().withTrimmedLeft (metrics::browserWidth).withSizeKeepingCentre (460, 220);
-        drawCard (g, r, colours::panel);
-        r.reduce (32, 30);
-        g.setColour (colours::text);
-        g.setFont (fonts::ui (20.0f, fonts::Weight::semibold));
-        g.drawText ("Suona la chitarra con Ondaria", r.removeFromTop (28), juce::Justification::centred);
-        r.removeFromTop (8);
-        g.setColour (colours::textMid);
-        g.setFont (fonts::ui (13.0f));
-        g.drawFittedText (juce::String::fromUTF8 ("Aggiungo al progetto una traccia \"Chitarra\" con ampli, cabinet ed effetti gi\xc3\xa0 collegati. "
-                                                  "L'ascolto resta spento finch\xc3\xa9 non lo accendi tu."),
-                          r.removeFromTop (60), juce::Justification::centredTop, 3, 1.0f);
+    if (track == nullptr || settingUp)
         return;
-    }
 
     drawCard (g, latencyArea, colours::panel);
     auto r = latencyArea.reduced (14, 5);
@@ -1689,8 +1730,8 @@ void GuitarView::paint (juce::Graphics& g)
 void GuitarView::resized()
 {
     auto r = getLocalBounds();
+    setup.setBounds (r);
     browser.setBounds (r.removeFromLeft (metrics::browserWidth));
-    createButton.setBounds (r.withSizeKeepingCentre (200, 44).translated (0, 56));
 
     r.reduce (16, 14);
     auto header = r.removeFromTop (headerHeight);
@@ -1707,7 +1748,9 @@ void GuitarView::resized()
     tuner->setBounds (header.removeFromRight (juce::jmin (348, header.getWidth() - 8)));
 
     r.removeFromTop (gap);
-    chain->setBounds (r.removeFromBottom (juce::jmin (chainHeight, r.getHeight() / 3)));
+    recordBar.setBounds (r.removeFromBottom (juce::jmin (recordHeight, r.getHeight() / 6)));
+    r.removeFromBottom (gap);
+    chain->setBounds (r.removeFromBottom (juce::jmin (chainHeight, r.getHeight() / 4)));
     r.removeFromBottom (gap);
     input->setBounds (r.removeFromLeft (columnWidth));
     r.removeFromLeft (gap);
