@@ -11,6 +11,7 @@
 #include "ArrangementView.h"
 #include "CommandPalette.h"
 #include "ExportPanel.h"
+#include "GuitarView.h"
 #include "DiagnosticsPanel.h"
 #include "session/Endurance.h"
 #include "session/Reference.h"
@@ -121,6 +122,7 @@ private:
     PluginBrowserComponent browser;
     SessionView sessionView;
     ArrangementView arrangement;
+    GuitarView guitarView;
     DeviceChainComponent deviceChain;
     PianoRoll pianoRoll;
     AudioClipEditor audioEditor;

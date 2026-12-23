@@ -6,6 +6,7 @@
 
 #include "DeviceVisualiser.h"
 #include "Theme.h"
+#include "TunerReading.h"
 #include "devices/GuitarDevices.h"
 #include "session/ParameterEdit.h"
 
@@ -16,29 +17,6 @@ namespace sonora
 
 namespace
 {
-    /** Il motore sta elaborando questo device? Vero finche' il contatore si muove. */
-    class Activity
-    {
-    public:
-        bool update (juce::uint32 count)
-        {
-            const auto now = juce::Time::getMillisecondCounter();
-
-            if (count != last)
-            {
-                last = count;
-                lastChange = now;
-                seen = true;
-            }
-
-            return seen && now - lastChange < 400;
-        }
-
-    private:
-        juce::uint32 last = 0, lastChange = 0;
-        bool seen = false;
-    };
-
     juce::String dbText (float db)
     {
         return db <= -99.0f ? juce::String ("-inf dB") : juce::String (db, 1) + " dB";
@@ -194,67 +172,17 @@ public:
         if (++tick % 2 != 0)
             return;
 
-        const auto now = juce::Time::getMillisecondCounter();
-        const bool running = activity.update (device.getBlockCount());
-
-        if (auto r = running ? device.tracker.analyse() : std::nullopt)
-        {
-            const auto n = dsp::Note::fromFrequency (r->frequency, device.getReference());
-
-            // Una nota nuova deve ripetersi prima di comparire: cosi' il plettro non fa sfarfallare
-            if (n.midi != candidate)
-            {
-                candidate = n.midi;
-                repeats = 0;
-            }
-            else
-            {
-                ++repeats;
-            }
-
-            if (note && note->midi == n.midi)
-            {
-                note->cents += 0.35f * (n.cents - note->cents);
-                frequency += 0.35 * (r->frequency - frequency);
-            }
-            else if (repeats >= 1)
-            {
-                note = n;
-                frequency = r->frequency;
-            }
-
-            lastHeard = now;
-            faded = false;
+        if (reading.update (device))
             repaint();
-        }
-        else if (note)
-        {
-            // La nota resta leggibile un attimo dopo che la corda si e' spenta
-            if (now - lastHeard > 2500)
-            {
-                note.reset();
-                repaint();
-            }
-            else if (! faded && now - lastHeard > 300)
-            {
-                faded = true;
-                repaint();
-            }
-        }
-
-        if (running != wasRunning)
-        {
-            wasRunning = running;
-            repaint();
-        }
     }
 
     void paint (juce::Graphics& g) override
     {
         paintBackground (g);
         auto r = plotArea().reduced (2.0f, 1.0f);
+        const auto& note = reading.note;
         const bool inTune = note && std::abs (note->cents) <= 5.0f;
-        const auto main = (! note ? colours::textDim : inTune ? colours::play : colours::warning).withAlpha (faded ? 0.5f : 1.0f);
+        const auto main = (! note ? colours::textDim : inTune ? colours::play : colours::warning).withAlpha (reading.faded ? 0.5f : 1.0f);
 
         auto strings = r.removeFromBottom (20.0f);
         r.removeFromBottom (6.0f);
@@ -265,13 +193,12 @@ public:
             auto top = r.withHeight (12.0f);
             g.setFont (fonts::mono (10.0f));
             g.setColour (colours::textMid);
-            g.drawText (juce::String (frequency, 1) + " Hz", top, juce::Justification::centredLeft);
+            g.drawText (juce::String (reading.frequency, 1) + " Hz", top, juce::Justification::centredLeft);
             const int cents = juce::roundToInt (note->cents);
             g.setColour (main);
             g.drawText ((cents > 0 ? "+" : "") + juce::String (cents) + " cent", top, juce::Justification::centredRight);
 
-            static const char* const names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-            const juce::String name (names[((note->midi % 12) + 12) % 12]);
+            const auto name = TunerReading::nameOf (*note);
             const auto bigFont = fonts::ui (juce::jmin (54.0f, r.getHeight() + 4.0f), fonts::Weight::semibold);
             const auto smallFont = fonts::ui (17.0f, fonts::Weight::semibold);
             const juce::String octave (note->midi / 12 - 1);
@@ -288,7 +215,7 @@ public:
         {
             g.setColour (colours::textDim);
             g.setFont (fonts::ui (11.5f));
-            g.drawFittedText (wasRunning ? "Suona una corda" : juce::String::fromUTF8 ("In attesa dell'audio"),
+            g.drawFittedText (reading.running ? "Suona una corda" : juce::String::fromUTF8 ("In attesa dell'audio"),
                               r.toNearestInt(), juce::Justification::centred, 2);
         }
 
@@ -331,12 +258,8 @@ private:
     }
 
     devices::TunerDevice& device;
-    Activity activity;
-    std::optional<dsp::Note> note;
-    double frequency = 0.0;
-    int candidate = -1, repeats = 0, tick = 0;
-    juce::uint32 lastHeard = 0;
-    bool faded = false, wasRunning = false;
+    TunerReading reading;
+    int tick = 0;
 };
 
 //==============================================================================

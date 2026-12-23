@@ -44,6 +44,11 @@ juce::Result save (const tracktion::Plugin&, const juce::String& name);
     mossi da una macro restano alla macro. */
 juce::Result load (tracktion::Plugin&, const juce::File&);
 
+/** Scrive dentro un elemento i valori di un device, e li riprende da li' con le regole di
+    load. Per chi salva piu' device insieme (i suoni di Guitar Studio). */
+void write (const tracktion::Plugin&, juce::XmlElement&);
+void apply (tracktion::Plugin&, const juce::XmlElement&);
+
 /** Riporta i parametri al valore iniziale, con le stesse regole di load. */
 void reset (tracktion::Plugin&);
 

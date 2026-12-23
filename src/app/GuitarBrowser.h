@@ -1,0 +1,82 @@
+/*
+    Sonora - DAW open source
+    Copyright (C) 2026 Sonora contributors
+    SPDX-License-Identifier: AGPL-3.0-or-later
+*/
+
+#pragma once
+
+#include "Widgets.h"
+#include "session/GuitarRig.h"
+
+namespace sonora
+{
+
+/** Colonna di sinistra di Guitar Studio: i suoni completi, e le voci pronte di ampli,
+    cabinet e pedali. Un clic applica. */
+class GuitarBrowser final : public juce::Component,
+                            private juce::ListBoxModel
+{
+public:
+    explicit GuitarBrowser (tracktion::Engine&);
+
+    /** La traccia della chitarra (nullptr se non c'e'). */
+    void setTrack (tracktion::AudioTrack*);
+
+    /** Rilegge suoni e preset dal disco e dalla catena. */
+    void rebuild();
+
+    /** Dal timer della vista: segna il suono e i modelli in uso. */
+    void refresh();
+
+    std::function<void (const guitar::Sound&)> onSoundChosen;
+    std::function<void (const guitar::Sound&, juce::Point<int> screenPosition)> onSoundMenu;
+    std::function<void (const juce::String& type)> onAddModule;
+    std::function<void()> onImportCabinet;
+    std::function<void (const juce::String&)> onStatus;
+
+    /** Tutti i suoni nell'ordine della lista, senza il filtro della ricerca. */
+    const std::vector<guitar::Sound>& getSounds() const     { return sounds; }
+
+    void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
+    void resized() override;
+    void lookAndFeelChanged() override;
+
+private:
+    enum class Page { sounds, amps, cabinets, pedals };
+
+    struct Row
+    {
+        juce::String name, detail;
+        bool isHeader = false;
+        int sound = -1;                         ///< indice in sounds
+        std::function<void()> action {};
+        std::function<bool()> isCurrent {};
+    };
+
+    int getNumRows() override                   { return (int) rows.size(); }
+    void paintListBoxItem (int, juce::Graphics&, int width, int height, bool selected) override;
+    void listBoxItemClicked (int, const juce::MouseEvent&) override;
+    void returnKeyPressed (int) override;
+    juce::String getTooltipForRow (int) override;
+    void setPage (Page);
+    void rebuildRows();
+    void activate (int row);
+    template <typename DeviceType> DeviceType* find() const;
+    void addPresetRows (tracktion::Plugin*);
+    void changeParameter (tracktion::AutomatableParameter&, float value, const juce::String& what);
+
+    tracktion::Engine& engine;
+    tracktion::Track::Ptr track;
+    Page page = Page::sounds;
+    std::vector<guitar::Sound> sounds;
+    std::vector<Row> rows;
+    juce::TextEditor search;
+    juce::OwnedArray<FlatButton> chips;
+    juce::ListBox list;
+    FlatButton importButton { "Importa un cabinet (IR)", 12.0f };
+    juce::String lastState;
+};
+
+} // namespace sonora
