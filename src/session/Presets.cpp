@@ -7,6 +7,7 @@
 #include "Presets.h"
 #include "ParameterEdit.h"
 #include "Racks.h"
+#include "devices/Device.h"
 
 #include <map>
 
@@ -21,6 +22,7 @@ namespace
     const char* const fileSuffix = ".ondapreset";
     const char* const rootTag = "ONDARIAPRESET";
     const char* const paramTag = "PARAM";
+    const char* const dataTag = "DATA";
 
     /** I valori mancanti tornano a quello iniziale. */
     void applyValues (te::Plugin& plugin, const std::map<juce::String, float>& values)
@@ -41,6 +43,28 @@ namespace
             const float before = p->getCurrentExplicitValue();
             p->setParameter (p->valueRange.snapToLegalValue (*target), juce::sendNotification);
             parameters::recordChange (*p, before);
+        }
+    }
+
+    /** I dati che il preset non nomina spariscono, come i valori tornano a quello iniziale. */
+    void applyExtraData (te::Plugin& plugin, const juce::XmlElement* xml)
+    {
+        auto device = dynamic_cast<devices::Device*> (&plugin);
+
+        if (device == nullptr)
+            return;
+
+        for (auto& id : device->getExtraData())
+        {
+            const auto e = xml != nullptr ? xml->getChildByAttribute ("id", id.toString()) : nullptr;
+            juce::MemoryBlock binary;
+
+            if (e == nullptr || ! e->hasTagName (dataTag))
+                device->state.removeProperty (id, &plugin.edit.getUndoManager());
+            else if (binary.fromBase64Encoding (e->getStringAttribute ("binary")) && ! binary.isEmpty())
+                device->state.setProperty (id, juce::var (std::move (binary)), &plugin.edit.getUndoManager());
+            else
+                device->state.setProperty (id, e->getStringAttribute ("text"), &plugin.edit.getUndoManager());
         }
     }
 }
@@ -101,6 +125,20 @@ juce::Result save (const te::Plugin& plugin, const juce::String& name)
         e->setAttribute ("value", (double) p->getCurrentExplicitValue());
     }
 
+    if (auto device = dynamic_cast<const devices::Device*> (&plugin))
+        for (auto& id : device->getExtraData())
+            if (device->state.hasProperty (id))
+            {
+                auto e = xml.createNewChildElement (dataTag);
+                const auto& value = device->state[id];
+                e->setAttribute ("id", id.toString());
+
+                if (auto binary = value.getBinaryData())
+                    e->setAttribute ("binary", binary->toBase64Encoding());
+                else
+                    e->setAttribute ("text", value.toString());
+            }
+
     // Passa da un file temporaneo: un errore a meta' non rovina il preset di prima
     if (! xml.writeTo (file))
         return juce::Result::fail ("Non riesco a scrivere " + file.getFullPathName());
@@ -127,12 +165,14 @@ juce::Result load (te::Plugin& plugin, const juce::File& file)
         if (const auto v = (float) e->getDoubleAttribute ("value", std::numeric_limits<double>::quiet_NaN()); std::isfinite (v))
             values[e->getStringAttribute ("id")] = v;
 
+    applyExtraData (plugin, xml.get());
     applyValues (plugin, values);
     return juce::Result::ok();
 }
 
 void reset (te::Plugin& plugin)
 {
+    applyExtraData (plugin, nullptr);
     applyValues (plugin, {});
 }
 

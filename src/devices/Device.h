@@ -69,6 +69,10 @@ public:
 
     DeviceParameter* findParameter (const juce::Identifier&) const;
 
+    /** Dati del device che non sono parametri (per esempio l'IR di un cabinet): stanno nello
+        stato, e i preset li salvano insieme ai valori. */
+    const std::vector<juce::Identifier>& getExtraData() const   { return extraData; }
+
     /** Cresce a ogni blocco elaborato: se resta fermo, il motore non sta passando di qui. */
     juce::uint32 getBlockCount() const                  { return blockCount.load (std::memory_order_relaxed); }
 
@@ -76,6 +80,7 @@ public:
     juce::String getVendor() override                   { return "Ondaria"; }
     juce::String getSelectableDescription() override    { return getName(); }
     void deinitialise() override                        {}
+    void reset() override                               { clearRequested = true; }
     int getNumOutputChannelsGivenInputs (int n) override { return juce::jmin (n, 2); }
     BusLayout getBusses() const override                { return BusLayout::singleStereoInOut(); }
     void applyToBuffer (const tracktion::PluginRenderContext&) final;
@@ -83,14 +88,20 @@ public:
 
 protected:
     DeviceParameter& add (const ParameterSpec&);
+    void addExtraData (const juce::Identifier& id)      { extraData.push_back (id); }
 
     /** Thread audio: right e' nullptr se il canale e' uno solo. */
     virtual void process (float* left, float* right, int numSamples) = 0;
 
+    /** Thread audio, prima di process: dimentica quello che stava suonando (code, inviluppi). */
+    virtual void clear() {}
+
 private:
     std::vector<std::unique_ptr<juce::CachedValue<float>>> values;
     juce::ReferenceCountedArray<DeviceParameter> parameters;
+    std::vector<juce::Identifier> extraData;
     std::atomic<juce::uint32> blockCount { 0 };
+    std::atomic<bool> clearRequested { false };     // reset arriva dal thread dei messaggi
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Device)
 };

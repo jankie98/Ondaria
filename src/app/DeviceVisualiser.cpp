@@ -872,6 +872,9 @@ std::unique_ptr<DeviceVisualiser> DeviceVisualiser::create (te::Plugin& p, juce:
     if (auto synth = dynamic_cast<te::FourOscPlugin*> (&p))
         return std::make_unique<EnvelopeVisualiser> (*synth, c);
 
+    if (auto amp = createAmpVisualiser (p, c))
+        return amp;
+
     return createGuitarVisualiser (p, c);
 }
 

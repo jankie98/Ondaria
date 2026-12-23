@@ -49,7 +49,9 @@ Un plugin isolato gira in `ondaria-plugin-scanner --host`. L'audio passa da una 
 - `src/dsp/`: il suono. Classi C++ senza JUCE, motore o interfaccia, da riusare in una versione standalone. Niente allocazioni né lock mentre suonano.
 - `src/devices/Device.*`: la base comune. Un device descrive i parametri con `ParameterSpec` (identificatore, unità, intervallo, valore iniziale, tipo); da lì vengono automazione, macro, salvataggio, preset e controllo nell'interfaccia. Identificatori e `xmlTypeName` finiscono nei progetti: non si cambiano.
 - `src/devices/GuitarDevices.*`: Gain, Accordatore, Noise Gate. `registerAll` va chiamato prima di aprire un progetto.
-- `src/session/Presets.*`: i preset dei device, un file XML per preset in `Preset/<tipo di device>/<nome>.ondapreset` nella cartella delle impostazioni. Dentro ci sono i valori dei parametri in unità vere (dB, ms), non lo stato del motore: un parametro aggiunto in futuro prende il suo valore iniziale. Una manopola mossa da una macro resta alla macro.
+- `src/devices/AmpDevices.*`: Overdrive, Ampli, Cabinet, Chorus stereo, Delay stereo. Overdrive e Ampli girano a frequenza sovracampionata con `juce::dsp::Oversampling` (`Oversampler`), che dichiara la sua latenza. Il Cabinet usa `juce::dsp::Convolution`, senza latenza; non il plugin di Tracktion, che non entrerebbe in preset e controlli comuni. Le casse di fabbrica nascono da filtri in `src/dsp/CabinetModel.h`: nel repository non ci sono IR di terzi.
+- I dati che non sono parametri (l'IR importata, in FLAC) si dichiarano con `addExtraData`: seguono stato, annulla e preset. Il file originale non serve più.
+- `src/session/Presets.*`: i preset dei device, un file XML per preset in `Preset/<tipo di device>/<nome>.ondapreset` nella cartella delle impostazioni. Dentro ci sono i valori dei parametri in unità vere (dB, ms) e gli eventuali dati extra, non lo stato del motore: un parametro aggiunto in futuro prende il suo valore iniziale. Una manopola mossa da una macro resta alla macro.
 - `src/session/AudioInputs.*`: dice al motore quali ingressi offrire, cioè ogni coppia stereo più i suoi due canali da soli. L'ordine e il nome delle coppie non si cambiano: sono scritti nei progetti.
 - `src/app/ParameterControl.*`: l'unico controllo per i parametri, anche dei plugin esterni.
 - `src/session/ParameterEdit.*`: il motore non registra i movimenti dei parametri nella storia di annulla; lo fa `recordChange`, a fine gesto.
@@ -63,7 +65,7 @@ Un plugin isolato gira in `ondaria-plugin-scanner --host`. L'audio passa da una 
 
 ## Sessioni di riferimento e prova di durata
 
-- `src/session/Reference.*` costruisce i progetti di riferimento. L'audio è generato dal codice (nessun campione di terzi) e finisce in `Riferimento/` accanto al progetto. Mancano accordatore, de-esser, gate, amplificatore, cabinet, limiter e la sessione live: servono device che Ondaria non ha ancora.
+- `src/session/Reference.*` costruisce i progetti di riferimento. L'audio è generato dal codice (nessun campione di terzi) e finisce in `Riferimento/` accanto al progetto. Mancano ancora accordatore, gate, amplificatore e cabinet (i device ora ci sono), de-esser, limiter e la sessione live.
 - `src/session/Endurance.*` decide l'esito della prova di durata. Una prova vale solo se arriva in fondo con la stessa scheda, frequenza e buffer. Oltre alle interruzioni della diagnostica confronta i campioni chiesti dalla scheda con l'orologio, così si vede anche un driver che si blocca senza segnalarlo. Misura CPU, memoria del processo e la pausa più lunga dell'interfaccia.
 - I percorsi relativi dell'audio si risolvono già durante l'apertura (`session::loadEdit`): le clip cercano il loro file mentre si crea l'`Edit`.
 

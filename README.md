@@ -52,10 +52,14 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 - **Palette comandi (Ctrl+K):** cerca e avvia qualsiasi azione o aggiungi un device scrivendone il nome.
 - **Browser** con una sola ricerca e filtri (strumenti, effetti, plugin, campioni). I campioni si trascinano sugli slot.
 - **Catena di device** per traccia con le manopole dei primi parametri; ogni device si apre, si disattiva o si rimuove.
-- **Device per la chitarra:** i primi tre device nativi di Ondaria, senza latenza aggiunta.
+- **Device per la chitarra:** device nativi di Ondaria. Solo Overdrive e Ampli aggiungono latenza, 6 campioni l'uno a 48 kHz.
   - Gain: guadagno, scelta dei canali (una chitarra collegata al solo ingresso sinistro si sente al centro con "Sinistro"), fase, muto, meter di ingresso e uscita con spia CLIP.
   - Accordatore cromatico: nota, cent e corda più vicina, con il La regolabile e "Muto" per accordare in silenzio. Riconosce una corda alla volta, non gli accordi.
   - Noise Gate: soglia da trascinare sul disegno, isteresi, tenuta e riduzione regolabile.
+  - Overdrive: drive, tono e livello; i bassi restano definiti anche col drive alto.
+  - Ampli: tre voci originali (Pulito, Crunch, Alto gain) con gain, bassi, medi, alti, presenza e master. Non copiano un modello in commercio. Da solo suona aspro: dopo va un Cabinet.
+  - Cabinet: quattro casse calcolate da Ondaria (non sono misure di casse vere) o una tua IR in WAV, AIFF o FLAC, che resta dentro il progetto e nei preset. Posizione del microfono e tagli su bassi e alti. Si spegne se l'ampli che usi ha già la cassa.
+  - Chorus stereo e Delay stereo: allargano una chitarra mono; le ripetizioni del delay si scuriscono e possono rimbalzare tra i lati.
 - **Manopole uguali per tutti i device e i plugin:** Maiusc per la regolazione fine, doppio clic per il valore iniziale (segnato da un puntino), rotella, clic sul numero per scriverlo. Ctrl+Z annulla anche i movimenti delle manopole.
 - **Preset dei device:** la cartella nell'intestazione del device (o il clic destro) salva le impostazioni con un nome e le richiama in qualsiasi progetto. "Valori iniziali" riporta tutto com'era all'inizio, e Ctrl+Z annulla in un colpo solo. Valgono per i device di Ondaria e per quelli integrati; i plugin esterni usano i loro. Ogni preset è un piccolo file, quindi si copia e si condivide.
 - **Device che si vedono:** l'EQ mostra la sua curva con un punto per banda da trascinare (rotella per la larghezza, doppio clic per azzerare), il filtro la curva con la frequenza di taglio, il compressore la curva ingresso/uscita con la soglia da trascinare. Delay, riverbero, chorus, phaser e synth mostrano ripetizioni, coda, LFO in movimento e inviluppo.

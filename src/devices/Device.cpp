@@ -143,6 +143,9 @@ void Device::applyToBuffer (const te::PluginRenderContext& context)
 
     te::clearChannels (buffer, 2, -1, context.bufferStartSample, context.bufferNumSamples);
 
+    if (clearRequested.exchange (false))
+        clear();
+
     process (buffer.getWritePointer (0, context.bufferStartSample),
              buffer.getNumChannels() > 1 ? buffer.getWritePointer (1, context.bufferStartSample) : nullptr,
              context.bufferNumSamples);
@@ -156,6 +159,14 @@ void Device::restorePluginStateFromValueTree (const juce::ValueTree& v)
     {
         te::copyPropertiesToCachedValues (v, *values[(size_t) i]);
         parameters.getObjectPointerUnchecked (i)->updateFromAttachedValue();
+    }
+
+    for (auto& id : extraData)
+    {
+        if (v.hasProperty (id))
+            state.setProperty (id, v[id], getUndoManager());
+        else
+            state.removeProperty (id, getUndoManager());
     }
 }
 
