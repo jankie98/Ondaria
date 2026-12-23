@@ -6,6 +6,7 @@
 
 #include "PluginBrowserComponent.h"
 #include "Settings.h"
+#include "devices/AmpDevices.h"
 #include "devices/GuitarDevices.h"
 
 namespace te = tracktion;
@@ -145,6 +146,11 @@ void PluginBrowserComponent::rebuildDevices()
     allItems.add (makeBuiltIn (devices::GainDevice::xmlTypeName, "Gain", "Effect", false));
     allItems.add (makeBuiltIn (devices::TunerDevice::xmlTypeName, "Accordatore", "Effect", false));
     allItems.add (makeBuiltIn (devices::NoiseGateDevice::xmlTypeName, "Noise Gate", "Effect", false));
+    allItems.add (makeBuiltIn (devices::OverdriveDevice::xmlTypeName, "Overdrive", "Effect", false));
+    allItems.add (makeBuiltIn (devices::AmpDevice::xmlTypeName, "Ampli", "Effect", false));
+    allItems.add (makeBuiltIn (devices::CabinetDevice::xmlTypeName, "Cabinet", "Effect", false));
+    allItems.add (makeBuiltIn (devices::ChorusDevice::xmlTypeName, "Chorus stereo", "Effect", false));
+    allItems.add (makeBuiltIn (devices::EchoDevice::xmlTypeName, "Delay stereo", "Effect", false));
     allItems.add (makeBuiltIn (te::EqualiserPlugin::xmlTypeName, "EQ", "Effect", false));
     allItems.add (makeBuiltIn (te::CompressorPlugin::xmlTypeName, "Compressore", "Effect", false));
     allItems.add (makeBuiltIn (te::ReverbPlugin::xmlTypeName, "Riverbero", "Effect", false));

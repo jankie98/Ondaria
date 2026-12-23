@@ -83,7 +83,6 @@ public:
     juce::String getName() const override               { return "Noise Gate"; }
     juce::String getPluginType() override               { return xmlTypeName; }
     void initialise (const tracktion::PluginInitialisationInfo&) override;
-    void reset() override;
 
     DeviceParameter &threshold, &reduction, &hysteresis, &attack, &hold, &release;
 
@@ -93,10 +92,10 @@ public:
 
 private:
     void process (float*, float*, int) override;
+    void clear() override                               { gate.reset(); }
     dsp::NoiseGate::Settings settings() const;
 
     dsp::NoiseGate gate;
-    std::atomic<bool> resetRequested { false };
 };
 
 } // namespace sonora::devices

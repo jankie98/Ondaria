@@ -42,4 +42,7 @@ protected:
 /** I disegni di gain, accordatore e noise gate (nullptr per gli altri device). */
 std::unique_ptr<DeviceVisualiser> createGuitarVisualiser (tracktion::Plugin&, juce::Colour);
 
+/** Lo stesso per overdrive, ampli, cabinet e delay stereo. */
+std::unique_ptr<DeviceVisualiser> createAmpVisualiser (tracktion::Plugin&, juce::Colour);
+
 } // namespace sonora

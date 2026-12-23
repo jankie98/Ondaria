@@ -146,14 +146,22 @@ list (TRANSFORM SONORA_SESSION_SOURCES PREPEND "${CMAKE_SOURCE_DIR}/" OUTPUT_VAR
 
 # Device di Ondaria: il suono sta in src/dsp, che non dipende da JUCE ne' dal motore.
 set (SONORA_DEVICE_SOURCES
+    src/devices/AmpDevices.cpp
+    src/devices/AmpDevices.h
     src/devices/Device.cpp
     src/devices/Device.h
     src/devices/GuitarDevices.cpp
     src/devices/GuitarDevices.h
+    src/dsp/Biquad.h
+    src/dsp/CabinetModel.h
+    src/dsp/Delays.h
     src/dsp/GainStage.h
+    src/dsp/GuitarAmp.h
     src/dsp/NoiseGate.h
+    src/dsp/Overdrive.h
     src/dsp/PitchTracker.cpp
-    src/dsp/PitchTracker.h)
+    src/dsp/PitchTracker.h
+    src/dsp/Saturation.h)
 list (TRANSFORM SONORA_DEVICE_SOURCES PREPEND "${CMAKE_SOURCE_DIR}/" OUTPUT_VARIABLE SONORA_DEVICE_SOURCES_ABS)
 
 # Caratteri dell'interfaccia (SIL Open Font License, vedi resources/fonts).
@@ -222,6 +230,7 @@ target_sources (Sonora PRIVATE
     src/app/DeviceChainComponent.h
     src/app/DeviceVisualiser.cpp
     src/app/DeviceVisualiser.h
+    src/app/AmpVisualisers.cpp
     src/app/GuitarVisualisers.cpp
     src/app/ParameterControl.cpp
     src/app/ParameterControl.h

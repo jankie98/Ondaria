@@ -5,6 +5,7 @@
 */
 
 #include "GuitarDevices.h"
+#include "AmpDevices.h"
 
 namespace te = tracktion;
 
@@ -40,6 +41,7 @@ void registerAll (te::Engine& engine)
     pm.createBuiltInType<GainDevice>();
     pm.createBuiltInType<TunerDevice>();
     pm.createBuiltInType<NoiseGateDevice>();
+    registerAmpDevices (engine);
 }
 
 //==============================================================================
@@ -150,17 +152,8 @@ void NoiseGateDevice::initialise (const te::PluginInitialisationInfo& info)
     gate.prepare (info.sampleRate);
 }
 
-void NoiseGateDevice::reset()
-{
-    // Arriva dal thread dei messaggi: lo stato lo azzera il thread audio
-    resetRequested = true;
-}
-
 void NoiseGateDevice::process (float* left, float* right, int num)
 {
-    if (resetRequested.exchange (false))
-        gate.reset();
-
     inputPeak.push (peakOf (left, right, num));
     gate.set (settings());
     gate.process (left, right, num);
