@@ -48,6 +48,16 @@ class SonoraEngineBehaviour final : public recording::AudioInputBehaviour
 public:
     // La scansione fuori processo la fa il nostro IsolatedPluginScanner.
     bool canScanPluginsOutOfProcess() override  { return false; }
+
+    /** Quanti thread calcolano l'audio, compreso quello della scheda. Il motore ne userebbe uno per
+        ogni CPU: con buffer piccoli svegliarli tutti costa piu' di quanto fanno risparmiare, e basta
+        che uno resti indietro per saltare un blocco. ONDARIA_THREAD_AUDIO serve per confrontare. */
+    int getNumberOfCPUsToUseForAudio() override
+    {
+        static const int wanted = juce::SystemStats::getEnvironmentVariable ("ONDARIA_THREAD_AUDIO", {}).getIntValue();
+        const int available = juce::jmax (1, juce::SystemStats::getNumCpus());
+        return juce::jlimit (1, available, wanted > 0 ? wanted : 4);
+    }
 };
 
 } // namespace sonora
