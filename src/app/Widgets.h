@@ -73,6 +73,8 @@ namespace icons
     Icon loop();
     Icon capture();
     Icon automation();
+    Icon chevron (int direction);       ///< -1 sinistra, 1 destra, 0 giu'
+    Icon headphones();
 
     /** Disegna un'icona nel rettangolo dato. */
     void draw (juce::Graphics&, const Icon&, juce::Rectangle<float>, juce::Colour);
@@ -158,6 +160,12 @@ public:
         riproduzione): lo dimentica senza toccarlo. */
     void forgetMeasurer()                       { measurer = nullptr; }
 
+    /** Una barra sola, per un ingresso mono. */
+    void setMono (bool b)                       { mono = b; repaint(); }
+
+    /** Il livello mostrato adesso, il piu' alto dei canali. */
+    float getLevelDb() const                    { return juce::jmax (levels[0], mono ? -100.0f : levels[1]); }
+
     void paint (juce::Graphics&) override;
 
 private:
@@ -168,6 +176,7 @@ private:
     float levels[2] { -100.0f, -100.0f };
     float peaks[2] { -100.0f, -100.0f };
     int peakHold[2] { 0, 0 };
+    bool mono = false;
 };
 
 //==============================================================================

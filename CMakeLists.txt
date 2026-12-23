@@ -113,6 +113,8 @@ set (SONORA_SESSION_SOURCES
     src/session/ParameterEdit.h
     src/session/AudioInputs.cpp
     src/session/AudioInputs.h
+    src/session/GuitarRig.cpp
+    src/session/GuitarRig.h
     src/session/Presets.cpp
     src/session/Presets.h
     src/session/Automation.cpp
@@ -231,6 +233,8 @@ target_sources (Sonora PRIVATE
     src/app/DeviceVisualiser.cpp
     src/app/DeviceVisualiser.h
     src/app/AmpVisualisers.cpp
+    src/app/GuitarBrowser.cpp
+    src/app/GuitarView.cpp
     src/app/GuitarVisualisers.cpp
     src/app/ParameterControl.cpp
     src/app/ParameterControl.h

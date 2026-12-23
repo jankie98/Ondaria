@@ -25,7 +25,7 @@ public:
 
     void setEdit (tracktion::Edit*);
 
-    enum class View { session, arrangement };
+    enum class View { session, arrangement, guitar };
     void setView (View);
 
     std::function<void (View)> onViewChanged;
@@ -51,7 +51,7 @@ private:
     tracktion::Edit* edit = nullptr;
 
     IconButton menuButton { "Menu", icons::menu() };
-    FlatButton sessionButton { "Session" }, arrangementButton { "Arrangement" };
+    FlatButton sessionButton { "Session" }, arrangementButton { "Arrangement" }, guitarButton { "Guitar Studio" };
     IconButton undoButton { "Annulla (Ctrl+Z)", icons::undo() }, redoButton { "Ripeti (Ctrl+Shift+Z)", icons::redo() };
     IconButton playButton { "Riproduci (Spazio)", icons::play() }, stopButton { "Stop (Spazio di nuovo per fermare)", icons::stop() },
                recordButton { "Registra nell'arrangement (F9)", icons::record() },

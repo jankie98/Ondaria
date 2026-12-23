@@ -26,11 +26,20 @@ static constexpr int detailHeaderHeight = 40;
 
 //==============================================================================
 MainComponent::MainComponent (te::Engine& e)
-    : engine (e), topBar (e), browser (e)
+    : engine (e), topBar (e), browser (e), guitarView (e)
 {
     arrangement.getSelectedTrack = [this] { return sessionView.getSelectedTrack(); };
     arrangement.onTrackSelected = [this] (te::AudioTrack* t) { sessionView.selectTrack (t); };
     arrangement.onStatus = [this] (const juce::String& s) { status (s); };
+
+    guitarView.onStatus = [this] (const juce::String& s) { status (s); };
+    guitarView.onShowAudioSettings = [this] { showAudioSettings(); };
+    guitarView.onTrackShown = [this] (te::AudioTrack* t) { sessionView.selectTrack (t); };
+    guitarView.getDeviceLatencyMs = [this]
+    {
+        const auto& r = monitor.getReading();
+        return r.running ? r.latencyMs (r.inputLatency + r.outputLatency) : 0.0;
+    };
 
     topBar.onViewChanged = [this] (TopBar::View v) { setView (v); };
     topBar.onShowMenu = [this] { showMainMenu(); };
@@ -112,6 +121,7 @@ MainComponent::MainComponent (te::Engine& e)
         addAndMakeVisible (c);
 
     addChildComponent (arrangement);
+    addChildComponent (guitarView);
     addChildComponent (keyboard);
     addChildComponent (pianoRoll);
     addChildComponent (audioEditor);
@@ -210,6 +220,8 @@ void MainComponent::setEdit (std::unique_ptr<te::Edit> newEdit)
 
     sessionView.setRecorder (nullptr);
     arrangement.setRecorder (nullptr);
+    guitarView.setRecorder (nullptr);
+    guitarView.setEdit (nullptr);
     sessionView.setEdit (nullptr);
     arrangement.setEdit (nullptr);
     pianoRoll.setClip (nullptr);
@@ -262,6 +274,8 @@ void MainComponent::setEdit (std::unique_ptr<te::Edit> newEdit)
     arrangement.setRecorder (recorder.get());
     sessionView.setEdit (edit.get());
     arrangement.setEdit (edit.get());
+    guitarView.setRecorder (recorder.get());
+    guitarView.setEdit (edit.get());
     recorder->setSelectedTrack (sessionView.getSelectedTrack());
 
     if (auto top = getTopLevelComponent(); top != nullptr && top != this)
@@ -602,6 +616,7 @@ void MainComponent::resized()
 
     topBar.setBounds (r.removeFromTop (metrics::topBarHeight));
     r.removeFromBottom (statusBarHeight);
+    guitarView.setBounds (r);
     browser.setBounds (r.removeFromLeft (browserWidth()));
 
     auto detailArea = r.removeFromBottom (getDetailHeight());
@@ -632,14 +647,29 @@ void MainComponent::setView (TopBar::View v)
 {
     view = v;
     topBar.setView (v);
-    juce::Component& shown = v == TopBar::View::session ? (juce::Component&) sessionView : arrangement;
-    juce::Component& hidden = v == TopBar::View::session ? (juce::Component&) arrangement : sessionView;
-    juce::Desktop::getInstance().getAnimator().cancelAnimation (&hidden, false);
-    hidden.setVisible (false);
-    hidden.setAlpha (1.0f);
 
-    if (! shown.isVisible())
-        anim::fadeIn (shown, 140);
+    const std::pair<TopBar::View, juce::Component*> views[] = { { TopBar::View::session, &sessionView }, { TopBar::View::arrangement, &arrangement },
+                                                                { TopBar::View::guitar, &guitarView } };
+
+    for (auto& [kind, component] : views)
+    {
+        if (kind == v)
+            continue;
+
+        juce::Desktop::getInstance().getAnimator().cancelAnimation (component, false);
+        component->setVisible (false);
+        component->setAlpha (1.0f);
+    }
+
+    // Guitar Studio ha il suo elenco e i suoi pannelli: browser e dettaglio gli lasciano il posto
+    const bool guitar = v == TopBar::View::guitar;
+    browser.setVisible (! guitar && ! performance::enabled);
+    detailAnimating = false;
+    setDetail (detail);
+
+    for (auto& [kind, component] : views)
+        if (kind == v && ! component->isVisible())
+            anim::fadeIn (*component, 140);
 
     if (v == TopBar::View::arrangement)
         arrangement.grabKeyboardFocus();
@@ -647,12 +677,12 @@ void MainComponent::setView (TopBar::View v)
 
 int MainComponent::browserWidth() const
 {
-    return performance::enabled ? 0 : metrics::browserWidth;
+    return performance::enabled || view == TopBar::View::guitar ? 0 : metrics::browserWidth;
 }
 
 int MainComponent::targetDetailHeight() const
 {
-    if (performance::enabled)
+    if (performance::enabled || view == TopBar::View::guitar)
         return 0;
 
     // Il piano roll ha bisogno di piu' spazio della catena di device.
@@ -826,7 +856,8 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     if (cmd && mods.isShiftDown() && is ('r'))          { showExport(); return true; }
     if (key == juce::KeyPress::tabKey && ! cmd)
     {
-        setView (view == TopBar::View::session ? TopBar::View::arrangement : TopBar::View::session);
+        setView (view == TopBar::View::session ? TopBar::View::arrangement
+                 : view == TopBar::View::arrangement ? TopBar::View::guitar : TopBar::View::session);
         return true;
     }
 
@@ -1076,6 +1107,7 @@ void MainComponent::showCommandPalette()
     add ("Ripeti", "Ctrl+Shift+Z", [this] { if (edit != nullptr) edit->redo(); });
     add ("Session view", "Tab", [this] { setView (TopBar::View::session); });
     add ("Arrangement", "Tab", [this] { setView (TopBar::View::arrangement); });
+    add ("Guitar Studio (suona la chitarra)", "Tab", [this] { setView (TopBar::View::guitar); });
     add ("Metronomo", {}, [this] { if (edit != nullptr) edit->clickTrackEnabled = ! edit->clickTrackEnabled.get(); });
     add ("Mostra o nascondi la tastiera", {}, [this] { keyboardButton.triggerClick(); });
     add ("Mostra la catena di device", {}, [this] { setDetail (Detail::devices); });

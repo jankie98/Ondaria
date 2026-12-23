@@ -101,23 +101,8 @@ juce::File getFileFor (const te::Plugin& plugin, const juce::String& name)
     return legal.isEmpty() ? juce::File() : getFolder (plugin).getChildFile (legal + fileSuffix);
 }
 
-juce::Result save (const te::Plugin& plugin, const juce::String& name)
+void write (const te::Plugin& plugin, juce::XmlElement& xml)
 {
-    if (! canHavePresets (plugin))
-        return juce::Result::fail ("Questo device non ha preset");
-
-    const auto file = getFileFor (plugin, name);
-
-    if (file == juce::File())
-        return juce::Result::fail ("Scrivi un nome per il preset");
-
-    if (auto r = file.getParentDirectory().createDirectory(); r.failed())
-        return r;
-
-    juce::XmlElement xml (rootTag);
-    xml.setAttribute ("version", formatVersion);
-    xml.setAttribute ("device", const_cast<te::Plugin&> (plugin).getPluginType());
-
     for (auto p : plugin.getAutomatableParameters())
     {
         auto e = xml.createNewChildElement (paramTag);
@@ -138,6 +123,37 @@ juce::Result save (const te::Plugin& plugin, const juce::String& name)
                 else
                     e->setAttribute ("text", value.toString());
             }
+}
+
+void apply (te::Plugin& plugin, const juce::XmlElement& xml)
+{
+    std::map<juce::String, float> values;
+
+    for (auto e : xml.getChildWithTagNameIterator (paramTag))
+        if (const auto v = (float) e->getDoubleAttribute ("value", std::numeric_limits<double>::quiet_NaN()); std::isfinite (v))
+            values[e->getStringAttribute ("id")] = v;
+
+    applyExtraData (plugin, &xml);
+    applyValues (plugin, values);
+}
+
+juce::Result save (const te::Plugin& plugin, const juce::String& name)
+{
+    if (! canHavePresets (plugin))
+        return juce::Result::fail ("Questo device non ha preset");
+
+    const auto file = getFileFor (plugin, name);
+
+    if (file == juce::File())
+        return juce::Result::fail ("Scrivi un nome per il preset");
+
+    if (auto r = file.getParentDirectory().createDirectory(); r.failed())
+        return r;
+
+    juce::XmlElement xml (rootTag);
+    xml.setAttribute ("version", formatVersion);
+    xml.setAttribute ("device", const_cast<te::Plugin&> (plugin).getPluginType());
+    write (plugin, xml);
 
     // Passa da un file temporaneo: un errore a meta' non rovina il preset di prima
     if (! xml.writeTo (file))
@@ -159,14 +175,7 @@ juce::Result load (te::Plugin& plugin, const juce::File& file)
     if (! canHavePresets (plugin) || xml->getStringAttribute ("device") != plugin.getPluginType())
         return juce::Result::fail (juce::String::fromUTF8 ("Il preset \xc3\xa8 di un altro device"));
 
-    std::map<juce::String, float> values;
-
-    for (auto e : xml->getChildWithTagNameIterator (paramTag))
-        if (const auto v = (float) e->getDoubleAttribute ("value", std::numeric_limits<double>::quiet_NaN()); std::isfinite (v))
-            values[e->getStringAttribute ("id")] = v;
-
-    applyExtraData (plugin, xml.get());
-    applyValues (plugin, values);
+    apply (plugin, *xml);
     return juce::Result::ok();
 }
 

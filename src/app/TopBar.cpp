@@ -15,14 +15,16 @@ namespace sonora
 
 namespace
 {
-    juce::Rectangle<int> logoArea (juce::Rectangle<int> r)    { return r.removeFromLeft (150); }
+    constexpr int logoWidth = 150, markWidth = 72;         // con e senza il nome
+    constexpr int iconOnly = 32;                           // larghezza della ricerca ridotta all'icona
+    constexpr int narrowWidth = 1290;                      // sotto, resta solo il simbolo
 }
 
 TopBar::TopBar (te::Engine& e) : engine (e)
 {
     menuButton.onClick = [this] { if (onShowMenu) onShowMenu(); };
 
-    for (auto* b : { &sessionButton, &arrangementButton })
+    for (auto* b : { &sessionButton, &arrangementButton, &guitarButton })
     {
         b->setOnColours (colours::hover, colours::text);
         addAndMakeVisible (b);
@@ -32,6 +34,8 @@ TopBar::TopBar (te::Engine& e) : engine (e)
     arrangementButton.setTooltip ("Arrangement: il brano sulla linea del tempo (Tab per cambiare vista)");
     sessionButton.onClick = [this] { setView (View::session); if (onViewChanged) onViewChanged (View::session); };
     arrangementButton.onClick = [this] { setView (View::arrangement); if (onViewChanged) onViewChanged (View::arrangement); };
+    guitarButton.setTooltip ("Guitar Studio: collega la chitarra e suona (Tab per cambiare vista)");
+    guitarButton.onClick = [this] { setView (View::guitar); if (onViewChanged) onViewChanged (View::guitar); };
     setView (View::session);
 
     undoButton.onClick = [this] { if (edit != nullptr) edit->undo(); };
@@ -114,6 +118,7 @@ void TopBar::setView (View v)
 {
     sessionButton.setToggleState (v == View::session, juce::dontSendNotification);
     arrangementButton.setToggleState (v == View::arrangement, juce::dontSendNotification);
+    guitarButton.setToggleState (v == View::guitar, juce::dontSendNotification);
 }
 
 void TopBar::timerCallback()
@@ -220,7 +225,8 @@ void TopBar::paint (juce::Graphics& g)
     g.fillRect (getLocalBounds().removeFromBottom (1));
 
     // Logo di Ondaria: un'onda in un cerchio, come l'icona.
-    auto logo = logoArea (getLocalBounds().reduced (12, 0)).withTrimmedLeft (40);
+    const bool narrow = getWidth() < narrowWidth;
+    auto logo = getLocalBounds().reduced (12, 0).removeFromLeft (narrow ? markWidth : logoWidth).withTrimmedLeft (40);
     auto mark = logo.removeFromLeft (22).withSizeKeepingCentre (20, 20).toFloat();
     g.setColour (colours::accent);
     g.drawEllipse (mark.reduced (1.0f), 1.8f);
@@ -235,10 +241,12 @@ void TopBar::paint (juce::Graphics& g)
     g.setColour (colours::text);
     logo.removeFromLeft (8);
     g.setFont (fonts::ui (14.0f, fonts::Weight::semibold));
-    g.drawText ("Ondaria", logo, juce::Justification::centredLeft);
+
+    if (! narrow)
+        g.drawText ("Ondaria", logo, juce::Justification::centredLeft);
 
     // Contenitore delle viste
-    auto views = sessionButton.getBounds().getUnion (arrangementButton.getBounds()).expanded (3);
+    auto views = sessionButton.getBounds().getUnion (guitarButton.getBounds()).expanded (3);
     g.setColour (colours::panel);
     g.fillRoundedRectangle (views.toFloat(), 8.0f);
 
@@ -254,26 +262,32 @@ void TopBar::paintOverChildren (juce::Graphics& g)
 {
     // Icona della palette e scorciatoia
     auto pr = paletteButton.getBounds();
+    const bool showShortcut = pr.getWidth() > iconOnly;
     icons::draw (g, icons::search(), pr.removeFromLeft (30).withSizeKeepingCentre (13, 13).toFloat(), colours::textDim);
+
+    if (! showShortcut)
+        return;
+
     auto shortcut = pr.removeFromRight (52).withSizeKeepingCentre (44, 18);
     g.setColour (colours::panelLight);
     g.fillRoundedRectangle (shortcut.toFloat(), 4.0f);
     g.setColour (colours::textMid);
     g.setFont (fonts::mono (10.5f));
     g.drawText ("Ctrl K", shortcut, juce::Justification::centred);
-
 }
 
 void TopBar::resized()
 {
     auto r = getLocalBounds().reduced (12, 10);
     menuButton.setBounds (r.removeFromLeft (32));
-    r.removeFromLeft (logoArea (r).getWidth() - 32);
+    r.removeFromLeft ((getWidth() < narrowWidth ? markWidth : logoWidth) - 32);
 
-    auto viewsArea = r.removeFromLeft (200).reduced (3);
-    sessionButton.setBounds (viewsArea.removeFromLeft (84));
+    auto viewsArea = r.removeFromLeft (76 + 102 + 112 + 2 * 2 + 2 * 3).reduced (3);
+    sessionButton.setBounds (viewsArea.removeFromLeft (76));
     viewsArea.removeFromLeft (2);
-    arrangementButton.setBounds (viewsArea.removeFromLeft (110));
+    arrangementButton.setBounds (viewsArea.removeFromLeft (102));
+    viewsArea.removeFromLeft (2);
+    guitarButton.setBounds (viewsArea.removeFromLeft (112));
 
     r.removeFromLeft (12);
     undoButton.setBounds (r.removeFromLeft (32));
@@ -281,11 +295,25 @@ void TopBar::resized()
 
     cpuButton.setBounds (r.removeFromRight (68).withSizeKeepingCentre (68, 24));
     r.removeFromRight (4);
-    paletteButton.setBounds (r.removeFromRight (juce::jlimit (160, 300, getWidth() / 5)));
-    paletteButton.setButtonText (paletteButton.getWidth() > 240 ? "Cerca azioni, device, plugin" : "Cerca");
-
     // Gruppo centrale: trasporto, posizione, tempo, metro, quantizzazione
-    const int groupWidth = 7 * 34 + 12 + 104 + 112 + 6 + 52 + 6 + 96;
+    int groupWidth = 7 * 34 + 12 + 104 + 112 + 6 + 52 + 6 + 96;
+
+    // Quando manca spazio la ricerca si riduce all'icona, poi cedono quantizzazione e metro: il trasporto resta intero
+    int paletteWidth = juce::jlimit (iconOnly, 300, r.getWidth() - groupWidth - 8);
+
+    if (paletteWidth < 130)
+        paletteWidth = iconOnly;
+
+    paletteButton.setBounds (r.removeFromRight (paletteWidth));
+    paletteButton.setButtonText (paletteWidth > 240 ? "Cerca azioni, device, plugin" : paletteWidth > iconOnly ? "Cerca" : "");
+
+    const bool showQuantisation = r.getWidth() >= groupWidth;
+    groupWidth -= showQuantisation ? 0 : 6 + 96;
+    const bool showTimeSig = r.getWidth() >= groupWidth;
+    groupWidth -= showTimeSig ? 0 : 6 + 52;
+    quantisationButton.setVisible (showQuantisation);
+    timeSigButton.setVisible (showTimeSig);
+
     auto group = r.withSizeKeepingCentre (juce::jmin (groupWidth, r.getWidth()), r.getHeight());
 
     for (auto* b : { &playButton, &stopButton, &recordButton, &captureButton, &automationButton, &loopButton, &metronomeButton })

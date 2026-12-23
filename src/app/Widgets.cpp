@@ -173,6 +173,32 @@ namespace icons
         return { p, false };
     }
 
+    Icon chevron (int direction)
+    {
+        juce::Path p;
+
+        if (direction == 0)
+        {
+            p.startNewSubPath (0.2f, 0.35f); p.lineTo (0.5f, 0.65f); p.lineTo (0.8f, 0.35f);
+        }
+        else
+        {
+            const float tip = direction < 0 ? 0.3f : 0.7f;
+            p.startNewSubPath (1.0f - tip, 0.15f); p.lineTo (tip, 0.5f); p.lineTo (1.0f - tip, 0.85f);
+        }
+
+        return { p, false };
+    }
+
+    Icon headphones()
+    {
+        juce::Path p;
+        p.addCentredArc (0.5f, 0.55f, 0.4f, 0.4f, 0.0f, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, true);
+        p.addRoundedRectangle (0.05f, 0.55f, 0.2f, 0.36f, 0.08f);
+        p.addRoundedRectangle (0.75f, 0.55f, 0.2f, 0.36f, 0.08f);
+        return { p, false };
+    }
+
     Icon loop()
     {
         juce::Path p;
@@ -446,9 +472,9 @@ void LevelMeter::timerCallback()
 void LevelMeter::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
-    const float barWidth = (r.getWidth() - 2.0f) / 2.0f;
+    const float barWidth = mono ? r.getWidth() : (r.getWidth() - 2.0f) / 2.0f;
 
-    for (int ch = 0; ch < 2; ++ch)
+    for (int ch = 0; ch < (mono ? 1 : 2); ++ch)
     {
         auto bar = juce::Rectangle<float> (r.getX() + (float) ch * (barWidth + 2.0f), r.getY(), barWidth, r.getHeight());
         g.setColour (colours::panelLight);

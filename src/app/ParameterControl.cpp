@@ -148,7 +148,7 @@ public:
         }
 
         auto arrow = r.removeFromRight (13.0f).withSizeKeepingCentre (6.0f, 3.0f).translated (-2.0f, 0.5f);
-        g.setFont (fonts::ui (10.0f));
+        g.setFont (fonts::ui (getHeight() > 26 ? 12.0f : 10.0f));
         g.drawText (text, r.withTrimmedLeft (3.0f), juce::Justification::centred, true);
 
         juce::Path p;
@@ -225,6 +225,13 @@ void ParameterControl::setColour (juce::Colour c)
     colour = c;
     macro = -2;     // riapplica i colori
     refresh();
+}
+
+void ParameterControl::setLarge (bool b)
+{
+    large = b;
+    resized();
+    repaint();
 }
 
 void ParameterControl::beginGesture (bool newUndoStep)
@@ -335,14 +342,14 @@ void ParameterControl::paint (juce::Graphics& g)
 
     auto r = getLocalBounds().withTrimmedTop (knobHeight());
     g.setColour (macro >= 0 ? colours::accent : colours::textDim);
-    g.setFont (fonts::ui (10.5f));
-    g.drawText (param->getParameterShortName (10), r.removeFromTop (14), juce::Justification::centred, true);
+    g.setFont (fonts::ui (large ? 13.0f : 10.5f));
+    g.drawText (large ? param->getParameterName() : param->getParameterShortName (10), r.removeFromTop (lineHeight()), juce::Justification::centred, true);
 
     // Una scelta mostra gia' il valore sul pulsante
     if (editor == nullptr && ! (spec != nullptr && spec->kind == devices::ParameterSpec::Kind::choice))
     {
         g.setColour (colours::textMid);
-        g.setFont (fonts::mono (10.0f));
+        g.setFont (fonts::mono (large ? 12.0f : 10.0f));
         g.drawText (valueText, valueArea(), juce::Justification::centred, true);
     }
 }
@@ -353,7 +360,7 @@ void ParameterControl::resized()
     slider.setBounds (top.withSizeKeepingCentre (knobHeight(), knobHeight()));
 
     if (button != nullptr)
-        button->setBounds (top.withSizeKeepingCentre (spec->kind == devices::ParameterSpec::Kind::toggle ? 34 : getWidth() - 2, 24));
+        button->setBounds (top.withSizeKeepingCentre (spec->kind == devices::ParameterSpec::Kind::toggle ? 34 : getWidth() - 2, large ? 30 : 24));
 
     if (editor != nullptr)
         editor->setBounds (valueArea().expanded (0, 1));
@@ -376,7 +383,7 @@ void ParameterControl::mouseDown (const juce::MouseEvent& e)
 void ParameterControl::editValue()
 {
     editor = std::make_unique<juce::TextEditor>();
-    editor->setFont (fonts::mono (10.0f));
+    editor->setFont (fonts::mono (large ? 12.0f : 10.0f));
     editor->setJustification (juce::Justification::centred);
     editor->setIndents (2, 1);
     editor->setBorder ({});

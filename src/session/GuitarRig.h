@@ -1,0 +1,94 @@
+/*
+    Sonora - DAW open source
+    Copyright (C) 2026 Sonora contributors
+    SPDX-License-Identifier: AGPL-3.0-or-later
+*/
+
+#pragma once
+
+#include <tracktion_engine/tracktion_engine.h>
+
+#include "devices/GuitarDevices.h"
+
+/** Guitar Studio senza interfaccia: la traccia della chitarra, i suoi moduli e i suoni.
+
+    La chitarra e' una traccia come le altre, con una proprieta' che la distingue: session,
+    arrangement, mixer ed export la vedono senza sapere niente di Guitar Studio. I moduli
+    sono i device della sua catena, prima del fader. In testa c'e' un accordatore, che non
+    tocca il suono e non fa parte dei moduli.
+
+    Il punto di presa della DI e' subito dopo il trim d'ingresso (il guadagno d'ingresso del
+    motore) e prima di ogni device: quello che si registra sulla traccia e' sempre la DI, e
+    riascoltandola passa dalla stessa catena.
+*/
+namespace sonora::guitar
+{
+
+/** La traccia della chitarra, o nullptr se il progetto non ce l'ha ancora. */
+tracktion::AudioTrack* findTrack (tracktion::Edit&);
+
+/** La traccia della chitarra; se manca la crea in fondo, con il primo ingresso audio, tutti
+    i moduli e il primo suono di partenza. Entra nella voce di annulla corrente. */
+tracktion::AudioTrack* ensureTrack (tracktion::Edit&);
+
+/** I moduli nell'ordine in cui il suono li attraversa. */
+tracktion::Plugin::Array getModules (tracktion::AudioTrack&);
+
+/** L'accordatore in testa alla catena (nullptr se e' stato tolto). */
+devices::TunerDevice* getTuner (tracktion::AudioTrack&);
+
+/** Sposta un modulo: position e' il posto che avra' nella lista di getModules. */
+void moveModule (tracktion::AudioTrack&, tracktion::Plugin&, int position);
+
+/** Aggiunge un modulo del tipo dato (xmlTypeName). Va dopo l'ampli e il cabinet se e' un
+    effetto d'ambiente, prima se e' un pedale. nullptr se il tipo non esiste. */
+tracktion::Plugin::Ptr addModule (tracktion::AudioTrack&, const juce::String& type);
+
+/** Nome corto di un modulo e valore che lo riassume ("Crunch", "375 ms"). */
+juce::String getModuleName (tracktion::Plugin&);
+juce::String getModuleSummary (tracktion::Plugin&);
+
+/** Il parametro che conta di piu' di un modulo, per la manopola piccola (puo' mancare). */
+tracktion::AutomatableParameter::Ptr getMainParameter (tracktion::Plugin&);
+
+//==============================================================================
+/** L'ingresso audio scelto per la traccia, se e' collegato. */
+tracktion::WaveInputDevice* getInputDevice (tracktion::AudioTrack&);
+
+//==============================================================================
+/** Un suono: tutta la catena, con ordine, moduli accesi e valori. */
+struct Sound
+{
+    juce::String name;
+    juce::String character;     ///< "Crunch", "Pulito", "Senza ampli"
+    juce::File file;            ///< vuoto per i suoni di partenza
+    std::shared_ptr<const juce::XmlElement> content;
+
+    bool isFactory() const      { return file == juce::File(); }
+};
+
+/** I suoni di partenza, scritti nel codice. */
+const std::vector<Sound>& getFactorySounds();
+
+/** I suoni salvati, in ordine alfabetico. I file che non si leggono restano fuori. */
+std::vector<Sound> getUserSounds (tracktion::Engine&);
+
+juce::File getSoundsFolder (tracktion::Engine&);
+
+/** Il file che avrebbe un suono con questo nome; non valido se il nome non va bene. */
+juce::File getSoundFile (tracktion::Engine&, const juce::String& name);
+
+/** Applica un suono nella voce di annulla corrente. Se i moduli sono gia' gli stessi cambia
+    solo i valori, e il suono non si interrompe. Se qualcosa manca (un plugin non installato)
+    lo dice nel risultato, dopo aver applicato il resto; se il suono non si legge non cambia
+    niente. */
+juce::Result applySound (tracktion::AudioTrack&, const Sound&);
+
+/** Salva la catena com'e' adesso, e la traccia passa a quel suono. */
+juce::Result saveSound (tracktion::AudioTrack&, const juce::String& name);
+
+/** Nome dell'ultimo suono applicato o salvato, e se da allora la catena e' cambiata. */
+juce::String getSoundName (tracktion::AudioTrack&);
+bool isSoundModified (tracktion::AudioTrack&);
+
+} // namespace sonora::guitar
