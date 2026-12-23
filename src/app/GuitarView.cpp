@@ -629,7 +629,13 @@ public:
         };
 
         openWindow.setBaseColour (colours::panelLight);
-        openWindow.onClick = [this] { if (plugin != nullptr) plugin->showWindowExplicitly(); };
+        openWindow.onClick = [this]
+        {
+            if (nam != nullptr)
+                view.importModels();
+            else if (plugin != nullptr)
+                plugin->showWindowExplicitly();
+        };
 
         addAndMakeVisible (power);
         addAndMakeVisible (remove);
@@ -648,10 +654,12 @@ public:
         picture.reset();
         plugin = p;
         amp = dynamic_cast<devices::AmpDevice*> (p);
+        nam = dynamic_cast<devices::NamDevice*> (p);
 
         power.setVisible (p != nullptr);
         remove.setVisible (p != nullptr);
-        openWindow.setVisible (dynamic_cast<te::ExternalPlugin*> (p) != nullptr);
+        openWindow.setVisible (nam != nullptr || dynamic_cast<te::ExternalPlugin*> (p) != nullptr);
+        openWindow.setButtonText (nam != nullptr ? "Importa un .nam" : "Apri la sua finestra");
 
         if (p != nullptr)
             build();
@@ -680,7 +688,7 @@ public:
         const bool on = plugin->isEnabled();
         power.setToggleState (on, juce::dontSendNotification);
 
-        if (const auto summary = guitar::getModuleSummary (*plugin); on != shownOn || summary != shownSummary)
+        if (const auto summary = guitar::getModuleSummary (*plugin) + (nam != nullptr ? nam->getProblem() : juce::String()); on != shownOn || summary != shownSummary)
         {
             shownOn = on;
             shownSummary = summary;
@@ -725,7 +733,7 @@ public:
             g.fillRoundedRectangle (voicesArea.toFloat(), 9.0f);
         }
 
-        if (amp != nullptr)
+        if (hasGrille())
             paintGrille (g);
     }
 
@@ -760,7 +768,7 @@ public:
         const int cellWidth = juce::jlimit (76, 104, r.getWidth() / juce::jmax (1, juce::jmin (count, 8)));
         const int perRow = juce::jmax (1, r.getWidth() / cellWidth);
         const int numRows = (count + perRow - 1) / perRow;
-        const bool hasPicture = visualiser != nullptr || picture != nullptr || amp != nullptr;
+        const bool hasPicture = visualiser != nullptr || picture != nullptr || hasGrille();
         const int maxRow = juce::jmin (118, (hasPicture ? r.getHeight() * 6 / 10 : r.getHeight()) / juce::jmax (1, numRows));
         const int rowHeight = juce::jmax (64, maxRow);
         auto knobs = hasPicture ? r.removeFromBottom (juce::jmin (r.getHeight(), rowHeight * numRows)) : r;
@@ -777,7 +785,7 @@ public:
 
         const bool room = r.getHeight() > 50;
 
-        if (amp != nullptr && room)
+        if (hasGrille() && room)
         {
             if (picture != nullptr)
             {
@@ -805,6 +813,8 @@ public:
     }
 
 private:
+    bool hasGrille() const      { return amp != nullptr || nam != nullptr; }
+
     void build()
     {
         const auto colour = view.track->getColour();
@@ -838,6 +848,16 @@ private:
 
             for (auto p : { &amp->gain, &amp->bass, &amp->mid, &amp->treble, &amp->presence, &amp->master })
                 addControl (p);
+        }
+
+        if (nam != nullptr)
+            for (auto p : { &nam->input, &nam->bass, &nam->mid, &nam->treble, &nam->level, &nam->normalise })
+                addControl (p);
+
+        if (hasGrille())
+        {
+            if (nam != nullptr && nam->isPedal())
+                return;
 
             // La prima cassa dopo l'ampli
             for (auto p : modulesOf (view.track))
@@ -885,8 +905,14 @@ private:
         g.drawRoundedRectangle (r, 8.0f, 1.0f);
 
         const auto font = fonts::ui (juce::jmin (28.0f, r.getHeight() * 0.3f), fonts::Weight::semibold);
-        const auto name = amp->voice.getCurrentValueAsString();
-        const auto label = juce::Rectangle<float> (textWidth (font, name) + 40.0f, font.getHeight() + 20.0f).withCentre (r.getCentre());
+        const auto name = guitar::getModuleSummary (*plugin);
+        const auto problem = nam != nullptr ? nam->getProblem() : juce::String();
+        const auto detail = nam == nullptr ? juce::String() : problem.isNotEmpty() ? "Non suona: " + problem
+                              : nam->hasModel() ? nam->getAbout() : juce::String ("Importa un file .nam, o scegline uno da Ampli");
+        const auto smallFont = fonts::ui (12.0f);
+        const float detailHeight = detail.isEmpty() ? 0.0f : 18.0f;
+        const auto label = juce::Rectangle<float> (juce::jmin (r.getWidth() - 20.0f, juce::jmax (textWidth (font, name), textWidth (smallFont, detail)) + 40.0f),
+                                                   juce::jmin (r.getHeight() - 8.0f, font.getHeight() + detailHeight + 20.0f)).withCentre (r.getCentre());
         const auto dots = r.reduced (10.0f);
         g.setColour (colours::outline.withAlpha (0.8f));
 
@@ -897,12 +923,21 @@ private:
 
         g.setColour (shownOn ? view.track->getColour() : colours::textDim);
         g.setFont (font);
-        g.drawText (name, label, juce::Justification::centred, false);
+        auto lines = label.reduced (12.0f, 0.0f).withSizeKeepingCentre (label.getWidth() - 24.0f, font.getHeight() + detailHeight);
+        g.drawFittedText (name, lines.removeFromTop (font.getHeight()).toNearestInt(), juce::Justification::centred, 1, 0.6f);
+
+        if (detail.isNotEmpty())
+        {
+            g.setColour (problem.isNotEmpty() ? colours::warning : colours::textMid);
+            g.setFont (smallFont);
+            g.drawText (detail, lines, juce::Justification::centred, true);
+        }
     }
 
     GuitarView& view;
     te::Plugin::Ptr plugin;
     devices::AmpDevice* amp = nullptr;
+    devices::NamDevice* nam = nullptr;
     IconButton power { "Accendi o spegni il modulo", icons::power() }, remove { "Togli il modulo dalla catena", icons::close() };
     FlatButton openWindow { "Apri la sua finestra", 12.0f };
     std::vector<std::unique_ptr<FlatButton>> voices;
@@ -952,10 +987,8 @@ public:
                 te::Plugin* next = nullptr;
 
                 // La prima volta l'ampli, che e' il cuore del suono
-                if (oldIndex < 0)
-                    for (auto p : modules)
-                        if (next == nullptr && dynamic_cast<devices::AmpDevice*> (p) != nullptr)
-                            next = p;
+                if (oldIndex < 0 && view.track != nullptr)
+                    next = guitar::getAmp (*view.track);
 
                 select (next != nullptr ? next : modules[juce::jlimit (0, juce::jmax (0, modules.size() - 1), oldIndex)].get());
             }
@@ -1240,6 +1273,19 @@ GuitarView::GuitarView (te::Engine& e)
     browser.onSoundMenu = [this] (const guitar::Sound& s, juce::Point<int> p) { showSoundMenu (s, p); };
     browser.onAddModule = [this] (const juce::String& type) { addModule (type); };
     browser.onImportCabinet = [this] { importCabinet(); };
+    browser.onImportModels = [this] { importModels(); };
+    browser.onModelChosen = [this] (const juce::File& f) { chooseModel (f); };
+    browser.onModelMenu = [this] (const juce::File& f, juce::Point<int> p) { showModelMenu (f, p); };
+    browser.onVoiceChosen = [this] (int voice)
+    {
+        if (! canEdit())
+            return;
+
+        edit->getUndoManager().beginNewTransaction ("Voce dell'ampli");
+        guitar::useBuiltInAmp (*track, voice);
+        chain->refresh();
+        select (guitar::getAmp (*track));
+    };
     browser.onStatus = [this] (const juce::String& s) { status (s); };
 
     setup.onPlay = [this] (const GuitarPreferences& p) { play (p); };
@@ -1731,6 +1777,71 @@ void GuitarView::importCabinet()
 
         status (r.wasOk() ? "Cabinet importato: " + cabinet->getImportedName() : r.getErrorMessage());
     });
+}
+
+void GuitarView::chooseModel (const juce::File& file)
+{
+    if (! canEdit())
+        return;
+
+    edit->getUndoManager().beginNewTransaction ("Modello NAM");
+    te::Plugin::Ptr module;
+    const auto r = guitar::useNamModel (*track, file, &module);
+
+    if (r.failed())
+        return status (r.getErrorMessage());
+
+    chain->refresh();
+    select (module.get());
+
+    auto& nam = dynamic_cast<devices::NamDevice&> (*module);
+    status (nam.getModelName() + (nam.includesCabinet() ? juce::String::fromUTF8 (": ha gi\xc3\xa0 la sua cassa, il cabinet \xc3\xa8 spento")
+                                   : nam.needsCabinet() || nam.isPedal() ? juce::String (" in uso")
+                                   : juce::String::fromUTF8 (": il file non dice se la cassa \xc3\xa8 compresa. Se suona cupo, spegni il cabinet")));
+}
+
+void GuitarView::importModels()
+{
+    if (! canEdit())
+        return;
+
+    chooser = std::make_unique<juce::FileChooser> ("Importa modelli NAM", juce::File::getSpecialLocation (juce::File::userHomeDirectory), "*.nam;*.zip");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems,
+                          [this] (const juce::FileChooser& c)
+    {
+        if (c.getResults().isEmpty())
+            return;
+
+        const auto r = namlibrary::import (engine, c.getResults());
+        browser.rebuild();
+
+        if (r.files.empty())
+            return status ("Nessun modello NAM in " + r.rejected.joinIntoString (", "));
+
+        chooseModel (r.files.front());
+
+        // Con un file solo basta il messaggio di chooseModel
+        if (r.files.size() > 1 || ! r.rejected.isEmpty())
+            status (juce::String (r.files.size()) + (r.files.size() == 1 ? " modello" : " modelli") + " in libreria"
+                     + (r.rejected.isEmpty() ? juce::String() : ". Non sono modelli NAM: " + r.rejected.joinIntoString (", ")));
+    });
+}
+
+void GuitarView::showModelMenu (const juce::File& file, juce::Point<int> position)
+{
+    juce::PopupMenu m;
+    m.addItem ("Mostra il file", [file] { file.revealToUser(); });
+    m.addItem ("Togli dalla libreria...", [this, file]
+    {
+        ask ("Togliere il modello?", "\"" + file.getFileNameWithoutExtension() + juce::String::fromUTF8 ("\" non sar\xc3\xa0 pi\xc3\xb9 in elenco. "
+                                                                                 "Progetti e suoni che lo usano non cambiano."), "Togli", [this, file]
+        {
+            const bool done = file.moveToTrash() || file.deleteFile();
+            browser.rebuild();
+            status (done ? "Modello tolto: " + file.getFileNameWithoutExtension() : "Non riesco a eliminare " + file.getFullPathName());
+        });
+    });
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea ({ position.x, position.y, 1, 1 }));
 }
 
 //==============================================================================

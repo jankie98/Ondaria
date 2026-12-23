@@ -7,6 +7,7 @@
 #include "PluginBrowserComponent.h"
 #include "Settings.h"
 #include "devices/AmpDevices.h"
+#include "devices/NamDevice.h"
 #include "devices/GuitarDevices.h"
 
 namespace te = tracktion;
@@ -148,6 +149,7 @@ void PluginBrowserComponent::rebuildDevices()
     allItems.add (makeBuiltIn (devices::NoiseGateDevice::xmlTypeName, "Noise Gate", "Effect", false));
     allItems.add (makeBuiltIn (devices::OverdriveDevice::xmlTypeName, "Overdrive", "Effect", false));
     allItems.add (makeBuiltIn (devices::AmpDevice::xmlTypeName, "Ampli", "Effect", false));
+    allItems.add (makeBuiltIn (devices::NamDevice::xmlTypeName, "Ampli NAM", "Effect", false));
     allItems.add (makeBuiltIn (devices::CabinetDevice::xmlTypeName, "Cabinet", "Effect", false));
     allItems.add (makeBuiltIn (devices::ChorusDevice::xmlTypeName, "Chorus stereo", "Effect", false));
     allItems.add (makeBuiltIn (devices::EchoDevice::xmlTypeName, "Delay stereo", "Effect", false));

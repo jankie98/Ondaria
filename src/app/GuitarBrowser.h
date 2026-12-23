@@ -8,6 +8,7 @@
 
 #include "Widgets.h"
 #include "session/GuitarRig.h"
+#include "session/NamLibrary.h"
 
 namespace sonora
 {
@@ -32,7 +33,10 @@ public:
     std::function<void (const guitar::Sound&)> onSoundChosen;
     std::function<void (const guitar::Sound&, juce::Point<int> screenPosition)> onSoundMenu;
     std::function<void (const juce::String& type)> onAddModule;
-    std::function<void()> onImportCabinet;
+    std::function<void()> onImportCabinet, onImportModels;
+    std::function<void (const juce::File&)> onModelChosen;
+    std::function<void (const juce::File&, juce::Point<int> screenPosition)> onModelMenu;
+    std::function<void (int voice)> onVoiceChosen;
     std::function<void (const juce::String&)> onStatus;
 
     /** Tutti i suoni nell'ordine della lista, senza il filtro della ricerca. */
@@ -53,6 +57,7 @@ private:
         int sound = -1;                         ///< indice in sounds
         std::function<void()> action {};
         std::function<bool()> isCurrent {};
+        juce::File model {};
     };
 
     int getNumRows() override                   { return (int) rows.size(); }
@@ -65,6 +70,7 @@ private:
     void activate (int row);
     template <typename DeviceType> DeviceType* find() const;
     void addPresetRows (tracktion::Plugin*);
+    void addModelRows (bool pedals);
     void changeParameter (tracktion::AutomatableParameter&, float value, const juce::String& what);
 
     tracktion::Engine& engine;
@@ -75,7 +81,7 @@ private:
     juce::TextEditor search;
     juce::OwnedArray<FlatButton> chips;
     juce::ListBox list;
-    FlatButton importButton { "Importa un cabinet (IR)", 12.0f };
+    FlatButton importButton { {}, 12.0f };
     juce::String lastState;
 };
 

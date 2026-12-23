@@ -58,11 +58,13 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Noise Gate: soglia da trascinare sul disegno, isteresi, tenuta e riduzione regolabile.
   - Overdrive: drive, tono e livello; i bassi restano definiti anche col drive alto.
   - Ampli: tre voci originali (Pulito, Crunch, Alto gain) con gain, bassi, medi, alti, presenza e master. Non copiano un modello in commercio. Da solo suona aspro: dopo va un Cabinet.
+  - Ampli NAM: suona un ampli o un pedale vero catturato con [Neural Amp Modeler](https://www.neuralampmodeler.com) (file `.nam`, anche A2), con ingresso, toni e livello; "Volume pari" porta i modelli allo stesso volume. Il modello resta dentro il progetto, i preset e i suoni. A 48 kHz non aggiunge latenza; ad altre frequenze ricampiona (circa 0,5 ms). Un modello occupa circa il 6-8% di un core.
   - Cabinet: quattro casse calcolate da Ondaria (non sono misure di casse vere) o una tua IR in WAV, AIFF o FLAC, che resta dentro il progetto e nei preset. Posizione del microfono e tagli su bassi e alti. Si spegne se l'ampli che usi ha già la cassa.
   - Chorus stereo e Delay stereo: allargano una chitarra mono; le ripetizioni del delay si scuriscono e possono rimbalzare tra i lati.
 - **Guitar Studio** (terza vista, Tab per cambiare): una traccia "Chitarra" con la catena già pronta.
   - Ingresso con meter, consiglio sul livello e trim (vale per l'ingresso della scheda e viene prima di tutto, registrazione compresa); accordatore sempre in vista; ritardo stimato di scheda e plugin; un avviso quando Ascolto è spento.
   - Catena a schede: clic per aprire un modulo in grande, clic sul punto per accenderlo o spegnerlo, trascina per cambiare l'ordine. Il microfono davanti alla cassa si trascina.
+  - Ampli NAM: "Importa modelli NAM" copia file `.nam` o archivi `.zip` nella libreria, uguale per tutti i progetti; un clic li suona. Se il file dice che la cassa è già compresa il cabinet si spegne da solo; i pedali catturati vanno prima dell'ampli. Ondaria non contiene modelli: si trovano per esempio su [TONE3000](https://www.tone3000.com), ognuno con la sua licenza.
   - Suoni: sette di partenza allo stesso volume, più i tuoi (tutta la catena, IR compresa) in file `.ondasuono` da scambiare tra progetti.
   - Primo avvio in tre passi: ingresso, livello, suono. Ricorda le scelte per i progetti nuovi e si rivede dal menu del suono.
   - Registrazione: solo la chitarra pulita (DI), solo il suono finito, o entrambi su due tracce allineate; la presa finita non raddoppia la DI. Rifare una presa silenzia quella di prima, senza cancellarla.
@@ -179,11 +181,11 @@ src/session/   logica della session view (clip, scene, lancio quantizzato), sepa
 src/host/      host dei plugin: formato CLAP, registro dei formati, scansione e plugin isolati
 src/scanner/   ondaria-plugin-scanner, il processo che scansiona un plugin alla volta o ospita un plugin isolato
 tests/         test automatici e plugin CLAP di prova
-external/      sottomoduli: Tracktion Engine (con JUCE) e SDK CLAP
+external/      sottomoduli: Tracktion Engine (con JUCE), SDK CLAP e NeuralAmpModelerCore
 docs/          architettura e roadmap
 resources/     font dell'interfaccia (Inter e JetBrains Mono, SIL Open Font License), icona dell'app, file .desktop per Linux
 ```
 
 ## Licenza
 
-AGPL-3.0-or-later (vedi `LICENSE`). JUCE è distribuito con licenza AGPLv3 e Tracktion Engine con GPLv3 o successiva, entrambe compatibili. I font Inter e JetBrains Mono sono distribuiti con la SIL Open Font License 1.1 (testi in `resources/fonts`).
+AGPL-3.0-or-later (vedi `LICENSE`). JUCE è distribuito con licenza AGPLv3 e Tracktion Engine con GPLv3 o successiva, entrambe compatibili. I modelli NAM suonano con [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT), che usa Eigen (MPL 2.0), nlohmann/json (MIT) e il ricampionatore di AudioDSPTools (MIT) e iPlug2 (licenza permissiva in stile zlib). I font Inter e JetBrains Mono sono distribuiti con la SIL Open Font License 1.1 (testi in `resources/fonts`).

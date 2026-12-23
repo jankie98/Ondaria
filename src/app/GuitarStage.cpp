@@ -282,7 +282,7 @@ void GuitarLive::rebuildEffects()
 
     // Gli effetti che si toccano suonando; ampli, cassa e gate restano com'erano
     for (auto p : guitar::getModules (track))
-        if (effects.size() < 5 && dynamic_cast<devices::AmpDevice*> (p) == nullptr && dynamic_cast<devices::CabinetDevice*> (p) == nullptr
+        if (effects.size() < 5 && ! guitar::isAmp (*p) && dynamic_cast<devices::CabinetDevice*> (p) == nullptr
              && dynamic_cast<devices::NoiseGateDevice*> (p) == nullptr && dynamic_cast<te::EqualiserPlugin*> (p) == nullptr)
             add (guitar::getModuleName (*p), p, [p] { return p->isEnabled(); }, [p]
             {
@@ -575,6 +575,7 @@ void GuitarCompact::trackChanged()
 {
     controls.clear();
     shownModules.clear();
+    shownAmp = nullptr;
     output.setMeasurer (nullptr);
     input.reset();
 }
@@ -607,10 +608,17 @@ void GuitarCompact::rebuildControls()
         controls.push_back (std::move (c));
     };
 
-    if (auto amp = findModule<devices::AmpDevice> (track))
+    shownAmp = guitar::getAmp (track);
+
+    if (auto amp = dynamic_cast<devices::AmpDevice*> (shownAmp.get()))
     {
         add (&amp->gain, "Gain");
         add (&amp->treble, "Alti");
+    }
+    else if (auto nam = dynamic_cast<devices::NamDevice*> (shownAmp.get()))
+    {
+        add (&nam->input, "Ingresso");
+        add (&nam->treble, "Alti");
     }
 
     if (auto reverb = findModule<te::ReverbPlugin> (track))
@@ -631,7 +639,7 @@ void GuitarCompact::refresh()
     if (track == nullptr)
         return;
 
-    if (const auto modules = guitar::getModules (*track); controls.empty() || modules != shownModules)
+    if (const auto modules = guitar::getModules (*track); controls.empty() || modules != shownModules || shownAmp.get() != guitar::getAmp (*track))
     {
         rebuildControls();
         shownModules = modules;

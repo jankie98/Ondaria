@@ -7,6 +7,7 @@
 #include "DeviceVisualiser.h"
 #include "Theme.h"
 #include "devices/AmpDevices.h"
+#include "devices/NamDevice.h"
 
 namespace te = tracktion;
 
@@ -172,6 +173,66 @@ private:
 };
 
 //==============================================================================
+/** Modello NAM: il nome, e un clic per caricarne un altro. */
+class NamVisualiser final : public DeviceVisualiser
+{
+public:
+    NamVisualiser (devices::NamDevice& d, juce::Colour c) : DeviceVisualiser (c), device (d)
+    {
+        setRepaintsOnMouseActivity (true);
+        setTooltip ("Clic per caricare un modello di Neural Amp Modeler (file .nam)");
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    }
+
+    void refresh() override
+    {
+        if (const auto now = device.getModelName() + "|" + device.getProblem(); now != shown)
+        {
+            shown = now;
+            repaint();
+        }
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        paintBackground (g);
+        auto r = plotArea();
+        auto line = r.removeFromBottom (15.0f);
+        const auto problem = error.isNotEmpty() ? error : device.getProblem();
+        g.setColour (device.hasModel() ? colour : colours::textDim);
+        g.setFont (fonts::ui (15.0f, fonts::Weight::semibold));
+        g.drawFittedText (device.hasModel() ? device.getModelName() : juce::String ("Nessun modello"), r.toNearestInt(), juce::Justification::centred, 2, 0.7f);
+        g.setFont (fonts::ui (10.0f, fonts::Weight::medium));
+        g.setColour (problem.isNotEmpty() ? colours::warning : isMouseOver() ? colours::text : colours::textMid);
+        g.drawText (problem.isNotEmpty() ? problem : device.getAbout().isNotEmpty() && ! isMouseOver() ? device.getAbout() : juce::String ("Importa un .nam..."),
+                    line, juce::Justification::centredLeft, true);
+    }
+
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu() || ! getLocalBounds().contains (e.getPosition()))
+            return;
+
+        chooser = std::make_unique<juce::FileChooser> ("Importa un modello NAM", juce::File::getSpecialLocation (juce::File::userHomeDirectory), "*.nam");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [safe = juce::Component::SafePointer (this)] (const juce::FileChooser& c)
+        {
+            if (safe == nullptr || c.getResult() == juce::File())
+                return;
+
+            safe->device.edit.getUndoManager().beginNewTransaction ("Importa modello NAM");
+            safe->error = safe->device.importModel (c.getResult()).getErrorMessage();
+            safe->repaint();
+        });
+    }
+
+private:
+    devices::NamDevice& device;
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::String shown, error;
+};
+
+//==============================================================================
 /** Cassa: la sua risposta, e il pulsante per importare un file. */
 class CabinetVisualiser final : public DeviceVisualiser
 {
@@ -298,6 +359,9 @@ std::unique_ptr<DeviceVisualiser> createAmpVisualiser (te::Plugin& p, juce::Colo
 
     if (auto amp = dynamic_cast<devices::AmpDevice*> (&p))
         return std::make_unique<AmpVisualiser> (*amp, c);
+
+    if (auto nam = dynamic_cast<devices::NamDevice*> (&p))
+        return std::make_unique<NamVisualiser> (*nam, c);
 
     if (auto cabinet = dynamic_cast<devices::CabinetDevice*> (&p))
         return std::make_unique<CabinetVisualiser> (*cabinet, c);
