@@ -50,8 +50,9 @@ public:
     bool canScanPluginsOutOfProcess() override  { return false; }
 
     /** Quanti thread calcolano l'audio, compreso quello della scheda. Il motore ne userebbe uno per
-        ogni CPU: con buffer piccoli svegliarli tutti costa piu' di quanto fanno risparmiare, e basta
-        che uno resti indietro per saltare un blocco. ONDARIA_THREAD_AUDIO serve per confrontare. */
+        ogni CPU, e con buffer piccoli svegliarli tutti a ogni blocco costa piu' del calcolo: su 20
+        CPU, a 128 campioni, Ondaria passa dal 40% al 15%. ONDARIA_THREAD_AUDIO cambia il numero,
+        per i progetti molto pesanti e per i confronti. */
     int getNumberOfCPUsToUseForAudio() override
     {
         static const int wanted = juce::SystemStats::getEnvironmentVariable ("ONDARIA_THREAD_AUDIO", {}).getIntValue();

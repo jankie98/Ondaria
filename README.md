@@ -94,6 +94,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Un punto accanto al formato indica i device isolati (rosso se il processo è morto). "Riavvia il plugin" lo ricarica con l'ultimo stato.
   - L'audio passa in memoria condivisa, un blocco alla volta; la finestra del plugin si apre a parte.
 - **Tastiera MIDI su schermo** per suonare gli strumenti anche senza controller.
+- **Thread audio:** al massimo 4, compreso quello della scheda. Se un progetto molto pesante non ce la fa e la CPU ha molti core, si può alzare avviando Ondaria con la variabile d'ambiente `ONDARIA_THREAD_AUDIO=8`.
 - **JACK e PipeWire (Linux):** oltre ad ALSA, nelle impostazioni audio si può scegliere JACK. Con PipeWire serve la sua libreria JACK (su Arch il pacchetto `pipewire-jack`). Il buffer lo decide il server.
 - **Diagnostica audio:** clic su CPU in alto a destra, o dal menu. Mostra scheda, buffer, latenza dichiarata, carico e le interruzioni dell'audio con l'ora e la causa (XRUN del driver, progetto troppo pesante, plugin isolato in ritardo). La scritta CPU diventa rossa per qualche secondo dopo un'interruzione. "Copia rapporto" mette tutto negli appunti.
 - **Prove di riferimento** (menu, o palette): creano una sessione acustica o elettrica con suoni sintetici, effetti, mandate e automazioni, sempre uguale, per confrontare computer e versioni. La prova di durata fa suonare il progetto aperto per 5 minuti o un'ora e scrive in `Documenti/Ondaria/Rapporti` se l'audio si è interrotto. L'obiettivo è un'ora a 48 kHz e 128 campioni senza interruzioni.
