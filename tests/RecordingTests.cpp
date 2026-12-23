@@ -11,6 +11,7 @@
 #include <tracktion_engine/tracktion_engine.h>
 
 #include "session/Arrangement.h"
+#include "session/ProjectFile.h"
 #include "session/Recording.h"
 #include "session/Session.h"
 #include "HostedPlayer.h"
@@ -54,6 +55,76 @@ struct RecordingTests final : public juce::UnitTest
 {
     RecordingTests() : UnitTest ("Registrazione", "Sonora") {}
 
+    void testCloseDuringRecording (te::Engine& engine, HostedPlayer& player, bool arrangement)
+    {
+        namespace pf = sonora::projectfile;
+        namespace rec = sonora::recording;
+        beginTest (arrangement ? "Chiusura durante una presa MIDI nell'arrangement"
+                               : "Chiusura durante una presa audio in uno slot");
+
+        juce::TemporaryFile folder;
+        expect (folder.getFile().createDirectory().wasOk());
+        const auto file = folder.getFile().getChildFile (juce::String ("Presa") + pf::extension);
+        {
+            auto edit = pf::create (engine, file);
+            sonora::session::ensureGrid (*edit);
+            auto& transport = edit->getTransport();
+            transport.ensureContextAllocated();
+            edit->dispatchPendingUpdatesSynchronously();
+            player.pump();
+            auto& track = *te::getAudioTracks (*edit)[0];
+            rec::Recorder recorder (*edit);
+            if (! arrangement)
+            {
+                juce::String input;
+                for (auto& choice : rec::getInputChoices (*edit))
+                    if (choice.id.startsWith ("audio:"))
+                        input = choice.id;
+
+                expect (input.isNotEmpty());
+                rec::setInput (track, input);
+            }
+
+            recorder.setArmed (track, true);
+            edit->dispatchPendingUpdatesSynchronously();
+            player.pump();
+            expect (pf::save (*edit).wasOk());
+            const auto started = arrangement ? recorder.toggleArrangementRecording()
+                                             : recorder.startSlotRecording (*sonora::session::getSlot (track, 0));
+            expect (started.wasOk(), started.getErrorMessage());
+            player.process (1.0, { { 0.1, 60, true }, { 0.5, 60, false } }, true);
+            expect (recorder.isRecording());
+
+            if (pf::isModified (*edit))
+                expect (pf::save (*edit).wasOk());
+            recorder.stopAllSlotRecordings();
+            transport.stop (false, true);
+        }
+
+        auto reopened = pf::open (engine, file);
+        expect (reopened.edit != nullptr, reopened.error);
+        if (! reopened.edit)
+            return;
+
+        auto& track = *te::getAudioTracks (*reopened.edit)[0];
+        if (arrangement)
+        {
+            auto clips = sonora::arrangement::getClips (track);
+            expectEquals (clips.size(), 1);
+            expectEquals (countNotes (clips.getFirst()), 1);
+            return;
+        }
+
+        auto slot = sonora::session::getSlot (track, 0);
+        auto wave = slot != nullptr ? dynamic_cast<te::WaveAudioClip*> (slot->getClip()) : nullptr;
+        expect (wave != nullptr, "La presa audio manca dopo la riapertura");
+        if (wave != nullptr)
+        {
+            expect (wave->getSourceFileReference().getFile().existsAsFile());
+            expectWithinAbsoluteError (wave->getPosition().getLength().inSeconds(), 1.0, 0.1);
+        }
+    }
+
     void runTest() override
     {
         namespace rec = sonora::recording;
@@ -67,6 +138,9 @@ struct RecordingTests final : public juce::UnitTest
         }
 
         engine.getDeviceManager().dispatchPendingUpdates();
+
+        testCloseDuringRecording (engine, player, false);
+        testCloseDuringRecording (engine, player, true);
 
         auto edit = te::createEmptyEdit (engine, juce::File::createTempFile (".tracktionedit"));
         sonora::session::setUpFilePaths (*edit);
