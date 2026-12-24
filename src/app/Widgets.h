@@ -74,6 +74,7 @@ namespace icons
     Icon capture();
     Icon automation();
     Icon chevron (int direction);       ///< -1 sinistra, 1 destra, 0 giu'
+    Icon chevronUp();
     Icon headphones();
     Icon expand();                      ///< schermo intero
     Icon miniWindow();                  ///< finestra piccola
@@ -90,6 +91,7 @@ class IconButton : public juce::Button
 public:
     IconButton (const juce::String& name, Icon icon);
 
+    void setIcon (Icon i)                           { icon = std::move (i); repaint(); }
     void setIconColour (juce::Colour c)             { iconColour = c; repaint(); }
     void setActiveColour (juce::Colour c)           { activeColour = c; repaint(); }
     void setDrawsBackground (bool b)                { drawsBackground = b; repaint(); }
@@ -100,6 +102,35 @@ private:
     Icon icon;
     bool drawsBackground = false;
     juce::Colour iconColour { colours::textMid }, activeColour { colours::accent };
+};
+
+//==============================================================================
+/** Bordo di un pannello che si trascina per cambiarne la misura. Doppio clic: misura di partenza. */
+class ResizeHandle final : public juce::Component,
+                           public juce::SettableTooltipClient
+{
+public:
+    /** Il lato del pannello su cui sta la presa. */
+    enum class Edge { right, top };
+
+    explicit ResizeHandle (Edge);
+
+    std::function<int()> getExtent;
+    std::function<void (int)> setExtent;         ///< 0 = misura di partenza
+    std::function<void()> onFinished;
+
+    void paint (juce::Graphics&) override;
+    void mouseEnter (const juce::MouseEvent&) override          { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override           { repaint(); }
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+
+private:
+    const Edge edge;
+    int sizeAtStart = 0;
+    bool moved = false;
 };
 
 //==============================================================================

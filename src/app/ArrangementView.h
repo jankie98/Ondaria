@@ -56,6 +56,7 @@ public:
     std::function<tracktion::AudioTrack*()> getSelectedTrack;
     std::function<void (tracktion::AudioTrack*)> onTrackSelected;
     std::function<void (tracktion::Clip*)> onClipSelected;
+    std::function<void()> onClipOpened;         ///< doppio clic sulla clip scelta
     std::function<void (const juce::String&)> onStatus;
     std::function<void()> onManageInputs;       ///< dal menu Ingresso di una traccia
 
