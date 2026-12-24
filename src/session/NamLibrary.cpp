@@ -5,6 +5,7 @@
 */
 
 #include "NamLibrary.h"
+#include "Tone3000.h"
 #include "dsp/NamModel.h"
 
 #include <map>
@@ -43,25 +44,48 @@ namespace
 
         return dsp::NamModel::readInfo (data.getData(), data.getSize());
     }
+}
 
-    /** Mette dei dati in libreria: lo stesso modello non si copia due volte, e uno diverso con
-        lo stesso nome non sostituisce quello di prima. */
-    juce::File store (const juce::File& folder, const juce::String& name, const juce::MemoryBlock& data)
+juce::File store (const juce::File& folder, const juce::String& name, const juce::String& extension,
+                  const juce::MemoryBlock& data, const juce::String& source)
+{
+    if (folder.createDirectory().failed())
+        return {};
+
+    const auto legal = juce::File::createLegalFileName (name).substring (0, 110).trimCharactersAtStart (". ").trimCharactersAtEnd (". ");
+    const auto stem = legal.isEmpty() ? juce::String ("Modello") : legal;
+
+    for (int i = 1;; ++i)
     {
-        const auto legal = juce::File::createLegalFileName (name).trimCharactersAtStart (". ").trimCharactersAtEnd (". ");
-        const auto stem = legal.isEmpty() ? juce::String ("Modello") : legal;
+        const auto file = folder.getChildFile (stem + (i > 1 ? " (" + juce::String (i) + ")" : juce::String()) + extension);
+        const auto sourceFile = tone3000::getSourceFile (file);
 
-        for (int i = 1;; ++i)
+        if (! file.existsAsFile())
         {
-            const auto file = folder.getChildFile (stem + (i > 1 ? " (" + juce::String (i) + ")" : juce::String()) + ".nam");
+            if (! file.replaceWithData (data.getData(), data.getSize()))
+                return {};
 
-            if (! file.existsAsFile())
-                return file.replaceWithData (data.getData(), data.getSize()) ? file : juce::File();
-
-            if (juce::MemoryBlock there; file.getSize() == (juce::int64) data.getSize() && file.loadFileAsData (there) && there == data)
+            // Senza il nome di chi l'ha fatto un modello scaricato non si tiene
+            if (source.isNotEmpty() ? sourceFile.replaceWithText (source) : (! sourceFile.existsAsFile() || sourceFile.deleteFile()))
                 return file;
+
+            file.deleteFile();
+            return {};
         }
+
+        if (juce::MemoryBlock there; (source.isEmpty() || sourceFile.loadFileAsString() == source)
+                                      && file.getSize() == (juce::int64) data.getSize() && file.loadFileAsData (there) && there == data)
+            return file;
     }
+}
+
+bool remove (const juce::File& file)
+{
+    if (! file.moveToTrash() && ! file.deleteFile())
+        return false;
+
+    tone3000::getSourceFile (file).deleteFile();
+    return true;
 }
 
 juce::File getFolder (te::Engine& engine)
@@ -85,13 +109,37 @@ std::vector<Model> getModels (te::Engine& engine)
         {
             known = { size, time, {} };
 
-            if (const auto info = readInfo (f))
-                known.model = Model { f, f.getFileNameWithoutExtension(), describe (*info), dsp::NamInfo::isPedal (info->gear) };
+            if (auto info = readInfo (f))
+            {
+                // TONE3000 sa sempre che cos'e', il file spesso no
+                const auto source = tone3000::Source::fromJson (tone3000::readSource (f));
+
+                if (const auto gear = source.getNamGear(); gear.isNotEmpty())
+                    info->gear = gear.toStdString();
+
+                known.model = Model { f, f.getFileNameWithoutExtension(), describe (*info), dsp::NamInfo::isPedal (info->gear), source.isValid() };
+            }
         }
 
         if (known.model)
             list.push_back (*known.model);
     }
+
+    std::sort (list.begin(), list.end(), [] (const Model& a, const Model& b) { return a.name.compareNatural (b.name) < 0; });
+    return list;
+}
+
+juce::File getCabinetsFolder (te::Engine& engine)
+{
+    return engine.getPropertyStorage().getAppPrefsFolder().getChildFile ("Cabinet");
+}
+
+std::vector<Model> getCabinets (te::Engine& engine)
+{
+    std::vector<Model> list;
+
+    for (auto& f : getCabinetsFolder (engine).findChildFiles (juce::File::findFiles, true, "*.wav;*.aif;*.aiff;*.flac"))
+        list.push_back ({ f, f.getFileNameWithoutExtension(), "IR", false, tone3000::getSourceFile (f).existsAsFile() });
 
     std::sort (list.begin(), list.end(), [] (const Model& a, const Model& b) { return a.name.compareNatural (b.name) < 0; });
     return list;
@@ -115,7 +163,7 @@ ImportResult import (te::Engine& engine, const juce::Array<juce::File>& files)
         juce::File stored;
 
         if (dsp::NamModel::readInfo (data.getData(), data.getSize()))
-            stored = store (folder, fileName.upToLastOccurrenceOf (".", false, false), data);
+            stored = store (folder, fileName.upToLastOccurrenceOf (".", false, false), ".nam", data);
 
         if (stored != juce::File())
             result.files.push_back (stored);

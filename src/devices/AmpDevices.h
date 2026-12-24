@@ -126,11 +126,15 @@ public:
     void initialise (const tracktion::PluginInitialisationInfo&) override;
 
     /** Mette nel device un file IR (WAV, AIFF, FLAC) e lo sceglie, dentro la voce di annulla
-        corrente. Se il file non va bene non cambia niente. */
-    juce::Result importImpulse (const juce::File&);
+        corrente. Se il file non va bene non cambia niente. source e' l'origine del file
+        (session/Tone3000.h). */
+    juce::Result importImpulse (const juce::File&, const juce::String& source = {});
 
     /** Nome del file importato, vuoto se non c'e'. */
     juce::String getImportedName() const;
+
+    /** L'origine data a importImpulse. */
+    juce::String getSource() const;
 
     /** Vero se e' scelto il file importato: senza un file il suono passa senza cassa. */
     bool usesImported() const;

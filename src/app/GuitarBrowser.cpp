@@ -48,6 +48,16 @@ GuitarBrowser::GuitarBrowser (te::Engine& e) : engine (e)
     };
     addAndMakeVisible (importButton);
 
+    tonesButton.setBaseColour (colours::panelLight);
+    tonesButton.setTooltip (juce::String::fromUTF8 ("Ampli, pedali e casse catturati dalla comunit\xc3\xa0 di TONE3000"));
+    tonesButton.onClick = [this]
+    {
+        if (onBrowseTones)
+            onBrowseTones (page == Page::cabinets ? "ir" : "nam", page == Page::amps ? "amp_amp-cab" : page == Page::pedals ? "pedal" : "");
+    };
+    addChildComponent (tonesButton);
+    addChildComponent (waiting);
+
     list.setModel (this);
     list.setRowHeight (32);
     addAndMakeVisible (list);
@@ -85,10 +95,24 @@ void GuitarBrowser::setPage (Page p)
 
     const bool models = page == Page::amps || page == Page::pedals;
     importButton.setButtonText (models ? "Importa modelli NAM" : "Importa un cabinet (IR)");
+    tonesButton.setVisible (tonesAvailable && page != Page::sounds);
     importButton.setTooltip (models ? "Aggiunge alla libreria ampli e pedali veri catturati con Neural Amp Modeler (file .nam o .zip)"
                                     : "Mette nel cabinet la risposta di una cassa vera (WAV, AIFF o FLAC)");
 
+    resized();
     rebuild();
+}
+
+void GuitarBrowser::setTonesAvailable (bool b)
+{
+    tonesAvailable = b;
+    setPage (page);
+}
+
+void GuitarBrowser::setWaiting (bool b)
+{
+    waiting.setVisible (b);
+    resized();
 }
 
 void GuitarBrowser::rebuild()
@@ -160,9 +184,10 @@ void GuitarBrowser::addModelRows (bool pedals)
                 return false;
             } });
             rows.back().model = m.file;
+            rows.back().fromTone3000 = m.fromTone3000;
         }
 
-    if (! any && ! pedals)
+    if (! any && ! pedals && ! tonesAvailable)
         rows.push_back ({ "Trovane su tone3000.com", "Web", false, -1, [] { juce::URL ("https://www.tone3000.com").launchInDefaultBrowser(); } });
 }
 
@@ -212,6 +237,8 @@ void GuitarBrowser::rebuildRows()
     }
     else if (page == Page::cabinets)
     {
+        const auto downloaded = namlibrary::getCabinets (engine);
+
         if (auto cab = find<devices::CabinetDevice>())
         {
             rows.push_back ({ "Casse di Ondaria", {}, true });
@@ -221,7 +248,9 @@ void GuitarBrowser::rebuildRows()
             {
                 if (i == imported)
                 {
-                    if (cab->getImportedName().isEmpty())
+                    // Una scaricata e' gia' nell'elenco qui sotto
+                    if (cab->getImportedName().isEmpty()
+                         || std::any_of (downloaded.begin(), downloaded.end(), [cab] (auto& m) { return m.name == cab->getImportedName(); }))
                         break;
 
                     rows.push_back ({ "Importata", {}, true });
@@ -233,6 +262,20 @@ void GuitarBrowser::rebuildRows()
             }
 
             addPresetRows (cab);
+        }
+
+        if (! downloaded.empty())
+            rows.push_back ({ "Scaricate", {}, true });
+
+        for (auto& m : downloaded)
+        {
+            rows.push_back ({ m.name, m.detail, false, -1, [this, file = m.file] { if (onCabinetChosen) onCabinetChosen (file); }, [this, name = m.name]
+            {
+                auto cab = find<devices::CabinetDevice>();
+                return cab != nullptr && cab->usesImported() && cab->getImportedName() == name;
+            } });
+            rows.back().model = m.file;
+            rows.back().fromTone3000 = m.fromTone3000;
         }
     }
     else
@@ -362,10 +405,16 @@ void GuitarBrowser::paintListBoxItem (int row, juce::Graphics& g, int width, int
     g.fillEllipse (r.removeFromLeft (6).withSizeKeepingCentre (6, 6).toFloat());
     r.removeFromLeft (10);
 
+    if (item.fromTone3000)
+    {
+        tones::drawMark (g, r.removeFromRight (tones::markWidth).withSizeKeepingCentre (tones::markWidth, tones::markHeight).toFloat());
+        r.removeFromRight (6);
+    }
+
     g.setColour (colours::textDim);
     g.setFont (fonts::ui (11.0f));
-    const int w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (fonts::ui (11.0f), item.detail)) + 2;
-    g.drawText (item.detail, r.removeFromRight (w), juce::Justification::centredRight);
+    const int w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (fonts::ui (11.0f), item.fromTone3000 ? juce::String() : item.detail)) + 2;
+    g.drawText (item.fromTone3000 ? juce::String() : item.detail, r.removeFromRight (w), juce::Justification::centredRight);
     r.removeFromRight (6);
 
     g.setColour (track != nullptr ? colours::text : colours::textDim);
@@ -400,6 +449,19 @@ void GuitarBrowser::resized()
 
     importButton.setBounds (r.removeFromBottom (36));
     r.removeFromBottom (8);
+
+    if (tonesButton.isVisible())
+    {
+        tonesButton.setBounds (r.removeFromBottom (36));
+        r.removeFromBottom (8);
+    }
+
+    if (waiting.isVisible())
+    {
+        waiting.setBounds (r.removeFromBottom (ToneWaiting::height));
+        r.removeFromBottom (8);
+    }
+
     list.setBounds (r);
 }
 

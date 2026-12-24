@@ -49,11 +49,12 @@ add_dependencies (SonoraHostTests TestGainPlugin CrashingPlugin CrashOnProcessPl
 add_test (NAME SonoraHostTests COMMAND SonoraHostTests)
 
 # Test di integrazione con Tracktion Engine
-juce_add_console_app (SonoraEngineTests PRODUCT_NAME "SonoraEngineTests")
+juce_add_console_app (SonoraEngineTests PRODUCT_NAME "SonoraEngineTests" NEEDS_CURL TRUE)
 target_sources (SonoraEngineTests PRIVATE EngineTests.cpp SessionTests.cpp NotesTests.cpp ArrangementTests.cpp RecordingTests.cpp CaptureTests.cpp AutomationTests.cpp ExportTests.cpp FreezeTests.cpp WarpTests.cpp RackTests.cpp ChainTests.cpp NamesTests.cpp SandboxEngineTests.cpp ProjectFileTests.cpp RecoveryTests.cpp DiagnosticsTests.cpp ReferenceTests.cpp ${SONORA_SESSION_SOURCES_ABS} ${SONORA_HOST_SOURCES_ABS})
 sonora_configure_target (SonoraEngineTests)
 target_link_libraries (SonoraEngineTests PRIVATE
     ondaria-nam
+    juce::juce_cryptography
     tracktion::tracktion_core
     tracktion::tracktion_engine
     tracktion::tracktion_graph
@@ -71,6 +72,6 @@ target_compile_definitions (SonoraEngineTests PRIVATE
 add_dependencies (SonoraEngineTests TestGainPlugin CrashingPlugin CrashOnProcessPlugin SlowProcessPlugin sonora-plugin-scanner)
 
 # Device di Ondaria
-target_sources (SonoraEngineTests PRIVATE AmpTests.cpp DeviceTests.cpp GuitarRecordingTests.cpp GuitarRigTests.cpp NamTests.cpp PresetTests.cpp AudioInputTests.cpp ${SONORA_DEVICE_SOURCES_ABS})
+target_sources (SonoraEngineTests PRIVATE AmpTests.cpp DeviceTests.cpp GuitarRecordingTests.cpp GuitarRigTests.cpp NamTests.cpp PresetTests.cpp Tone3000Tests.cpp AudioInputTests.cpp ${SONORA_DEVICE_SOURCES_ABS})
 
 add_test (NAME SonoraEngineTests COMMAND SonoraEngineTests)

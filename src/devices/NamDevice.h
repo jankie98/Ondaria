@@ -35,14 +35,16 @@ public:
     double getLatencySeconds() override;
 
     /** Mette nel device un file .nam, dentro la voce di annulla corrente. Se il file non va
-        bene non cambia niente. */
-    juce::Result importModel (const juce::File&);
+        bene non cambia niente. source e' l'origine del file (session/Tone3000.h), gear il tipo
+        se si conosce meglio di come lo dice il file. */
+    juce::Result importModel (const juce::File&, const juce::String& source = {}, const juce::String& gear = {});
 
     /** Prende il modello di un altro device, dentro la voce di annulla corrente. */
     void copyModelFrom (const NamDevice&);
 
     bool hasModel() const;
     juce::String getModelName() const;                  ///< vuoto se non c'e'
+    juce::String getSource() const;                     ///< l'origine data a importModel
     juce::String getAbout() const;                      ///< marca, autore: quello che il file dice
 
     /** Dal tipo scritto nel file: chi non lo dice non e' ne' l'uno ne' l'altro. */
