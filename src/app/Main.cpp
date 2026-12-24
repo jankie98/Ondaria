@@ -16,6 +16,7 @@
 #include "host/IsolatedPluginScanner.h"
 #include "host/PluginFormats.h"
 #include "session/AudioCards.h"
+#include "session/Names.h"
 
 namespace te = tracktion;
 
@@ -58,6 +59,9 @@ public:
     void initialise (const juce::String&) override
     {
         juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
+
+        // Prima del motore, che da' il nome ai parametri quando crea i device
+        names::install();
 
         // Il blocco di PipeWire si chiede prima che il motore apra la scheda
         auto storage = std::make_unique<te::PropertyStorage> ("Ondaria");

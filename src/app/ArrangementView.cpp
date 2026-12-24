@@ -12,6 +12,7 @@
 #include "RecordingUI.h"
 #include "TrackUI.h"
 #include "session/Automation.h"
+#include "session/Names.h"
 #include "session/Session.h"
 
 namespace te = tracktion;
@@ -753,7 +754,7 @@ juce::PopupMenu ArrangementView::automationMenu (te::AudioTrack& track)
             continue;
         }
 
-        const auto owner = plugin != nullptr ? plugin->getName() : juce::String ("Altro");
+        const auto owner = plugin != nullptr ? names::of (*plugin) : juce::String ("Altro");
 
         if (devices.empty() || devices.back().first != owner)
             devices.push_back ({ owner, {} });

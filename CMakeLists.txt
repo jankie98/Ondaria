@@ -141,6 +141,8 @@ set (SONORA_SESSION_SOURCES
     src/session/Arrangement.h
     src/session/Chain.cpp
     src/session/Chain.h
+    src/session/Names.cpp
+    src/session/Names.h
     src/session/Notes.cpp
     src/session/Notes.h
     src/session/ParameterEdit.cpp

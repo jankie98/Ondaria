@@ -15,6 +15,10 @@ namespace sonora
 
 /** Browser a sinistra con una sola ricerca e filtri a etichette.
 
+    I device stanno in gruppi che si chiudono con un clic sul titolo: prima i preferiti
+    (la stella a destra della riga) e gli ultimi usati, poi le categorie. Cercando, i
+    gruppi spariscono e resta una lista sola.
+
     - Device: strumenti ed effetti integrati e tutti i plugin trovati dalla
       scansione (CLAP, VST3, LV2, ...). Doppio clic o Invio inseriscono il
       device nella traccia selezionata; trascinandolo va su una traccia o in un
@@ -59,11 +63,29 @@ private:
         juce::Colour dot;
         juce::PluginDescription device;
         juce::File file;
+        juce::String group;     ///< per i titoli: il gruppo che aprono e chiudono
+
+        bool isHeader() const   { return group.isNotEmpty(); }
+        bool isDevice() const   { return ! isHeader() && file == juce::File(); }
     };
+
+    /** Preferiti, recenti e gruppi chiusi, salvati fra le impostazioni. */
+    static juce::String keyOf (const juce::PluginDescription&);
+    static juce::String categoryOf (const juce::PluginDescription&);
+    bool passesFilter (const juce::PluginDescription&) const;
+    Row rowFor (const juce::PluginDescription&) const;
+    void toggleFavourite (const juce::PluginDescription&);
+    void toggleGroup (const juce::String&);
+    void noteUsed (const juce::PluginDescription&);
+    void saveLists();
+    void setHoverRow (int);
 
     int getNumRows() override;
     void paintListBoxItem (int row, juce::Graphics&, int width, int height, bool selected) override;
+    void listBoxItemClicked (int row, const juce::MouseEvent&) override;
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
     void returnKeyPressed (int row) override;
     juce::String getTooltipForRow (int row) override;
     juce::var getDragSourceDescription (const juce::SparseSet<int>& rows) override;
@@ -84,6 +106,8 @@ private:
     juce::File sampleFolder;
     juce::Array<juce::PluginDescription> allItems;
     std::vector<Row> rows;
+    juce::StringArray favourites, recents, closedGroups;
+    int hoverRow = -1;
     std::unique_ptr<juce::DialogWindow> managerWindow;
     std::unique_ptr<juce::FileChooser> chooser;
 };
