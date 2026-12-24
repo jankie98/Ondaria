@@ -32,6 +32,8 @@ namespace
     constexpr int clipTitleHeight = 16;
     constexpr int fadeHandleSize = 10;
     constexpr int padding = 14;
+    constexpr int scrollBarSize = 8;
+    constexpr double wheelPixels = 224.0;       // come le liste di JUCE
     constexpr int automationHeight = 52;
     constexpr int pointRadius = 4;
     constexpr int valueInset = 6;
@@ -161,6 +163,13 @@ ArrangementView::ArrangementView()
     snapButton.setBaseColour (colours::panel);
     snapButton.onClick = [this] { showSnapMenu(); };
 
+    for (auto* bar : { &timeBar, &tracksBar })
+    {
+        bar->setAutoHide (false);
+        bar->addListener (this);
+        addAndMakeVisible (bar);
+    }
+
     fitButton.setBaseColour (colours::panel);
     fitButton.setTooltip ("Mostra tutto il brano");
     fitButton.onClick = [this] { fitToContent(); };
@@ -203,6 +212,8 @@ ArrangementView::ArrangementView()
 
 ArrangementView::~ArrangementView()
 {
+    timeBar.removeListener (this);
+    tracksBar.removeListener (this);
     stopTimer();
 }
 
@@ -238,10 +249,59 @@ void ArrangementView::fitToContent()
     const auto end = arrangement::getEndOfContent (*edit, 16).inBeats();
     pixelsPerBeat = juce::jlimit (2.0, 400.0, (double) juce::jmax (100, lanesArea().getWidth() - 20) / end);
     viewStart = 0.0;
+    updateScrollBars();
     repaint();
 }
 
 //==============================================================================
+int ArrangementView::tracksHeight() const
+{
+    int total = 0;
+
+    if (edit != nullptr)
+        for (auto t : te::getAudioTracks (*edit))
+            total += trackBlockHeight (*t);
+
+    return total;
+}
+
+void ArrangementView::updateScrollBars()
+{
+    if (edit == nullptr || lanesArea().isEmpty())
+        return;
+
+    // Dopo l'ultima clip resta spazio per continuare il brano
+    const double visible = lanesArea().getWidth() / pixelsPerBeat;
+    const double bar = juce::jmax (1.0, arrangement::barLength (*edit).inBeats());
+    const double end = juce::jmax (arrangement::getEndOfContent (*edit, 16).inBeats() + 8.0 * bar, viewStart + visible);
+    timeBar.setRangeLimits (0.0, end, juce::dontSendNotification);
+    timeBar.setCurrentRange (viewStart, visible, juce::dontSendNotification);
+    timeBar.setSingleStepSize (bar);
+
+    const int total = tracksHeight(), height = lanesArea().getHeight();
+    scrollY = juce::jlimit (0, juce::jmax (0, total - height), scrollY);
+    tracksBar.setVisible (total > height);
+    tracksBar.setRangeLimits (0.0, juce::jmax (1, total), juce::dontSendNotification);
+    tracksBar.setCurrentRange (scrollY, height, juce::dontSendNotification);
+    tracksBar.setSingleStepSize (laneHeight);
+}
+
+void ArrangementView::scrollBarMoved (juce::ScrollBar* bar, double newStart)
+{
+    if (bar == &timeBar)
+        scrollTime (newStart);
+    else
+        scrollY = juce::roundToInt (newStart);
+
+    repaint();
+}
+
+void ArrangementView::scrollTime (double newStart)
+{
+    viewStart = juce::jmax (0.0, newStart);
+    followPaused = true;
+}
+
 juce::Rectangle<int> ArrangementView::rulerArea() const
 {
     return getLocalBounds().reduced (padding, 0).withTrimmedTop (toolbarHeight).removeFromTop (rulerHeight)
@@ -1326,10 +1386,15 @@ void ArrangementView::resized()
     const auto lanes = lanesArea();
     playhead->setArea (juce::Rectangle<int>::leftTopRightBottom (lanes.getX(), rulerArea().getY(), lanes.getRight(), lanes.getBottom()));
 
+    timeBar.setBounds (lanes.getX(), getHeight() - padding + (padding - scrollBarSize) / 2, lanes.getWidth(), scrollBarSize);
+    tracksBar.setBounds (getWidth() - padding + (padding - scrollBarSize) / 2, lanes.getY(), scrollBarSize, lanes.getHeight());
+
     updateCommandBar();
 
     if (needsFit)
         fitToContent();
+
+    updateScrollBars();
 }
 
 void ArrangementView::timerCallback()
@@ -1361,10 +1426,20 @@ void ArrangementView::timerCallback()
         const auto beat = edit->tempoSequence.toBeats (transport.getPosition()).inBeats();
         const double visible = lanesArea().getWidth() / pixelsPerBeat;
 
-        if (beat > viewStart + visible * 0.9 || beat < viewStart)
+        const bool inView = beat >= viewStart && beat <= viewStart + visible * 0.9;
+
+        // Chi ha spostato la vista a mano la ritrova dov'era, finche' la testina non ci arriva
+        if (inView)
+            followPaused = false;
+        else if (! followPaused)
             viewStart = juce::jmax (0.0, beat - visible * 0.1);
     }
+    else if (! transport.isPlaying())
+    {
+        followPaused = false;
+    }
 
+    updateScrollBars();
     repaint();
 }
 
@@ -2206,18 +2281,14 @@ void ArrangementView::mouseWheelMove (const juce::MouseEvent& e, const juce::Mou
     else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY))
     {
         const float d = std::abs (w.deltaX) > 0.0f ? w.deltaX : w.deltaY;
-        viewStart = juce::jmax (0.0, viewStart - d * 60.0 / pixelsPerBeat);
+        scrollTime (viewStart - d * wheelPixels / pixelsPerBeat);
     }
-    else if (edit != nullptr)
+    else
     {
-        int total = 0;
-
-        for (auto t : te::getAudioTracks (*edit))
-            total += trackBlockHeight (*t);
-
-        scrollY = juce::jlimit (0, juce::jmax (0, total - lanesArea().getHeight()), scrollY - (int) (w.deltaY * 120.0f));
+        scrollY -= juce::roundToInt (w.deltaY * wheelPixels);
     }
 
+    updateScrollBars();
     repaint();
 }
 

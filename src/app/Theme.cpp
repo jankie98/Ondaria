@@ -66,10 +66,10 @@ namespace
     constexpr Palette darkPalette  { 0xff141518, 0xff17181b, 0xff1c1d21, 0xff25272c, 0xff2e3036, 0xff202227, 0xff33363d, 0xff1a1b1f,
                                      0xffe8e9ec, 0xffb4b8c0, 0xff959aa3, 0xff7c9cff, 0xff4ade80, 0xfff87171, 0xfff2a93b, 0xff2a2c32 };
 
-    // Chiaro: carta calda e grigi freddi. Testi e accenti stanno almeno a 4.5:1 su sfondo e
-    // pannelli, 4.2:1 sulle righe sotto il mouse
-    constexpr Palette lightPalette { 0xfff3f4f6, 0xffeceef1, 0xffffffff, 0xfff6f7f9, 0xffe3e6eb, 0xffe2e4e8, 0xffcfd3da, 0xffe9ebef,
-                                     0xff1b1d22, 0xff464b55, 0xff5f646e, 0xff3b57e0, 0xff15803d, 0xffc81e1e, 0xffa85508, 0xffdde4ff };
+    // Chiaro: grigio, non bianco, per non abbagliare. Testi e accenti stanno almeno a 4.5:1 su
+    // sfondo e pannelli, 4.2:1 sulle righe sotto il mouse
+    constexpr Palette lightPalette { 0xffd8dade, 0xffcfd2d7, 0xffe6e8eb, 0xffdddfe3, 0xffc3c7ce, 0xffc0c4ca, 0xffa8adb6, 0xffcccfd4,
+                                     0xff14161a, 0xff363a42, 0xff4c515a, 0xff2f47c6, 0xff0f632f, 0xffa81515, 0xff874204, 0xffc4cdf0 };
 }
 
 theme::Kind theme::current()        { return currentTheme; }
@@ -219,7 +219,7 @@ void SonoraLookAndFeel::refreshColours()
     setColour (juce::TableHeaderComponent::textColourId, colours::textMid);
     setColour (juce::TableHeaderComponent::outlineColourId, colours::divider);
 
-    setColour (juce::MidiKeyboardComponent::whiteNoteColourId, theme::current() == theme::Kind::light ? juce::Colour (0xfffbfbfc) : colours::text);
+    setColour (juce::MidiKeyboardComponent::whiteNoteColourId, theme::current() == theme::Kind::light ? juce::Colour (0xfff4f5f6) : colours::text);
     setColour (juce::MidiKeyboardComponent::blackNoteColourId, theme::current() == theme::Kind::light ? juce::Colour (0xff2a2c31) : colours::panel);
     setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, colours::textDim);
     setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, colours::accent);
@@ -310,7 +310,7 @@ void SonoraLookAndFeel::drawScrollbar (juce::Graphics& g, juce::ScrollBar&, int 
     auto thumb = vertical ? juce::Rectangle<int> (x, thumbStart, w, thumbSize)
                           : juce::Rectangle<int> (thumbStart, y, thumbSize, h);
 
-    g.setColour ((over || down) ? colours::hover.brighter (0.2f) : colours::outline);
+    g.setColour (colours::textDim.withAlpha (over || down ? 0.9f : 0.5f));
     g.fillRoundedRectangle (thumb.toFloat().reduced (2.0f), 3.0f);
 }
 

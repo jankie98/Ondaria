@@ -15,9 +15,9 @@ namespace sonora
 
 namespace
 {
-    constexpr int logoWidth = 150, markWidth = 72;         // con e senza il nome
+    constexpr int logoX = 54, logoSize = 28;
     constexpr int iconOnly = 32;                           // larghezza della ricerca ridotta all'icona
-    constexpr int narrowWidth = 1290;                      // sotto, resta solo il simbolo
+    constexpr int narrowWidth = 1240;                      // sotto, delle viste resta solo l'icona
 }
 
 TopBar::TopBar (te::Engine& e) : engine (e)
@@ -30,6 +30,9 @@ TopBar::TopBar (te::Engine& e) : engine (e)
         addAndMakeVisible (b);
     }
 
+    sessionButton.setIcon (icons::session());
+    arrangementButton.setIcon (icons::arrangement());
+    guitarButton.setIcon (icons::guitar());
     sessionButton.setTooltip ("Session view: clip in griglia da lanciare (Tab per cambiare vista)");
     arrangementButton.setTooltip ("Arrangement: il brano sulla linea del tempo (Tab per cambiare vista)");
     sessionButton.onClick = [this] { setView (View::session); if (onViewChanged) onViewChanged (View::session); };
@@ -224,26 +227,7 @@ void TopBar::paint (juce::Graphics& g)
     g.setColour (colours::divider);
     g.fillRect (getLocalBounds().removeFromBottom (1));
 
-    // Logo di Ondaria: un'onda in un cerchio, come l'icona.
-    const bool narrow = getWidth() < narrowWidth;
-    auto logo = getLocalBounds().reduced (12, 0).removeFromLeft (narrow ? markWidth : logoWidth).withTrimmedLeft (40);
-    auto mark = logo.removeFromLeft (22).withSizeKeepingCentre (20, 20).toFloat();
-    g.setColour (colours::accent);
-    g.drawEllipse (mark.reduced (1.0f), 1.8f);
-    juce::Path wave;
-    wave.startNewSubPath (mark.getX() + 5.0f, mark.getCentreY() + 2.0f);
-    wave.quadraticTo (mark.getX() + 7.5f, mark.getY() + 4.0f, mark.getCentreX(), mark.getCentreY());
-    wave.quadraticTo (mark.getRight() - 7.5f, mark.getBottom() - 4.0f, mark.getRight() - 5.0f, mark.getCentreY() - 2.0f);
-    // Stesso gradiente dell'icona dell'app.
-    g.setGradientFill (juce::ColourGradient::horizontal (juce::Colour (0xff5ee6d0), mark.getX() + 4.0f,
-                                                         juce::Colour (0xffc08cff), mark.getRight() - 4.0f));
-    g.strokePath (wave, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (colours::text);
-    logo.removeFromLeft (8);
-    g.setFont (fonts::ui (14.0f, fonts::Weight::semibold));
-
-    if (! narrow)
-        g.drawText ("Ondaria", logo, juce::Justification::centredLeft);
+    drawLogo (g, getLocalBounds().withTrimmedLeft (logoX).removeFromLeft (logoSize).withSizeKeepingCentre (logoSize, logoSize).toFloat());
 
     // Contenitore delle viste
     auto views = sessionButton.getBounds().getUnion (guitarButton.getBounds()).expanded (3);
@@ -280,14 +264,16 @@ void TopBar::resized()
 {
     auto r = getLocalBounds().reduced (12, 10);
     menuButton.setBounds (r.removeFromLeft (32));
-    r.removeFromLeft ((getWidth() < narrowWidth ? markWidth : logoWidth) - 32);
+    r.setLeft (logoX + logoSize + 14);
 
-    auto viewsArea = r.removeFromLeft (76 + 102 + 112 + 2 * 2 + 2 * 3).reduced (3);
-    sessionButton.setBounds (viewsArea.removeFromLeft (76));
+    const bool narrow = getWidth() < narrowWidth;
+    const int widths[] { narrow ? 40 : 96, narrow ? 40 : 122, narrow ? 40 : 132 };
+    auto viewsArea = r.removeFromLeft (widths[0] + widths[1] + widths[2] + 2 * 2 + 2 * 3).reduced (3);
+    sessionButton.setBounds (viewsArea.removeFromLeft (widths[0]));
     viewsArea.removeFromLeft (2);
-    arrangementButton.setBounds (viewsArea.removeFromLeft (102));
+    arrangementButton.setBounds (viewsArea.removeFromLeft (widths[1]));
     viewsArea.removeFromLeft (2);
-    guitarButton.setBounds (viewsArea.removeFromLeft (112));
+    guitarButton.setBounds (viewsArea.removeFromLeft (widths[2]));
 
     r.removeFromLeft (12);
     undoButton.setBounds (r.removeFromLeft (32));

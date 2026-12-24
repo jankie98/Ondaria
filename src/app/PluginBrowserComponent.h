@@ -13,17 +13,16 @@
 namespace sonora
 {
 
-/** Browser a sinistra con una sola ricerca e filtri a etichette.
+/** Menu a sinistra: una ricerca e quattro sezioni, ognuna con i suoi gruppi.
 
-    I device stanno in gruppi che si chiudono con un clic sul titolo: prima i preferiti
-    (la stella a destra della riga) e gli ultimi usati, poi le categorie. Cercando, i
-    gruppi spariscono e resta una lista sola.
+    - Preferiti: quelli con la stella, e gli ultimi usati.
+    - Device: strumenti ed effetti di Ondaria, per categoria.
+    - Plugin: quelli trovati dalla scansione (CLAP, VST3, LV2, ...), per tipo o per produttore.
+    - Campioni: file audio e MIDI di una cartella, divisi per sottocartella.
 
-    - Device: strumenti ed effetti integrati e tutti i plugin trovati dalla
-      scansione (CLAP, VST3, LV2, ...). Doppio clic o Invio inseriscono il
-      device nella traccia selezionata; trascinandolo va su una traccia o in un
-      punto preciso della catena.
-    - Campioni: file audio e MIDI di una cartella, da trascinare sugli slot.
+    I gruppi si chiudono con un clic sul titolo. La ricerca guarda in tutte le sezioni e
+    divide i risultati per provenienza. Doppio clic o Invio inseriscono il device nella
+    traccia selezionata; trascinandolo va su una traccia o in un punto della catena.
 */
 class PluginBrowserComponent final : public juce::Component,
                                      private juce::ListBoxModel,
@@ -42,7 +41,7 @@ public:
     /** Tutti i device disponibili (integrati e plugin), per la palette comandi. */
     juce::Array<juce::PluginDescription> getAllDevices() const     { return allItems; }
 
-    void focusSearch()      { search.grabKeyboardFocus(); }
+    void focusSearch()      { search.grabKeyboardFocus(); search.selectAll(); }
     void openPluginManager();
 
     void resized() override;
@@ -50,29 +49,31 @@ public:
     void lookAndFeelChanged() override
     {
         list.setColour (juce::ListBox::backgroundColourId, colours::sidebar);
-        search.setTextToShowWhenEmpty ("Cerca nel browser", colours::textDim);
+        search.setTextToShowWhenEmpty (searchHint, colours::textDim);
     }
     void paintOverChildren (juce::Graphics&) override;
 
 private:
-    enum class Filter { all, instruments, effects, plugins, samples };
+    enum class Section { favourites, devices, plugins, samples };
+    class SectionButton;
+    static constexpr const char* searchHint = "Cerca device, plugin e campioni";
 
     struct Row
     {
         juce::String name, detail;
-        juce::Colour dot;
         juce::PluginDescription device;
         juce::File file;
-        juce::String group;     ///< per i titoli: il gruppo che aprono e chiudono
+        bool header = false;
+        juce::String group;     ///< per i titoli: il gruppo che aprono e chiudono (vuoto: sempre aperto)
+        Icon icon;              ///< per i titoli
 
-        bool isHeader() const   { return group.isNotEmpty(); }
+        bool isHeader() const   { return header; }
         bool isDevice() const   { return ! isHeader() && file == juce::File(); }
     };
 
     /** Preferiti, recenti e gruppi chiusi, salvati fra le impostazioni. */
     static juce::String keyOf (const juce::PluginDescription&);
     static juce::String categoryOf (const juce::PluginDescription&);
-    bool passesFilter (const juce::PluginDescription&) const;
     Row rowFor (const juce::PluginDescription&) const;
     void toggleFavourite (const juce::PluginDescription&);
     void toggleGroup (const juce::String&);
@@ -93,16 +94,29 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void rebuildDevices();
     void rebuildRows();
-    void setFilter (Filter);
+    void addHeader (const juce::String& name, const juce::String& group, Icon, int count);
+    void addGroup (const juce::String& name, Icon, const juce::Array<juce::PluginDescription>&);
+    void addFavouriteRows();
+    void addDeviceRows();
+    void addPluginRows();
+    void addSampleRows();
+    void addSearchRows (const juce::String& query);
+    juce::Array<juce::File> findSamples (const juce::String& query) const;
+    void updateEmptyText();
+    void setSection (Section);
+    void showPluginGrouping();
     void chooseSampleFolder();
 
     tracktion::Engine& engine;
     juce::TextEditor search;
-    juce::OwnedArray<FlatButton> chips;
-    FlatButton manageButton { "Gestisci plugin...", 12.0f }, folderButton { "Cartella...", 12.0f };
+    IconButton clearButton { "Cancella la ricerca", icons::close() };
+    juce::OwnedArray<SectionButton> sections;
+    FlatButton manageButton { "Gestisci plugin...", 12.0f }, groupingButton { "Per tipo", 12.0f }, folderButton { "Cambia cartella...", 12.0f };
     juce::ListBox list;
 
-    Filter filter = Filter::all;
+    Section section = Section::devices;
+    bool pluginsByMaker = false;
+    juce::String emptyText;     ///< cosa fare quando la lista e' vuota
     juce::File sampleFolder;
     juce::Array<juce::PluginDescription> allItems;
     std::vector<Row> rows;
