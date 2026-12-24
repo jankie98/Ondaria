@@ -17,6 +17,8 @@ namespace sonora::anim { class PlayheadOverlay; }
 namespace sonora
 {
 
+struct DeviceDrag;
+
 /** Arrangement: le tracce sulla linea del tempo.
 
     - Righello: clic per spostare la testina, Shift+trascina per il loop.
@@ -27,6 +29,8 @@ namespace sonora
     - Clic nel vuoto: sposta la testina, che e' anche il punto dove si incolla e si divide.
     - Taglia, copia, incolla, duplica, dividi, unisci, silenzia: tasti, barra in alto,
       menu e palette passano tutti da perform().
+    - Intestazione: nome (doppio clic lo cambia), ingresso o tipo, M, S, arma e volume.
+      In basso resta sempre in vista il Master.
     - Trascina file audio o MIDI su una corsia per importarli.
     - Rotella: scorre le tracce. Shift+rotella: scorre il tempo. Ctrl+rotella: zoom.
     - Corsie di automazione sotto le tracce: clic per aggiungere un punto e trascinarlo,
@@ -83,7 +87,7 @@ public:
     void itemDropped (const SourceDetails&) override;
 
 private:
-    enum class Drag { none, move, trimStart, resize, fadeIn, fadeOut, marquee, ruler, loop, point, curve };
+    enum class Drag { none, move, trimStart, resize, fadeIn, fadeOut, marquee, volume, ruler, loop, point, curve };
 
     /** Una corsia di automazione visibile sotto una traccia. */
     struct AutomationLane
@@ -127,6 +131,13 @@ private:
     void showLaneAreaMenu (juce::Point<int>);
     void drawFades (juce::Graphics&, tracktion::AudioClipBase&, juce::Rectangle<float> body);
     void dropFile (const juce::File&, juce::Point<int>);
+    void dropDevice (const DeviceDrag&, juce::Point<int>);
+    void itemDragEnter (const SourceDetails& d) override    { itemDragMove (d); }
+    void itemDragMove (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override;
+    void paintOverChildren (juce::Graphics&) override;
+    int trackIndexAtY (int y) const;            ///< comprese le corsie di automazione, -1 se nessuna
+    int deviceDropTrack = -1;                   ///< traccia su cui sta per cadere un device
     void selectClip (tracktion::Clip*);
     void fitToContent();
 
@@ -152,7 +163,6 @@ private:
     float yForValue (juce::Rectangle<int> lane, float normalised) const;
     float valueForY (juce::Rectangle<int> lane, int y) const;
     juce::Rectangle<int> hideButtonArea (const AutomationLane&) const;
-    juce::Rectangle<int> automationButtonArea (int laneIndex) const;
     void drawAutomationLane (juce::Graphics&, const AutomationLane&, juce::Colour, bool selected);
     juce::PopupMenu automationMenu (tracktion::AudioTrack&);
     void showLaneMenu (const AutomationLane&, int pointIndex);
@@ -163,7 +173,22 @@ private:
     arrangement::Clipboard clipboard;
     std::map<tracktion::EditItemID, std::unique_ptr<tracktion::SmartThumbnail>> thumbnails;
 
-    juce::Rectangle<int> armArea (int laneIndex) const;
+    /** Le parti di un'intestazione: nome in alto, controlli in basso. */
+    struct HeaderParts
+    {
+        juce::Rectangle<int> all, name, automation, mute, solo, arm, volume, db;
+    };
+
+    HeaderParts headerParts (int laneIndex) const;
+    HeaderParts masterParts() const;
+    juce::Rectangle<int> masterRow() const;
+    void drawHeader (juce::Graphics&, tracktion::AudioTrack&, int laneIndex, bool selected);
+    void drawMaster (juce::Graphics&);
+    void drawVolume (juce::Graphics&, const HeaderParts&, tracktion::VolumeAndPanPlugin*, juce::Colour);
+    void setVolumeFromMouse (int x);
+    void renameTrack (tracktion::AudioTrack&);
+    tracktion::VolumeAndPanPlugin::Ptr dragVolume;
+    juce::Rectangle<int> dragVolumeArea;
     void showHeaderMenu (tracktion::AudioTrack&);
 
     recording::Recorder* recorder = nullptr;
@@ -195,7 +220,7 @@ private:
     float dragCurveStart = 0.0f;
 
     FlatButton backButton { "Torna all'arrangement", 12.0f }, snapButton { "Griglia: auto", 12.0f },
-               fitButton { "Adatta", 12.0f };
+               fitButton { "Adatta", 12.0f }, addTrackButton { "+ Traccia", 12.0f };
     std::vector<std::unique_ptr<CommandButton>> commandButtons;
     juce::Rectangle<int> commandLabel;
     juce::String commandText;

@@ -64,11 +64,12 @@ namespace
     };
 
     constexpr Palette darkPalette  { 0xff141518, 0xff17181b, 0xff1c1d21, 0xff25272c, 0xff2e3036, 0xff202227, 0xff33363d, 0xff1a1b1f,
-                                     0xffe8e9ec, 0xffb4b8c0, 0xff8b8f98, 0xff7c9cff, 0xff4ade80, 0xfff87171, 0xfff2a93b, 0xff2a2c32 };
+                                     0xffe8e9ec, 0xffb4b8c0, 0xff959aa3, 0xff7c9cff, 0xff4ade80, 0xfff87171, 0xfff2a93b, 0xff2a2c32 };
 
-    // Chiaro: carta calda e grigi freddi, accenti un po' piu' scuri per restare leggibili
+    // Chiaro: carta calda e grigi freddi. Testi e accenti stanno almeno a 4.5:1 su sfondo e
+    // pannelli, 4.2:1 sulle righe sotto il mouse
     constexpr Palette lightPalette { 0xfff3f4f6, 0xffeceef1, 0xffffffff, 0xfff6f7f9, 0xffe3e6eb, 0xffe2e4e8, 0xffcfd3da, 0xffe9ebef,
-                                     0xff1b1d22, 0xff464b55, 0xff767b86, 0xff4f6ef7, 0xff16a34a, 0xffdc2626, 0xffd97706, 0xffdde4ff };
+                                     0xff1b1d22, 0xff464b55, 0xff5f646e, 0xff3b57e0, 0xff15803d, 0xffc81e1e, 0xffa85508, 0xffdde4ff };
 }
 
 theme::Kind theme::current()        { return currentTheme; }
@@ -132,6 +133,26 @@ juce::Colour theme::follow (juce::Colour c)
     }
 
     return c;
+}
+
+namespace
+{
+    float luminance (juce::Colour c)
+    {
+        const auto linear = [] (float v) { return v <= 0.03928f ? v / 12.92f : std::pow ((v + 0.055f) / 1.055f, 2.4f); };
+        return 0.2126f * linear (c.getFloatRed()) + 0.7152f * linear (c.getFloatGreen()) + 0.0722f * linear (c.getFloatBlue());
+    }
+}
+
+juce::Colour theme::textOn (juce::Colour fill)
+{
+    const float l = luminance (fill), ink = luminance (colours::ink);
+    return 1.05f / (l + 0.05f) > (l + 0.05f) / (ink + 0.05f) ? juce::Colours::white : colours::ink;
+}
+
+juce::Colour theme::line (juce::Colour c, float amount)
+{
+    return currentTheme == Kind::light ? c.darker (0.6f) : c.brighter (amount);
 }
 
 theme::Kind theme::load (juce::PropertySet& props)

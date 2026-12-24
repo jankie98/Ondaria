@@ -60,7 +60,7 @@ public:
         drawMeter (g, block.removeFromTop (rowHeight), "Ingresso", in);
         drawMeter (g, block.removeFromTop (rowHeight), "Uscita", out);
 
-        g.setFont (fonts::mono (9.0f));
+        g.setFont (fonts::mono (10.5f));
 
         for (int db : { -48, -36, -24, -12, 0 })
         {
@@ -99,7 +99,7 @@ private:
         auto bar = r.removeFromTop (9.0f);
 
         g.setColour (colours::textDim);
-        g.setFont (fonts::ui (9.5f, fonts::Weight::medium));
+        g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.drawText (name, labels, juce::Justification::centredLeft);
 
         if (level.clipped)
@@ -108,13 +108,13 @@ private:
             labels.removeFromRight (5.0f);
             g.setColour (colours::record);
             g.fillRoundedRectangle (lamp, 3.0f);
-            g.setColour (colours::ink);
-            g.setFont (fonts::ui (8.5f, fonts::Weight::semibold));
+            g.setColour (theme::textOn (colours::record));
+            g.setFont (fonts::ui (11.0f, fonts::Weight::semibold));
             g.drawText ("CLIP", lamp, juce::Justification::centred);
         }
 
         g.setColour (level.clipped ? colours::record : colours::textMid);
-        g.setFont (fonts::mono (10.0f));
+        g.setFont (fonts::mono (10.5f));
         g.drawText (dbText (level.highest), labels, juce::Justification::centredRight);
 
         g.setColour (colours::panelLight);
@@ -191,7 +191,7 @@ public:
         if (note)
         {
             auto top = r.withHeight (12.0f);
-            g.setFont (fonts::mono (10.0f));
+            g.setFont (fonts::mono (10.5f));
             g.setColour (colours::textMid);
             g.drawText (juce::String (reading.frequency, 1) + " Hz", top, juce::Justification::centredLeft);
             const int cents = juce::roundToInt (note->cents);
@@ -238,7 +238,7 @@ public:
         static constexpr int open[] = { 40, 45, 50, 55, 59, 64 };
         static const char* const labels[] = { "E2", "A2", "D3", "G3", "B3", "E4" };
         const float w = strings.getWidth() / 6.0f;
-        g.setFont (fonts::mono (10.0f));
+        g.setFont (fonts::mono (10.5f));
 
         for (int i = 0; i < 6; ++i)
         {
@@ -246,7 +246,7 @@ public:
             const bool lit = note && note->midi == open[i];
             g.setColour (lit ? main : colours::panelLight);
             g.fillRoundedRectangle (cell, 5.0f);
-            g.setColour (lit ? colours::ink : colours::textDim);
+            g.setColour (lit ? theme::textOn (main) : colours::textDim);
             g.drawText (labels[i], cell, juce::Justification::centred);
         }
     }
@@ -350,7 +350,7 @@ public:
             g.fillEllipse (juce::Rectangle<float> (24.0f, 24.0f).withCentre (handle));
         }
 
-        g.setColour (hot ? colours::text : colour.brighter (0.4f));
+        g.setColour (hot ? colours::text : theme::line (colour, 0.4f));
         g.fillEllipse (juce::Rectangle<float> (hot ? 12.0f : 10.0f, hot ? 12.0f : 10.0f).withCentre (handle));
 
         // Il livello che entra adesso, sulla curva
@@ -367,13 +367,13 @@ public:
         g.setColour (! running ? colours::outline : open ? colours::play : colours::textDim);
         g.fillEllipse (state.removeFromLeft (8.0f).withSizeKeepingCentre (8.0f, 8.0f));
         g.setColour (running ? colours::text : colours::textDim);
-        g.setFont (fonts::ui (10.0f, fonts::Weight::medium));
+        g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.drawText (! running ? "Fermo" : open ? "Aperto" : "Chiuso", state.withTrimmedLeft (4.0f), juce::Justification::centredLeft);
 
         auto row = [&] (const juce::String& name, const juce::String& value)
         {
             info.removeFromTop (8.0f);
-            g.setFont (fonts::ui (9.5f, fonts::Weight::medium));
+            g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
             g.setColour (colours::textDim);
             g.drawText (name, info.removeFromTop (12.0f), juce::Justification::centredLeft);
             g.setColour (colours::textMid);

@@ -119,6 +119,7 @@ MainComponent::MainComponent (te::Engine& e)
             setDetail (Detail::devices);
     };
 
+    pianoRoll.onStatus = [this] (const juce::String& s) { status (s); };
     pianoRoll.onPreviewNote = [this] (int pitch, bool on)
     {
         if (on)

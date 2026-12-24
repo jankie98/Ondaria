@@ -99,6 +99,9 @@ namespace sonora::racks
         gia' da un'altra parte (traccia o altro rack) ce lo sposta. */
     bool insertPlugin (tracktion::RackType&, int chain, const tracktion::Plugin::Ptr&, int position = -1);
 
+    /** Toglie un device dalla catena senza eliminarlo, per metterlo altrove. */
+    void releasePlugin (tracktion::RackType&, tracktion::Plugin&);
+
     /** Toglie ed elimina un device da una catena. */
     void removePlugin (tracktion::RackType&, tracktion::Plugin&);
 

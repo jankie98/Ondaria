@@ -138,7 +138,7 @@ public:
 
         g.setColour (on ? onColour : (highlighted || down ? colours::hover : colours::panelLight));
         g.fillRoundedRectangle (r, metrics::radius);
-        g.setColour (on ? colours::ink : (isChoice ? colours::text : colours::textMid));
+        g.setColour (on ? theme::textOn (onColour) : (isChoice ? colours::text : colours::textMid));
 
         if (! isChoice)
         {
@@ -326,7 +326,7 @@ void ParameterControl::paint (juce::Graphics& g)
         g.setColour (colours::accent.withAlpha (0.2f));
         g.fillRoundedRectangle (badge, 3.0f);
         g.setColour (colours::accent);
-        g.setFont (fonts::mono (9.5f));
+        g.setFont (fonts::mono (10.5f));
         g.drawText ("M" + juce::String (macro + 1), badge, juce::Justification::centred);
     }
 
@@ -342,14 +342,14 @@ void ParameterControl::paint (juce::Graphics& g)
 
     auto r = getLocalBounds().withTrimmedTop (knobHeight());
     g.setColour (macro >= 0 ? colours::accent : colours::textDim);
-    g.setFont (fonts::ui (large ? 13.0f : 10.5f));
+    g.setFont (fonts::ui (large ? 13.0f : 11.0f));
     g.drawText (title.isNotEmpty() ? title : large ? param->getParameterName() : param->getParameterShortName (10), r.removeFromTop (lineHeight()), juce::Justification::centred, true);
 
     // Una scelta mostra gia' il valore sul pulsante
     if (editor == nullptr && ! (spec != nullptr && spec->kind == devices::ParameterSpec::Kind::choice))
     {
         g.setColour (colours::textMid);
-        g.setFont (fonts::mono (large ? 12.0f : 10.0f));
+        g.setFont (fonts::mono (large ? 12.0f : 10.5f));
         g.drawText (valueText, valueArea(), juce::Justification::centred, true);
     }
 }
@@ -383,7 +383,7 @@ void ParameterControl::mouseDown (const juce::MouseEvent& e)
 void ParameterControl::editValue()
 {
     editor = std::make_unique<juce::TextEditor>();
-    editor->setFont (fonts::mono (large ? 12.0f : 10.0f));
+    editor->setFont (fonts::mono (large ? 12.0f : 10.5f));
     editor->setJustification (juce::Justification::centred);
     editor->setIndents (2, 1);
     editor->setBorder ({});

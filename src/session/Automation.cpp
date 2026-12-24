@@ -5,6 +5,7 @@
 */
 
 #include "Automation.h"
+#include "Names.h"
 
 namespace te = tracktion;
 
@@ -36,7 +37,7 @@ juce::String displayName (te::AutomatableParameter& p)
 {
     auto plugin = p.getPlugin();
     const auto owner = dynamic_cast<te::VolumeAndPanPlugin*> (plugin) != nullptr ? juce::String ("Mixer")
-                                                                                   : (plugin != nullptr ? plugin->getName() : juce::String());
+                                                                                   : (plugin != nullptr ? names::of (*plugin) : juce::String());
     return owner.isNotEmpty() ? owner + ": " + p.getParameterName() : p.getParameterName();
 }
 

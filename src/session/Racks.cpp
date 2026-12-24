@@ -498,17 +498,31 @@ bool insertPlugin (te::RackType& rack, int chain, const te::Plugin::Ptr& p, int 
     return true;
 }
 
+namespace
+{
+    void removeFromChainList (te::RackType& rack, const te::Plugin& p)
+    {
+        if (auto chain = findChainOf (rack, p); chain >= 0)
+        {
+            auto ids = getDeviceIDs (rack, chain);
+            ids.erase (std::remove (ids.begin(), ids.end(), p.itemID), ids.end());
+            setDeviceIDs (rack, chain, ids);
+        }
+    }
+}
+
+void releasePlugin (te::RackType& rack, te::Plugin& p)
+{
+    te::Plugin::Ptr keepAlive (&p);
+    removeFromChainList (rack, p);
+    p.removeFromParent();
+    rewire (rack);
+}
+
 void removePlugin (te::RackType& rack, te::Plugin& p)
 {
     te::Plugin::Ptr keepAlive (&p);
-
-    if (auto chain = findChainOf (rack, p); chain >= 0)
-    {
-        auto ids = getDeviceIDs (rack, chain);
-        ids.erase (std::remove (ids.begin(), ids.end(), p.itemID), ids.end());
-        setDeviceIDs (rack, chain, ids);
-    }
-
+    removeFromChainList (rack, p);
     p.deleteFromParent();
     rewire (rack);
 }

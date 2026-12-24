@@ -55,7 +55,7 @@ namespace
     /** I segni accanto a un meter, con la stessa scala (da -60 a +6 dB). */
     void drawMeterScale (juce::Graphics& g, juce::Rectangle<int> meter, int x)
     {
-        g.setFont (fonts::mono (10.0f));
+        g.setFont (fonts::mono (10.5f));
         g.setColour (colours::textDim);
 
         for (int db : { 0, -12, -24, -48 })
@@ -432,7 +432,7 @@ private:
             const auto fill = on ? colours::accent : colours::warning;
             g.setColour (over ? fill.brighter (0.1f) : fill);
             g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
-            const auto ink = colours::ink;
+            const auto ink = theme::textOn (fill);
             g.setFont (fonts::ui (12.0f, fonts::Weight::medium));
 
             if (! on)
@@ -834,7 +834,7 @@ private:
             for (int i = 0; i < amp->voice.spec.choices.size(); ++i)
             {
                 auto b = std::make_unique<FlatButton> (amp->voice.spec.choices[i], 12.0f);
-                b->setOnColours (colours::outline.brighter (0.05f), colours::text);
+                b->setOnColours (colours::outline, colours::text);
                 b->onClick = [this, i]
                 {
                     amp->edit.getUndoManager().beginNewTransaction ("Voce dell'ampli");
@@ -1031,7 +1031,7 @@ public:
             g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
             g.drawText (a, box.removeFromTop (18), juce::Justification::centredBottom);
             g.setColour (colours::textDim);
-            g.setFont (fonts::ui (10.5f));
+            g.setFont (fonts::ui (11.0f));
             g.drawText (b, box, juce::Justification::centred);
         };
 

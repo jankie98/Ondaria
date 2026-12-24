@@ -642,7 +642,7 @@ public:
         const auto r = getLocalBounds();
         g.setColour (over || down ? colours::record.brighter (0.12f) : colours::record);
         g.fillRoundedRectangle (r.toFloat(), 11.0f);
-        g.setColour (colours::ink);
+        g.setColour (theme::textOn (colours::record));
         const juce::String label = getToggleState() ? "Ferma" : "Registra";
         const auto font = fonts::ui (15.0f, fonts::Weight::semibold);
         const int w = (int) juce::GlyphArrangement::getStringWidth (font, label) + 4;
@@ -778,7 +778,7 @@ GuitarRecordBar::GuitarRecordBar (te::Engine& e)
     for (int i = 0; i < 3; ++i)
     {
         modes[i].setTooltip (tips[i]);
-        modes[i].setOnColours (colours::outline.brighter (0.05f), colours::text);
+        modes[i].setOnColours (colours::outline, colours::text);
         modes[i].onClick = [this, i]
         {
             if (track == nullptr || recorder == nullptr || recording)
