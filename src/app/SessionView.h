@@ -16,13 +16,17 @@ namespace sonora
 /** Session view: una colonna per traccia con gli slot delle clip e il mixer,
     una colonna per le scene e il master a destra.
 
+    Nomi, mixer, scene e master restano sempre in vista: in orizzontale scorrono le tracce,
+    in verticale solo gli slot (rotella, o la barra a destra).
+
     - Triangolo di una clip: la lancia. Clic sul resto: la seleziona.
     - Doppio clic su uno slot vuoto: crea una clip MIDI.
     - Trascina un file audio o MIDI su uno slot per creare una clip.
     - Invio lancia la clip selezionata, Canc la elimina, frecce per muoversi.
 */
 class SessionView final : public juce::Component,
-                          private juce::Timer
+                          private juce::Timer,
+                          private juce::ScrollBar::Listener
 {
 public:
     SessionView();
@@ -70,8 +74,21 @@ private:
     int selectedScene = 0;
     juce::String gridSignature;
 
+    // Le scene scorrono insieme agli slot
+    void scrollBarMoved (juce::ScrollBar*, double) override;
+    void scrollScenes (float wheelDelta);
+    void setSceneScroll (int);
+    void updateSceneScroll();
+    void showSelection();
+    int mixerHeight() const;
+    int slotsTop() const;           ///< dalla cima di una colonna
+    int slotsHeight() const;
+
+    int sceneScroll = 0;
+    juce::ScrollBar sceneScrollBar { true };
     juce::Viewport viewport;
     std::unique_ptr<Content> content;
+    std::unique_ptr<SceneColumn> scenes;
 };
 
 } // namespace sonora
