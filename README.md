@@ -33,7 +33,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Dissolvenze: sulle clip audio trascina gli angoli in alto.
   - "Unisci" mette insieme le clip vicine di una traccia. Con l'audio scrive un file nuovo nella cartella `Unite` accanto al progetto e lascia intatti quelli di partenza.
   - Incolla e dividi lavorano alla testina; gli appunti valgono anche in un altro progetto. Trascina file audio o MIDI dal browser o dal sistema per importarli nel punto giusto.
-  - Clic sul righello o nel vuoto di una corsia per spostare la testina, Shift+trascina per impostare il loop. Ctrl+rotella per lo zoom, "Adatta" per vedere tutto il brano.
+  - Clic sul righello o nel vuoto di una corsia per spostare la testina, Shift+trascina per impostare il loop. Ctrl+rotella per lo zoom, Shift+rotella o la barra sotto le tracce per scorrere il brano, "Adatta" per vedere tutto il brano.
   - L'intestazione di ogni traccia ha nome (doppio clic per cambiarlo), ingresso o tipo, M, S, arma e volume; il clic destro aggiunge colore, automazioni, congela ed elimina. Il Master resta sempre in vista in fondo.
   - Se una traccia sta suonando le clip della session, il pulsante "Torna all'arrangement" la riporta alla linea del tempo.
 - **Registrazione:**

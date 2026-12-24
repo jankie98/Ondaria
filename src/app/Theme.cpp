@@ -310,7 +310,7 @@ void SonoraLookAndFeel::drawScrollbar (juce::Graphics& g, juce::ScrollBar&, int 
     auto thumb = vertical ? juce::Rectangle<int> (x, thumbStart, w, thumbSize)
                           : juce::Rectangle<int> (thumbStart, y, thumbSize, h);
 
-    g.setColour ((over || down) ? colours::hover.brighter (0.2f) : colours::outline);
+    g.setColour (colours::textDim.withAlpha (over || down ? 0.9f : 0.5f));
     g.fillRoundedRectangle (thumb.toFloat().reduced (2.0f), 3.0f);
 }
 

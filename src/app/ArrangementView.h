@@ -33,6 +33,7 @@ struct DeviceDrag;
       In basso resta sempre in vista il Master.
     - Trascina file audio o MIDI su una corsia per importarli.
     - Rotella: scorre le tracce. Shift+rotella: scorre il tempo. Ctrl+rotella: zoom.
+      Le stesse posizioni si cambiano con le barre in basso e a destra.
     - Corsie di automazione sotto le tracce: clic per aggiungere un punto e trascinarlo,
       doppio clic per toglierlo, Alt+trascina un tratto per curvarlo, Ctrl per non
       agganciarsi alla griglia. Il pulsante con la spezzata nell'intestazione sceglie
@@ -42,6 +43,7 @@ class ArrangementView final : public juce::Component,
                               public HintProvider,
                               public juce::FileDragAndDropTarget,
                               public juce::DragAndDropTarget,
+                              private juce::ScrollBar::Listener,
                               private juce::Timer
 {
 public:
@@ -142,6 +144,12 @@ private:
     void selectClip (tracktion::Clip*);
     void fitToContent();
 
+    /** Barre di scorrimento: seguono viewStart e scrollY, e li cambiano se trascinate. */
+    void updateScrollBars();
+    void scrollBarMoved (juce::ScrollBar*, double newStart) override;
+    void scrollTime (double newStart);      ///< spostamento a mano: smette di seguire la testina finche' non torna in vista
+    int tracksHeight() const;
+
     juce::Rectangle<int> rulerArea() const;
     juce::Rectangle<int> lanesArea() const;
     int xForBeat (double beat) const;
@@ -195,6 +203,8 @@ private:
     recording::Recorder* recorder = nullptr;
     std::unique_ptr<anim::PlayheadOverlay> playhead;
     double pixelsPerBeat = 24.0, viewStart = 0.0;
+    juce::ScrollBar timeBar { false }, tracksBar { true };
+    bool followPaused = false;
     bool needsFit = true; // l'adattamento aspetta di conoscere la larghezza vera
     int scrollY = 0, laneHeight = 64;
     double snapBeats = 1.0;
