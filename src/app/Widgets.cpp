@@ -190,6 +190,13 @@ namespace icons
         return { p, false };
     }
 
+    Icon chevronUp()
+    {
+        juce::Path p;
+        p.startNewSubPath (0.2f, 0.65f); p.lineTo (0.5f, 0.35f); p.lineTo (0.8f, 0.65f);
+        return { p, false };
+    }
+
     Icon expand()
     {
         juce::Path p;
@@ -260,6 +267,63 @@ void icons::draw (juce::Graphics& g, const Icon& icon, juce::Rectangle<float> ar
         g.fillPath (p);
     else
         g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+//==============================================================================
+ResizeHandle::ResizeHandle (Edge e) : edge (e)
+{
+    setMouseCursor (e == Edge::right ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor);
+    setTooltip ("Trascina per ridimensionare, doppio clic per la misura di partenza");
+}
+
+void ResizeHandle::paint (juce::Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat();
+    const bool active = isMouseOverOrDragging();
+    const bool vertical = edge == Edge::right;
+
+    if (active)
+    {
+        g.setColour (colours::accent);
+        g.fillRect (vertical ? r.withSizeKeepingCentre (2.0f, r.getHeight()) : r.withSizeKeepingCentre (r.getWidth(), 2.0f));
+    }
+
+    // Presa al centro, visibile anche senza il mouse sopra
+    g.setColour (active ? colours::accent : colours::textDim.withAlpha (0.6f));
+    g.fillRoundedRectangle (vertical ? r.withSizeKeepingCentre (4.0f, 36.0f) : r.withSizeKeepingCentre (36.0f, 4.0f), 2.0f);
+}
+
+void ResizeHandle::mouseDown (const juce::MouseEvent&)
+{
+    sizeAtStart = getExtent();
+    moved = false;
+    repaint();
+}
+
+void ResizeHandle::mouseDrag (const juce::MouseEvent& e)
+{
+    // Sullo schermo: la presa si muove insieme al bordo
+    const auto delta = e.getScreenPosition() - e.getMouseDownScreenPosition();
+
+    if (! moved && ! e.mouseWasDraggedSinceMouseDown())
+        return;
+
+    moved = true;
+    setExtent (juce::jmax (1, sizeAtStart + (edge == Edge::right ? delta.x : -delta.y)));
+}
+
+void ResizeHandle::mouseUp (const juce::MouseEvent&)
+{
+    if (moved)
+        onFinished();
+
+    repaint();
+}
+
+void ResizeHandle::mouseDoubleClick (const juce::MouseEvent&)
+{
+    setExtent (0);
+    onFinished();
 }
 
 //==============================================================================

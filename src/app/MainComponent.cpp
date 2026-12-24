@@ -13,6 +13,7 @@
 #include "Settings.h"
 #include "Theme.h"
 #include "session/Arrangement.h"
+#include "session/Chain.h"
 #include "session/ProjectFile.h"
 #include "session/Session.h"
 
@@ -24,6 +25,12 @@ namespace sonora
 static constexpr const char* keyboardDeviceName = "Tastiera Ondaria";
 static constexpr int statusBarHeight = 26;
 static constexpr int detailHeaderHeight = 40;
+static constexpr int handleSize = 7;            // presa dei bordi, a cavallo della linea
+static constexpr int detailNameWidth = 150;     // nome della traccia, prima delle schede
+
+// Limiti dei pannelli: sotto questi le viste non si usano piu'
+static constexpr int minBrowserWidth = 200, maxBrowserWidth = 440, minViewWidth = 640;
+static constexpr int minDetailHeight = metrics::detailHeight, minViewHeight = 200;
 
 //==============================================================================
 MainComponent::MainComponent (te::Engine& e)
@@ -105,6 +112,7 @@ MainComponent::MainComponent (te::Engine& e)
     sessionView.onStatus = [this] (const juce::String& s) { status (s); };
     sessionView.onClipSelected = [this] (te::Clip* c) { showClip (c); };
     arrangement.onClipSelected = [this] (te::Clip* c) { showClip (c); };
+    arrangement.onClipOpened = [this] { openDetail (Detail::clip); };
 
     showClip = [this] (te::Clip* c)
     {
@@ -134,10 +142,17 @@ MainComponent::MainComponent (te::Engine& e)
         addAndMakeVisible (tab);
     }
 
-    devicesTab.onClick = [this] { setDetail (Detail::devices); };
-    clipTab.onClick = [this] { setDetail (Detail::clip); };
+    devicesTab.onClick = [this] { openDetail (Detail::devices); };
+    clipTab.onClick = [this] { openDetail (Detail::clip); };
 
-    keyboardButton.onClick = [this] { setDetail (detail == Detail::keyboard ? Detail::devices : Detail::keyboard); };
+    keyboardButton.onClick = [this]
+    {
+        openDetail (detail == Detail::keyboard && ! detailCollapsed ? Detail::devices : Detail::keyboard);
+    };
+
+    collapseButton.onClick = [this] { setDetailCollapsed (! detailCollapsed); };
+    loadPanelSizes();
+    setUpHandles();
 
     addDeviceButton.setBaseColour (colours::panel);
     addDeviceButton.onClick = [this] { browser.focusSearch(); };
@@ -149,7 +164,7 @@ MainComponent::MainComponent (te::Engine& e)
     keyboardState.addListener (this);
 
     for (auto* c : std::initializer_list<juce::Component*> { &topBar, &browser, &sessionView, &deviceChain,
-                                                             &keyboardButton, &addDeviceButton })
+                                                             &keyboardButton, &addDeviceButton, &collapseButton })
         addAndMakeVisible (c);
 
     addChildComponent (arrangement);
@@ -158,6 +173,8 @@ MainComponent::MainComponent (te::Engine& e)
     addChildComponent (keyboard);
     addChildComponent (pianoRoll);
     addChildComponent (audioEditor);
+    addAndMakeVisible (browserHandle);
+    addAndMakeVisible (detailHandle);
     audioEditor.onStatus = [this] (const juce::String& m) { status (m); };
     deviceChain.onStatus = [this] (const juce::String& m) { status (m); };
     setDetail (Detail::devices);
@@ -609,9 +626,7 @@ void MainComponent::paint (juce::Graphics& g)
             header.removeFromLeft (10);
             g.setColour (colours::text);
             g.setFont (fonts::ui (13.0f, fonts::Weight::semibold));
-            const auto name = t->getName();
-            const int w = (int) juce::GlyphArrangement::getStringWidth (fonts::ui (13.0f, fonts::Weight::semibold), name) + 12;
-            g.drawText (name, header.removeFromLeft (w), juce::Justification::centredLeft);
+            g.drawText (t->getName(), header.removeFromLeft (detailNameWidth), juce::Justification::centredLeft, true);
     }
 
     // Contenitore delle schede Device / Clip
@@ -650,7 +665,7 @@ void MainComponent::paint (juce::Graphics& g)
         auto icon = bar.removeFromLeft (18).toFloat().withSizeKeepingCentre (13.0f, 13.0f);
         g.setColour (colours::textDim);
         g.drawEllipse (icon.reduced (0.5f), 1.0f);
-        g.setFont (fonts::ui (9.5f, fonts::Weight::semibold));
+        g.setFont (fonts::ui (11.0f, fonts::Weight::semibold));
         g.drawText ("i", icon, juce::Justification::centred);
         bar.removeFromLeft (4);
         g.setFont (fonts::ui (11.5f));
@@ -673,7 +688,10 @@ void MainComponent::resized()
     browser.setBounds (r.removeFromLeft (browserWidth()));
 
     auto detailArea = r.removeFromBottom (getDetailHeight());
+    const auto detailTop = detailArea.getY();
     auto header = detailArea.removeFromTop (detailHeaderHeight).reduced (14, 6);
+    collapseButton.setBounds (header.removeFromRight (30));
+    header.removeFromRight (6);
     keyboardButton.setBounds (header.removeFromRight (30));
     header.removeFromRight (6);
     addDeviceButton.setBounds (header.removeFromRight (136));
@@ -693,6 +711,11 @@ void MainComponent::resized()
 
     sessionView.setBounds (r);
     arrangement.setBounds (r);
+
+    browserHandle.setVisible (browserWidth() > 0);
+    browserHandle.setBounds (r.getX() - handleSize / 2, r.getY(), handleSize, getHeight() - statusBarHeight - r.getY());
+    detailHandle.setVisible (targetDetailHeight() > 0 && ! detailCollapsed);
+    detailHandle.setBounds (r.getX() + handleSize, detailTop - handleSize / 2, r.getWidth() - handleSize, handleSize);
 }
 
 //==============================================================================
@@ -730,7 +753,12 @@ void MainComponent::setView (TopBar::View v)
 
 int MainComponent::browserWidth() const
 {
-    return performance::enabled || view == TopBar::View::guitar ? 0 : metrics::browserWidth;
+    if (performance::enabled || view == TopBar::View::guitar)
+        return 0;
+
+    // La larghezza scelta resta quella: se la finestra e' piccola si stringe solo per ora
+    const int most = juce::jlimit (minBrowserWidth, maxBrowserWidth, getWidth() - minViewWidth);
+    return juce::jlimit (minBrowserWidth, most, chosenBrowserWidth > 0 ? chosenBrowserWidth : metrics::browserWidth);
 }
 
 int MainComponent::targetDetailHeight() const
@@ -738,8 +766,99 @@ int MainComponent::targetDetailHeight() const
     if (performance::enabled || view == TopBar::View::guitar)
         return 0;
 
-    // Il piano roll ha bisogno di piu' spazio della catena di device.
-    return metrics::detailHeight + (detail == Detail::clip ? juce::jmax (0, getHeight() / 5) : 0);
+    if (detailCollapsed)
+        return detailHeaderHeight;
+
+    // Il piano roll ha bisogno di piu' spazio della catena di device: due altezze distinte.
+    const bool clip = detail == Detail::clip;
+    const int chosen = clip ? chosenClipHeight : chosenDeviceHeight;
+    const int usual = metrics::detailHeight + (clip ? juce::jmax (0, getHeight() / 5) : 0);
+    const int most = juce::jmax (minDetailHeight, getHeight() - metrics::topBarHeight - statusBarHeight - minViewHeight);
+    return juce::jlimit (minDetailHeight, most, chosen > 0 ? chosen : usual);
+}
+
+//==============================================================================
+void MainComponent::loadPanelSizes()
+{
+    if (auto settings = openUiSettings (engine))
+    {
+        chosenBrowserWidth = settings->getIntValue ("larghezzaBrowser");
+        chosenDeviceHeight = settings->getIntValue ("altezzaPannelloDevice");
+        chosenClipHeight = settings->getIntValue ("altezzaPannelloClip");
+        detailCollapsed = settings->getBoolValue ("pannelloRidotto");
+    }
+
+    updateCollapseButton();
+}
+
+void MainComponent::savePanelSizes()
+{
+    if (auto settings = openUiSettings (engine))
+    {
+        settings->setValue ("larghezzaBrowser", chosenBrowserWidth);
+        settings->setValue ("altezzaPannelloDevice", chosenDeviceHeight);
+        settings->setValue ("altezzaPannelloClip", chosenClipHeight);
+        settings->setValue ("pannelloRidotto", detailCollapsed);
+        settings->saveIfNeeded();
+    }
+}
+
+void MainComponent::setUpHandles()
+{
+    browserHandle.getExtent = [this] { return browserWidth(); };
+    browserHandle.setExtent = [this] (int w)
+    {
+        chosenBrowserWidth = w;
+        chosenBrowserWidth = w > 0 ? browserWidth() : 0;
+        resized();
+        repaint();
+    };
+
+    detailHandle.getExtent = [this] { return targetDetailHeight(); };
+    detailHandle.setExtent = [this] (int h)
+    {
+        auto& chosen = detail == Detail::clip ? chosenClipHeight : chosenDeviceHeight;
+        chosen = h;
+        chosen = h > 0 ? targetDetailHeight() : 0;
+        detailAnimating = false;
+        resized();
+        repaint();
+    };
+
+    browserHandle.onFinished = detailHandle.onFinished = [this] { savePanelSizes(); };
+}
+
+void MainComponent::updateCollapseButton()
+{
+    collapseButton.setIcon (detailCollapsed ? icons::chevronUp() : icons::chevron (0));
+    collapseButton.setTooltip (detailCollapsed ? "Riapri il pannello in basso" : "Riduci il pannello in basso");
+}
+
+void MainComponent::setDetailCollapsed (bool shouldCollapse)
+{
+    if (shouldCollapse == detailCollapsed)
+        return;
+
+    startDetailAnimation();
+    detailCollapsed = shouldCollapse;
+    updateCollapseButton();
+    savePanelSizes();
+    setDetail (detail);
+}
+
+void MainComponent::openDetail (Detail d)
+{
+    setDetailCollapsed (false);
+    setDetail (d);
+}
+
+void MainComponent::startDetailAnimation()
+{
+    if (isShowing())
+    {
+        detailHeightNow = (float) getDetailHeight();
+        detailAnimating = true;
+    }
 }
 
 int MainComponent::getDetailHeight() const
@@ -761,17 +880,17 @@ void MainComponent::animateDetail()
 
 void MainComponent::setDetail (Detail d)
 {
-    if (isShowing() && d != detail)
-    {
-        detailHeightNow = (float) getDetailHeight();
-        detailAnimating = true;
-    }
+    if (d != detail)
+        startDetailAnimation();
 
     detail = d;
-    deviceChain.setVisible (d == Detail::devices);
-    pianoRoll.setVisible (d == Detail::clip && audioEditor.getClip() == nullptr);
-    audioEditor.setVisible (d == Detail::clip && audioEditor.getClip() != nullptr);
-    keyboard.setVisible (d == Detail::keyboard);
+
+    // Ridotto resta solo l'intestazione, con le schede che lo riaprono
+    const bool open = ! detailCollapsed;
+    deviceChain.setVisible (open && d == Detail::devices);
+    pianoRoll.setVisible (open && d == Detail::clip && audioEditor.getClip() == nullptr);
+    audioEditor.setVisible (open && d == Detail::clip && audioEditor.getClip() != nullptr);
+    keyboard.setVisible (open && d == Detail::keyboard);
     addDeviceButton.setVisible (d == Detail::devices);
     devicesTab.setToggleState (d == Detail::devices, juce::dontSendNotification);
     clipTab.setToggleState (d == Detail::clip, juce::dontSendNotification);
@@ -873,6 +992,14 @@ void MainComponent::timerCallback()
         statusText.clear();
 
     updateDiagnostics();
+
+    // Nome e colore della traccia nell'intestazione del pannello, anche se cambiano altrove
+    if (auto t = edit != nullptr ? sessionView.getSelectedTrack() : nullptr)
+        if (const auto shown = t->getName() + t->getColour().toString(); shown != detailTitleShown)
+        {
+            detailTitleShown = shown;
+            repaint (0, getHeight() - getDetailHeight() - statusBarHeight, getWidth(), detailHeaderHeight);
+        }
 
     // Barra informazioni: cosa si puo' fare dove sta il mouse
     hintText = hintUnderMouse (*this);
@@ -1195,8 +1322,9 @@ void MainComponent::showCommandPalette()
     add ("Guitar Studio: finestra compatta", {}, [this] { setView (TopBar::View::guitar); guitarView.showCompactWindow (true); });
     add ("Metronomo", {}, [this] { if (edit != nullptr) edit->clickTrackEnabled = ! edit->clickTrackEnabled.get(); });
     add ("Mostra o nascondi la tastiera", {}, [this] { keyboardButton.triggerClick(); });
-    add ("Mostra la catena di device", {}, [this] { setDetail (Detail::devices); });
-    add ("Mostra il piano roll della clip", {}, [this] { setDetail (Detail::clip); });
+    add ("Mostra la catena di device", {}, [this] { openDetail (Detail::devices); });
+    add ("Mostra il piano roll della clip", {}, [this] { openDetail (Detail::clip); });
+    add ("Riduci o riapri il pannello in basso", {}, [this] { setDetailCollapsed (! detailCollapsed); });
     add ("Nuovo progetto", "Ctrl+N", [this] { newProject(); });
     add ("Apri progetto", "Ctrl+O", [this] { openProject(); });
     add ("Salva", "Ctrl+S", [this] { save(); });
@@ -1256,17 +1384,6 @@ void MainComponent::insertDevice (const juce::PluginDescription& desc)
         return;
     }
 
-    // Prima del volume/pan e del misuratore, che restano in fondo alla catena.
-    int index = 0;
-
-    for (auto p : track->pluginList.getPlugins())
-    {
-        if (dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr || dynamic_cast<te::LevelMeterPlugin*> (p) != nullptr)
-            break;
-
-        ++index;
-    }
-
     edit->getUndoManager().beginNewTransaction ("Aggiungi " + desc.name);
 
     // Se e' scelta una catena di un rack, il device va li'
@@ -1275,7 +1392,8 @@ void MainComponent::insertDevice (const juce::PluginDescription& desc)
     if (! deviceChain.insertIntoTarget (plugin))
     {
         where = track->getName();
-        track->pluginList.insertPlugin (plugin, index, nullptr);
+        // Come trascinandolo sulla traccia: gli strumenti in testa, gli effetti in fondo
+        chain::insert (*track, plugin, { nullptr, 0, desc.isInstrument ? 0 : -1 });
     }
 
     if (auto external = dynamic_cast<te::ExternalPlugin*> (plugin.get());

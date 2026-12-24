@@ -2136,8 +2136,17 @@ void ArrangementView::mouseDoubleClick (const juce::MouseEvent& e)
         return;
     }
 
-    if (edit == nullptr || ! lanesArea().contains (e.getPosition()) || clipAt (e.getPosition()) != nullptr)
+    if (edit == nullptr || ! lanesArea().contains (e.getPosition()))
         return;
+
+    // Doppio clic su una clip: la apre nell'editor
+    if (clipAt (e.getPosition()) != nullptr)
+    {
+        if (onClipOpened)
+            onClipOpened();
+
+        return;
+    }
 
     if (auto t = trackAtY (e.y))
     {
