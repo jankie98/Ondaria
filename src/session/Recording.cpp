@@ -520,11 +520,13 @@ void Recorder::startArrangementRecordingSoon (std::function<void (juce::Result)>
 {
     // I messaggi arrivano in ordine: due giri lasciano passare gli aggiornamenti in coda e
     // quelli che ne nascono
+    ++pendingArrangementStarts;
     auto start = [weakThis = juce::WeakReference<Recorder> (this), onStarted = std::move (onStarted)]
     {
         if (weakThis == nullptr)
             return;
 
+        --weakThis->pendingArrangementStarts;
         if (weakThis->isRecording())
         {
             onStarted (juce::Result::fail ("C'e' gia' una registrazione in corso"));
@@ -755,14 +757,16 @@ Recorder::SlotRecordState Recorder::getSlotRecordState (te::ClipSlot& slot) cons
     return state;
 }
 
-void Recorder::stopAllSlotRecordings()
+juce::Result Recorder::stopAllSlotRecordings()
 {
     auto& transport = edit.getTransport();
     auto context = transport.getCurrentPlaybackContext();
 
     if (context == nullptr)
-        return;
+        return isRecording() ? juce::Result::fail ("Motore audio non disponibile durante la registrazione")
+                             : juce::Result::ok();
 
+    juce::StringArray errors;
     const auto end = context->getUnloopedPosition();
 
     for (auto inst : edit.getAllInputDevices())
@@ -781,13 +785,47 @@ void Recorder::stopAllSlotRecordings()
             params.markedRange = transport.getLoopRange();
 
             if (auto result = inst->stopRecording (params))
+            {
                 for (auto clip : *result)
                     if (clip != nullptr && clip->getClipSlot() != nullptr)
                         finishSlotClip (*clip, std::nullopt, false);
+            }
+            else
+            {
+                errors.add (result.error());
+            }
         }
     }
 
     removeIdleSlotTargets();
+    return errors.isEmpty() ? juce::Result::ok() : juce::Result::fail (errors.joinIntoString ("\n"));
+}
+
+juce::Result Recorder::finishForProjectChange()
+{
+    // Un avvio differito deve arrivare al motore prima di poter chiudere la presa.
+    if (pendingArrangementStarts > 0)
+        return juce::Result::fail ("Avvio della registrazione in corso. Riprova tra poco.");
+
+    if (! isRecording())
+    {
+        finishArrangementTake();
+        return juce::Result::ok();
+    }
+
+    if (auto slots = stopAllSlotRecordings(); slots.failed())
+        return slots;
+
+    auto& transport = edit.getTransport();
+    if (transport.isRecording())
+        transport.stopRecording (false);
+
+    // Non aspettare il timer: il salvataggio avviene nello stesso giro dei messaggi.
+    if (isRecording())
+        return juce::Result::fail ("Registrazione ancora in corso. Riprova tra poco.");
+
+    finishArrangementTake();
+    return juce::Result::ok();
 }
 
 bool Recorder::isRecording() const
