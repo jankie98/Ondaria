@@ -9,6 +9,7 @@
 #include "FreezeUI.h"
 #include "PluginBrowserComponent.h"
 #include "session/Chain.h"
+#include "session/Names.h"
 #include "session/Racks.h"
 
 /** Trascinare un device: nuovo, dal browser, o gia' in una catena, dalla sua scheda. */
@@ -34,7 +35,7 @@ struct DeviceDrag final : public juce::ReferenceCountedObject
                                        && description.fileOrIdentifier == PluginBrowserComponent::rackType;
     }
 
-    juce::String getName() const    { return plugin != nullptr ? plugin->getName() : description.name; }
+    juce::String getName() const    { return plugin != nullptr ? names::of (*plugin) : description.name; }
 
     /** Mette il device nel punto indicato, con una sola voce di annulla (aperta da qui se
         openTransaction). Il testo per la barra di stato dice com'e' andata. */
@@ -75,6 +76,7 @@ struct DeviceDrag final : public juce::ReferenceCountedObject
                 return "Impossibile creare " + name;
 
             chain::move (track, *rack, place);
+            added();
             return "Rack aggiunto a " + track.getName();
         }
 
@@ -86,6 +88,7 @@ struct DeviceDrag final : public juce::ReferenceCountedObject
         if (created == nullptr || ! chain::insert (track, created, place))
             return "Impossibile creare " + name;
 
+        added();
         return name + " aggiunto a " + track.getName();
     }
 
@@ -98,6 +101,14 @@ struct DeviceDrag final : public juce::ReferenceCountedObject
 
     juce::PluginDescription description;
     tracktion::Plugin::Ptr plugin;
+    std::function<void()> onAdded;      ///< chiamata quando un device nuovo e' entrato in una catena
+
+private:
+    void added() const
+    {
+        if (onAdded != nullptr)
+            onAdded();
+    }
 };
 
 } // namespace sonora

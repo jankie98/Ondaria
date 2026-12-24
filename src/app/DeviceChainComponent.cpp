@@ -40,7 +40,8 @@ namespace
 
     juce::String parameterLabel (te::AutomatableParameter& p)
     {
-        return p.automatableEditElement.getName() + ": " + p.getParameterName();
+        auto plugin = p.getPlugin();
+        return (plugin != nullptr ? names::of (*plugin) : p.automatableEditElement.getName()) + ": " + p.getParameterName();
     }
 
     juce::String percent (float v)
@@ -290,7 +291,7 @@ public:
 
         g.setColour (plugin->isEnabled() ? colours::text : colours::textDim);
         g.setFont (fonts::ui (13.0f, fonts::Weight::medium));
-        g.drawText (plugin->getName(), header.withTrimmedRight (6), juce::Justification::centredLeft, true);
+        g.drawText (names::of (*plugin), header.withTrimmedRight (6), juce::Justification::centredLeft, true);
 
         if (error.isNotEmpty())
         {
@@ -1342,7 +1343,7 @@ void DeviceChainComponent::shift (te::Plugin& p, int by)
     place.position += by > 0 ? 2 : -1;
 
     if (place.position >= 0)
-        undoable (p.edit, "Sposta " + p.getName(), [&] { chain::move (*track, p, place); });
+        undoable (p.edit, "Sposta " + names::of (p), [&] { chain::move (*track, p, place); });
 }
 
 int DeviceChainComponent::insertionIndex() const
@@ -1578,7 +1579,7 @@ juce::PopupMenu DeviceChainComponent::presetMenu (te::Plugin& p)
 
 void DeviceChainComponent::askPresetName (te::Plugin::Ptr plugin, const juce::String& initialName)
 {
-    auto* window = new juce::AlertWindow ("Salva preset", "Nome del preset per " + plugin->getName() + ":",
+    auto* window = new juce::AlertWindow ("Salva preset", "Nome del preset per " + names::of (*plugin) + ":",
                                           juce::MessageBoxIconType::NoIcon, this);
     window->addTextEditor ("nome", initialName);
     window->addButton ("Salva", 1, juce::KeyPress (juce::KeyPress::returnKey));
@@ -1669,7 +1670,7 @@ void DeviceChainComponent::groupSelection()
     for (auto p : chosen)
         if (racks::isRack (*p) || ! te::RackType::isPluginAllowed (p))
         {
-            status ("\"" + p->getName() + juce::String::fromUTF8 ("\" non pu\xc3\xb2 andare dentro un rack"));
+            status ("\"" + names::of (*p) + juce::String::fromUTF8 ("\" non pu\xc3\xb2 andare dentro un rack"));
             return;
         }
 

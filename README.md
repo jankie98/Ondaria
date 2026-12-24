@@ -58,7 +58,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 - **Effetti condivisi:** "+ Ritorno" nel mixer della Session crea un riverbero, un delay o un ritorno vuoto (A, B, ...), e ogni traccia prende una mandata per ciascuno. Le mandate partono dopo il fader, quindi seguono il volume della traccia.
 - **Barra superiore:** trasporto, posizione, tempo (trascina o doppio clic per scriverlo), metro, quantizzazione del lancio, loop, metronomo, undo/redo.
 - **Palette comandi (Ctrl+K):** cerca e avvia qualsiasi azione o aggiungi un device scrivendone il nome.
-- **Browser** con una sola ricerca e filtri (strumenti, effetti, plugin, campioni). I campioni si trascinano sugli slot, i device su una traccia, in un punto della catena o accanto alle tracce per farne una nuova.
+- **Browser** con una sola ricerca e filtri (strumenti, effetti, plugin, campioni). I device stanno in gruppi che si aprono e si chiudono, con in cima i preferiti (la stella accanto al nome) e gli ultimi cinque usati. I campioni si trascinano sugli slot, i device su una traccia, in un punto della catena o accanto alle tracce per farne una nuova.
 - **Catena di device** per traccia con le manopole dei primi parametri; ogni device si apre, si disattiva o si rimuove. Trascinando una scheda il device cambia posto, anche dentro o fuori da un rack o su un'altra traccia; in alternativa, "Sposta a sinistra/destra" dal clic destro.
 - **Device per la chitarra:** device nativi di Ondaria. Solo Overdrive e Ampli aggiungono latenza, 6 campioni l'uno a 48 kHz.
   - Gain: guadagno, scelta dei canali (una chitarra collegata al solo ingresso sinistro si sente al centro con "Sinistro"), fase, muto, meter di ingresso e uscita con spia CLIP.

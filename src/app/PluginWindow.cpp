@@ -5,6 +5,7 @@
 */
 
 #include "PluginWindow.h"
+#include "session/Names.h"
 
 namespace te = tracktion;
 
@@ -52,7 +53,7 @@ void ExternalPluginEditor::childBoundsChanged (juce::Component* c)
 
 //==============================================================================
 PluginWindow::PluginWindow (te::Plugin& p)
-    : DocumentWindow (p.getName(), juce::Colours::black, DocumentWindow::closeButton, false),
+    : DocumentWindow (names::of (p), juce::Colours::black, DocumentWindow::closeButton, false),
       plugin (p)
 {
     setUsingNativeTitleBar (true);
