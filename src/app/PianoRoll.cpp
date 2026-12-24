@@ -99,6 +99,7 @@ public:
     void reset()
     {
         selection.clear();
+        insertBeat = owner.clip != nullptr ? notes::getClipStart (*owner.clip) : 0_bp;
         viewStart = owner.clip != nullptr ? notes::getClipStart (*owner.clip).inBeats() : 0.0;
         fitWidth();
         fitNotes();
@@ -247,9 +248,28 @@ public:
 
         g.restoreState();
 
+        if (dragMode == DragMode::marquee && ! marquee.isEmpty())
+        {
+            g.setColour (colours::accent.withAlpha (0.14f));
+            g.fillRect (marquee);
+            g.setColour (colours::accent);
+            g.drawRect (marquee, 1);
+        }
+
         // Righello e corsia della velocity
         g.setColour (colours::divider);
         g.fillRect (keysWidth, rulerHeight - 1, getWidth() - keysWidth, 1);
+
+        // Il segno dove si incolla
+        if (const int x = xForBeat (insertBeat.inBeats()); x >= area.getX() && x <= area.getRight())
+        {
+            juce::Path mark;
+            mark.addTriangle ((float) x, (float) rulerHeight - 9.0f, (float) x, (float) rulerHeight - 1.0f, (float) x + 7.0f, (float) rulerHeight - 5.0f);
+            g.setColour (colours::accent);
+            g.fillPath (mark);
+            g.setColour (colours::accent.withAlpha (0.45f));
+            g.fillRect (x, area.getY(), 1, area.getHeight());
+        }
 
         auto vel = velocityArea();
         g.setColour (colours::panel);
@@ -301,6 +321,13 @@ public:
             return;
         }
 
+        if (pos.y < rulerHeight && pos.x >= keysWidth)
+        {
+            dragMode = DragMode::marker;
+            setInsertAt (pos.x);
+            return;
+        }
+
         if (! noteArea().contains (pos))
             return;
 
@@ -317,10 +344,16 @@ public:
 
             if (! isSelected (n))
             {
-                if (! e.mods.isShiftDown())
+                if (! e.mods.isShiftDown() && ! e.mods.isCommandDown())
                     selection.clear();
 
                 selection.push_back (n);
+            }
+            else if (e.mods.isShiftDown())
+            {
+                std::erase (selection, n);
+                repaint();
+                return;
             }
 
             activeNote = n;
@@ -333,8 +366,19 @@ public:
         }
         else
         {
-            if (e.mods.isPopupMenu())
+            if (e.mods.isPopupMenu() || e.mods.isShiftDown() || e.mods.isCommandDown())
+            {
+                beforeMarquee.clear();
+
+                if (e.mods.isCommandDown() && ! e.mods.isPopupMenu())
+                    beforeMarquee = selection;
+
+                selection = beforeMarquee;
+                marquee = {};
+                dragMode = DragMode::marquee;
+                repaint();
                 return;
+            }
 
             const auto start = notes::snapDown (beat, gridSize);
             auto added = notes::addNote (*c, pitch, start, lastLength);
@@ -370,8 +414,36 @@ public:
             return;
         }
 
+        if (dragMode == DragMode::marker)
+        {
+            setInsertAt (pos.x);
+            return;
+        }
+
+        if (dragMode == DragMode::marquee)
+        {
+            marquee = juce::Rectangle<int> (e.getMouseDownPosition(), pos).getIntersection (noteArea());
+            selection = beforeMarquee;
+
+            for (auto n : c->getSequence().getNotes())
+                if (! isSelected (n) && rectForNote (*n).intersects (marquee))
+                    selection.push_back (n);
+
+            repaint();
+            return;
+        }
+
         if (activeNote == nullptr || ! stillExists (activeNote))
             return;
+
+        // Ctrl: le note di partenza restano, si spostano delle copie
+        if (dragMode == DragMode::move && e.mods.isCommandDown() && ! dragCopied && e.getDistanceFromDragStart() >= 4)
+        {
+            dragCopied = true;
+
+            for (auto n : existingSelection())
+                notes::addNote (*c, n->getNoteNumber(), n->getStartBeat(), n->getLengthBeats(), n->getVelocity());
+        }
 
         const double deltaBeats = (double) e.getDistanceFromDragStartX() / pixelsPerBeat;
 
@@ -384,10 +456,7 @@ public:
 
             // Sposta tutte le selezionate della stessa quantita'.
             const auto activeShift = (dragStartBeat + beatShift) - activeNote->getStartBeat();
-
-            for (auto n : selection)
-                if (stillExists (n))
-                    notes::moveNote (*c, *n, n->getStartBeat() + activeShift, n->getNoteNumber() + pitchShift);
+            notes::moveNotes (*c, existingSelection(), activeShift, pitchShift);
 
             if (activeNote->getNoteNumber() != previewPitch)
             {
@@ -410,7 +479,10 @@ public:
         else if (dragMode == DragMode::resize)
         {
             auto end = notes::snapNearest (dragStartBeat + dragStartLength + te::BeatDuration::fromBeats (deltaBeats), gridSize);
-            notes::resizeNote (*c, *activeNote, end - activeNote->getStartBeat(), gridSize);
+            const auto change = juce::jmax (gridSize, end - activeNote->getStartBeat()) - activeNote->getLengthBeats();
+
+            for (auto n : existingSelection())
+                notes::resizeNote (*c, *n, n->getLengthBeats() + change, gridSize);
         }
 
         repaint();
@@ -427,6 +499,9 @@ public:
         previewPitch = -1;
         activeNote = nullptr;
         dragMode = DragMode::none;
+        dragCopied = false;
+        beforeMarquee.clear();
+        repaint();
     }
 
     void mouseDoubleClick (const juce::MouseEvent& e) override
@@ -495,20 +570,88 @@ public:
             return true;
         }
 
-        if (key == juce::KeyPress::upKey || key == juce::KeyPress::downKey)
-        {
-            const int shift = (key == juce::KeyPress::upKey ? 1 : -1) * (key.getModifiers().isShiftDown() ? 12 : 1);
-            c->edit.getUndoManager().beginNewTransaction ("Trasponi note");
+        const auto mods = key.getModifiers();
 
-            for (auto n : selection)
-                if (stillExists (n))
-                    notes::moveNote (*c, *n, n->getStartBeat(), n->getNoteNumber() + shift);
+        if (const bool vertical = key.isKeyCode (juce::KeyPress::upKey) || key.isKeyCode (juce::KeyPress::downKey);
+            vertical || key.isKeyCode (juce::KeyPress::leftKey) || key.isKeyCode (juce::KeyPress::rightKey))
+        {
+            const auto group = existingSelection();
+
+            if (group.empty() || mods.isCommandDown())
+                return false;
+
+            const int direction = key.isKeyCode (juce::KeyPress::upKey) || key.isKeyCode (juce::KeyPress::rightKey) ? 1 : -1;
+            c->edit.getUndoManager().beginNewTransaction (vertical ? "Trasponi note" : "Sposta note");
+
+            if (vertical)
+                notes::moveNotes (*c, group, {}, direction * (mods.isShiftDown() ? 12 : 1));
+            else
+                notes::moveNotes (*c, group, gridSize * (double) direction, 0);
 
             repaint();
             return true;
         }
 
-        if (key.getModifiers().isCommandDown() && (key.getKeyCode() == 'a' || key.getKeyCode() == 'A'))
+        if (key == juce::KeyPress::escapeKey && ! selection.empty())
+        {
+            selection.clear();
+            repaint();
+            return true;
+        }
+
+        if (! mods.isCommandDown() || mods.isShiftDown() || mods.isAltDown())
+            return false;
+
+        const auto code = juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) key.getKeyCode());
+
+        if (code == 'c' || code == 'x' || code == 'd')
+        {
+            const auto group = existingSelection();
+
+            if (group.empty())
+            {
+                owner.say ("Seleziona prima delle note: Shift+trascina nel vuoto, o Ctrl+A per tutte");
+                return true;
+            }
+
+            const auto phrase = notes::copyNotes (*c, group, gridSize);
+
+            if (code == 'd')
+            {
+                paste (phrase, phrase.origin + phrase.span, "Duplica note");
+                return true;
+            }
+
+            clipboard() = phrase;
+            insertBeat = phrase.origin + (code == 'c' ? phrase.span : 0_bd);
+
+            if (code == 'x')
+            {
+                c->edit.getUndoManager().beginNewTransaction ("Taglia note");
+
+                for (auto n : group)
+                    notes::deleteNote (*c, *n);
+
+                selection.clear();
+            }
+
+            owner.say (juce::String (phrase.notes.size()) + (phrase.notes.size() == 1 ? " nota copiata" : " note copiate")
+                       + ": Ctrl+V incolla al segno sul righello");
+            repaint();
+            return true;
+        }
+
+        if (code == 'v')
+        {
+            if (clipboard().isEmpty())
+                owner.say ("Non hai ancora copiato delle note");
+            else
+                paste (clipboard(), insertBeat, "Incolla note");
+
+            return true;
+        }
+
+        if (code == 'a')
         {
             selection.clear();
 
@@ -531,7 +674,53 @@ public:
     }
 
 private:
-    enum class DragMode { none, create, move, resize, velocity };
+    enum class DragMode { none, create, move, resize, velocity, marquee, marker };
+
+    /** Gli stessi appunti per ogni clip. */
+    static notes::Phrase& clipboard()
+    {
+        static notes::Phrase phrase;
+        return phrase;
+    }
+
+    std::vector<te::MidiNote*> existingSelection() const
+    {
+        std::vector<te::MidiNote*> result;
+
+        for (auto n : selection)
+            if (stillExists (n))
+                result.push_back (n);
+
+        return result;
+    }
+
+    void setInsertAt (int x)
+    {
+        insertBeat = juce::jmax (0_bp, notes::snapNearest (te::BeatPosition::fromBeats (beatForX (x)), gridSize));
+        repaint();
+    }
+
+    void paste (const notes::Phrase& phrase, te::BeatPosition at, const juce::String& name)
+    {
+        auto& c = *owner.clip;
+        c.edit.getUndoManager().beginNewTransaction (name);
+        int skipped = 0;
+        const auto added = notes::pasteNotes (c, phrase, at, &skipped);
+
+        if (! added.empty())
+        {
+            selection = added;
+            insertBeat = at + phrase.span;
+        }
+
+        if (skipped > 0)
+            owner.say (juce::String::fromUTF8 (added.empty()
+                                                   ? "Non c'\xc3\xa8 posto: allunga la clip con il pulsante delle battute"
+                                                   : "Alcune note finivano oltre la clip e sono rimaste fuori: allungala con il pulsante delle battute"));
+
+        repaint();
+    }
+
 
     PianoRoll& owner;
     int topPitch = 72, rowHeight = 12, previewPitch = -1;
@@ -541,6 +730,10 @@ private:
     te::BeatPosition dragStartBeat;
     te::BeatDuration dragStartLength, lastLength = te::BeatDuration::fromBeats (0.25);
     int dragStartPitch = 60;
+    te::BeatPosition insertBeat;
+    juce::Rectangle<int> marquee;
+    std::vector<te::MidiNote*> beforeMarquee;
+    bool dragCopied = false;
     std::unique_ptr<anim::PlayheadOverlay> playhead;
 
     static juce::Colour clipColourOf (te::MidiClip& c)
@@ -746,6 +939,24 @@ void PianoRoll::showLengthMenu()
         });
 
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&lengthButton));
+}
+
+void PianoRoll::say (const juce::String& s)
+{
+    if (onStatus)
+        onStatus (s);
+}
+
+juce::String PianoRoll::getHintAt (juce::Point<int> pos)
+{
+    if (clip == nullptr || ! grid->getBounds().contains (pos) || isFrozen())
+        return {};
+
+    if (pos.y < grid->getY() + rulerHeight)
+        return "Righello: clic per scegliere dove incollare le note (Ctrl+V)";
+
+    return juce::String::fromUTF8 ("Clic: nuova nota \xc2\xb7 Shift+trascina: seleziona \xc2\xb7 Ctrl+trascina una nota: la copia "
+                                   "\xc2\xb7 Ctrl+D duplica \xc2\xb7 Ctrl+rotella zoom");
 }
 
 void PianoRoll::paint (juce::Graphics& g)
