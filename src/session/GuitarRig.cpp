@@ -7,6 +7,7 @@
 #include "GuitarRig.h"
 #include "AudioInputs.h"
 #include "Presets.h"
+#include "ParameterEdit.h"
 #include "Racks.h"
 #include "Recording.h"
 #include "Session.h"
@@ -113,7 +114,18 @@ namespace
     {
         for (auto module : sound.getChildWithTagNameIterator (moduleTag))
         {
-            if (module->getStringAttribute ("type") != devices::AmpDevice::xmlTypeName || ! module->getBoolAttribute ("enabled", true))
+            if (! module->getBoolAttribute ("enabled", true))
+                continue;
+
+            if (module->getStringAttribute ("type") == devices::NamDevice::xmlTypeName)
+            {
+                auto gear = module->getChildByAttribute ("id", "namGear");
+
+                if (gear == nullptr || ! dsp::NamInfo::isPedal (gear->getStringAttribute ("text").toStdString()))
+                    return "NAM";
+            }
+
+            if (module->getStringAttribute ("type") != devices::AmpDevice::xmlTypeName)
                 continue;
 
             auto voice = module->getChildByAttribute ("id", "voice");
@@ -309,7 +321,7 @@ te::Plugin::Ptr addModule (te::AudioTrack& t, const juce::String& type)
 
     if (goesBeforeAmp (type))
         for (auto p : t.pluginList.getPlugins())
-            if (dynamic_cast<devices::AmpDevice*> (p) != nullptr)
+            if (isAmp (*p))
             {
                 index = t.pluginList.indexOf (p);
                 break;
@@ -317,6 +329,156 @@ te::Plugin::Ptr addModule (te::AudioTrack& t, const juce::String& type)
 
     t.pluginList.insertPlugin (plugin, index, nullptr);
     return plugin;
+}
+
+//==============================================================================
+bool isAmp (const te::Plugin& p)
+{
+    if (auto nam = dynamic_cast<const devices::NamDevice*> (&p))
+        return ! nam->isPedal();
+
+    return dynamic_cast<const devices::AmpDevice*> (&p) != nullptr;
+}
+
+te::Plugin* getAmp (te::AudioTrack& t)
+{
+    te::Plugin* first = nullptr;
+
+    for (auto p : getModules (t))
+    {
+        if (! isAmp (*p))
+            continue;
+
+        if (p->isEnabled())
+            return p;
+
+        if (first == nullptr)
+            first = p;
+    }
+
+    return first;
+}
+
+namespace
+{
+    template <typename Type>
+    Type* findFirst (te::AudioTrack& t)
+    {
+        for (auto p : getModules (t))
+            if (auto found = dynamic_cast<Type*> (p))
+                return found;
+
+        return nullptr;
+    }
+
+    void enable (te::Plugin& p, bool on)
+    {
+        if (p.isEnabled() != on)
+            p.setEnabled (on);
+    }
+
+    /** Lascia acceso solo l'ampli scelto. */
+    void enableOnly (te::AudioTrack& t, te::Plugin& amp)
+    {
+        for (auto p : getModules (t))
+            if (isAmp (*p))
+                enable (*p, p == &amp);
+    }
+}
+
+juce::Result useNamModel (te::AudioTrack& t, const juce::File& file, te::Plugin::Ptr* module)
+{
+    // Il file si legge prima in un device nuovo: solo allora si sa se e' un ampli o un pedale
+    te::Plugin::Ptr created = t.edit.getPluginCache().createNewPlugin (devices::NamDevice::xmlTypeName, {});
+    auto fresh = dynamic_cast<devices::NamDevice*> (created.get());
+
+    if (fresh == nullptr)
+        return juce::Result::fail ("Non riesco a creare il modulo NAM");
+
+    if (auto r = fresh->importModel (file); r.failed())
+        return r;
+
+    const bool pedal = fresh->isPedal();
+    devices::NamDevice* target = nullptr;
+
+    for (auto p : getModules (t))
+        if (auto nam = dynamic_cast<devices::NamDevice*> (p); nam != nullptr && nam->isPedal() == pedal && target == nullptr)
+            target = nam;
+
+    if (target != nullptr)
+    {
+        // Lo stesso modulo con un altro modello: manopole e automazioni restano, e il suono non si ferma
+        target->copyModelFrom (*fresh);
+    }
+    else
+    {
+        target = fresh;
+        auto old = getAmp (t);
+
+        // Il pedale va prima di tutti gli ampli, anche di quelli spenti: cosi' resta al suo posto se si cambia
+        if (pedal)
+            for (auto p : getModules (t))
+                if (isAmp (*p))
+                {
+                    old = p;
+                    break;
+                }
+
+        const auto cabinet = findFirst<devices::CabinetDevice> (t);
+        const int index = old != nullptr ? t.pluginList.indexOf (old) + (pedal ? 0 : 1)
+                        : cabinet != nullptr ? t.pluginList.indexOf (cabinet) : endOfModules (t);
+        t.pluginList.insertPlugin (created, index, nullptr);
+    }
+
+    if (module != nullptr)
+        *module = target;
+
+    if (pedal)
+    {
+        enable (*target, true);
+        return juce::Result::ok();
+    }
+
+    enableOnly (t, *target);
+
+    if (auto cabinet = findFirst<devices::CabinetDevice> (t))
+    {
+        if (target->includesCabinet())
+            enable (*cabinet, false);
+        else if (target->needsCabinet())
+            enable (*cabinet, true);
+    }
+
+    return juce::Result::ok();
+}
+
+void useBuiltInAmp (te::AudioTrack& t, int voice)
+{
+    const auto old = getAmp (t);
+    const auto nam = dynamic_cast<devices::NamDevice*> (old);
+    auto amp = findFirst<devices::AmpDevice> (t);
+
+    if (amp == nullptr)
+    {
+        auto created = t.edit.getPluginCache().createNewPlugin (devices::AmpDevice::xmlTypeName, {});
+        const auto cabinet = findFirst<devices::CabinetDevice> (t);
+        t.pluginList.insertPlugin (created, old != nullptr ? t.pluginList.indexOf (old)
+                                          : cabinet != nullptr ? t.pluginList.indexOf (cabinet) : endOfModules (t), nullptr);
+        amp = dynamic_cast<devices::AmpDevice*> (created.get());
+    }
+
+    if (amp == nullptr)
+        return;
+
+    // Un ampli senza cassa suona aspro: se l'aveva spenta il modello di prima, torna
+    if (nam != nullptr && nam->isEnabled() && nam->includesCabinet())
+        if (auto cabinet = findFirst<devices::CabinetDevice> (t))
+            enable (*cabinet, true);
+
+    enableOnly (t, *amp);
+    const float before = amp->voice.getCurrentExplicitValue();
+    amp->voice.setParameter ((float) voice, juce::sendNotification);
+    parameters::recordChange (amp->voice, before);
 }
 
 //==============================================================================
@@ -339,7 +501,7 @@ te::AutomatableParameter::Ptr getMainParameter (te::Plugin& p)
     static const std::pair<const char*, const char*> mains[] =
     {
         { devices::NoiseGateDevice::xmlTypeName, "threshold" }, { devices::OverdriveDevice::xmlTypeName, "drive" },
-        { devices::AmpDevice::xmlTypeName, "gain" },            { devices::CabinetDevice::xmlTypeName, "mic" },
+        { devices::NamDevice::xmlTypeName, "input" },          { devices::AmpDevice::xmlTypeName, "gain" },            { devices::CabinetDevice::xmlTypeName, "mic" },
         { devices::ChorusDevice::xmlTypeName, "mix" },          { devices::EchoDevice::xmlTypeName, "mix" },
         { devices::GainDevice::xmlTypeName, "gain" },           { te::CompressorPlugin::xmlTypeName, "threshold" },
         { te::ReverbPlugin::xmlTypeName, "wet level" },         { te::EqualiserPlugin::xmlTypeName, "Mid gain 1" }
@@ -356,6 +518,9 @@ juce::String getModuleSummary (te::Plugin& p)
 {
     if (auto amp = dynamic_cast<devices::AmpDevice*> (&p))
         return amp->voice.getCurrentValueAsString();
+
+    if (auto nam = dynamic_cast<devices::NamDevice*> (&p))
+        return nam->hasModel() ? nam->getModelName() : juce::String ("Nessun modello");
 
     if (auto cabinet = dynamic_cast<devices::CabinetDevice*> (&p))
         return cabinet->usesImported() && cabinet->getImportedName().isNotEmpty() ? cabinet->getImportedName()

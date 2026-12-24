@@ -88,6 +88,9 @@ private:
     void askSoundName();
     void saveSound (const juce::String& name, bool replace);
     void importCabinet();
+    void importModels();
+    void chooseModel (const juce::File&);
+    void showModelMenu (const juce::File&, juce::Point<int>);
     void addModule (const juce::String& type);
     void select (tracktion::Plugin*);
     void status (const juce::String&);
