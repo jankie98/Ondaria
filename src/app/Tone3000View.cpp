@@ -6,6 +6,8 @@
 
 #include "Tone3000View.h"
 
+#include <Tone3000Logos.h>
+
 namespace sonora
 {
 
@@ -137,20 +139,25 @@ void tones::drawAvatar (juce::Graphics& g, juce::Rectangle<float> r, const juce:
         g.fillAll (colours::outline.brighter (0.2f));
 }
 
+namespace
+{
+    void drawSvg (juce::Graphics& g, juce::Rectangle<float> r, const juce::Drawable* logo)
+    {
+        if (logo != nullptr)
+            logo->drawWithin (g, r, juce::RectanglePlacement::xLeft | juce::RectanglePlacement::yMid, 1.0f);
+    }
+}
+
 void tones::drawLogo (juce::Graphics& g, juce::Rectangle<float> r)
 {
-    g.setColour (colours::text);
-    g.setFont (fonts::ui (r.getHeight(), fonts::Weight::semibold));
-    g.drawText ("TONE3000", r.expanded (0.0f, 4.0f), juce::Justification::centredLeft);
+    static const auto logo = juce::Drawable::createFromImageData (Tone3000Logos::tone3000_svg, Tone3000Logos::tone3000_svgSize);
+    drawSvg (g, r, logo.get());
 }
 
 void tones::drawMark (juce::Graphics& g, juce::Rectangle<float> r)
 {
-    g.setColour (colours::text);
-    g.fillRoundedRectangle (r, 4.0f);
-    g.setColour (colours::background);
-    g.setFont (fonts::ui (10.5f, fonts::Weight::semibold));
-    g.drawText ("T3K", r, juce::Justification::centred);
+    static const auto logo = juce::Drawable::createFromImageData (Tone3000Logos::t3k_svg, Tone3000Logos::t3k_svgSize);
+    drawSvg (g, r, logo.get());
 }
 
 int tones::drawChips (juce::Graphics& g, juce::Rectangle<int> r, const juce::StringArray& names)
@@ -511,7 +518,7 @@ void ToneList::resized()
 {
     auto r = getLocalBounds().reduced (22, 18);
     auto header = r.removeFromTop (36);
-    logoArea = header.removeFromLeft (118).withSizeKeepingCentre (118, 19);
+    logoArea = header.removeFromLeft (132).withSizeKeepingCentre (132, 20);
     close.setBounds (header.removeFromRight (36));
     header.removeFromRight (10);
     browse.setBounds (header.removeFromRight (150));

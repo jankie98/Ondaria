@@ -44,7 +44,7 @@ namespace tones
     /** Il marchio intero, da mostrare per primo, e quello corto per gli spazi piccoli. */
     void drawLogo (juce::Graphics&, juce::Rectangle<float>);
     void drawMark (juce::Graphics&, juce::Rectangle<float>);
-    constexpr int markWidth = 30, markHeight = 16;
+    constexpr int markWidth = 41, markHeight = 14;
 
     /** Etichette in fila; ritorna quanto spazio hanno preso. */
     int drawChips (juce::Graphics&, juce::Rectangle<int>, const juce::StringArray&);

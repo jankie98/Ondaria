@@ -226,6 +226,15 @@ juce_add_binary_data (OndariaIcons
         resources/icons/ondaria-512.png)
 set_target_properties (OndariaIcons PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# Loghi di TONE3000 (vedi resources/tone3000/LEGGIMI.md)
+juce_add_binary_data (Tone3000Logos
+    HEADER_NAME Tone3000Logos.h
+    NAMESPACE Tone3000Logos
+    SOURCES
+        resources/tone3000/tone3000.svg
+        resources/tone3000/t3k.svg)
+set_target_properties (Tone3000Logos PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 #==============================================================================
 # Scanner dei plugin: processo separato che carica un solo file di plugin.
 juce_add_console_app (sonora-plugin-scanner PRODUCT_NAME "ondaria-plugin-scanner")
@@ -316,6 +325,7 @@ target_link_libraries (Sonora PRIVATE
     juce::juce_cryptography
     SonoraFonts
     OndariaIcons
+    Tone3000Logos
     tracktion::tracktion_core
     tracktion::tracktion_engine
     tracktion::tracktion_graph
