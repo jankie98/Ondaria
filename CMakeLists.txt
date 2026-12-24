@@ -97,7 +97,7 @@ function (sonora_configure_target target)
         JUCE_PLUGINHOST_LV2=1
         $<$<PLATFORM_ID:Linux>:JUCE_PLUGINHOST_LADSPA=1>
         $<$<BOOL:${SONORA_VST2_SDK_DIR}>:JUCE_PLUGINHOST_VST=1>
-        JUCE_USE_CURL=0
+        JUCE_LOAD_CURL_SYMBOLS_LAZILY=1
         JUCE_WEB_BROWSER=0
         JUCE_MODAL_LOOPS_PERMITTED=1
         JUCE_STRICT_REFCOUNTEDPOINTER=1
@@ -157,6 +157,8 @@ set (SONORA_SESSION_SOURCES
     src/session/NamLibrary.h
     src/session/PluginInstall.cpp
     src/session/PluginInstall.h
+    src/session/Tone3000.cpp
+    src/session/Tone3000.h
     src/session/Presets.cpp
     src/session/Presets.h
     src/session/Automation.cpp
@@ -230,6 +232,15 @@ juce_add_binary_data (OndariaIcons
         resources/icons/ondaria-512.png)
 set_target_properties (OndariaIcons PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# Loghi di TONE3000 (vedi resources/tone3000/LEGGIMI.md)
+juce_add_binary_data (Tone3000Logos
+    HEADER_NAME Tone3000Logos.h
+    NAMESPACE Tone3000Logos
+    SOURCES
+        resources/tone3000/tone3000.svg
+        resources/tone3000/t3k.svg)
+set_target_properties (Tone3000Logos PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 #==============================================================================
 # Scanner dei plugin: processo separato che carica un solo file di plugin.
 juce_add_console_app (sonora-plugin-scanner PRODUCT_NAME "ondaria-plugin-scanner")
@@ -250,7 +261,7 @@ juce_add_gui_app (Sonora
     ICON_BIG "${CMAKE_SOURCE_DIR}/resources/icons/ondaria-512.png"
     ICON_SMALL "${CMAKE_SOURCE_DIR}/resources/icons/ondaria-256.png"
     MICROPHONE_PERMISSION_ENABLED TRUE
-    NEEDS_CURL FALSE
+    NEEDS_CURL TRUE
     NEEDS_WEB_BROWSER FALSE)
 
 target_sources (Sonora PRIVATE
@@ -298,6 +309,8 @@ target_sources (Sonora PRIVATE
     src/app/SonoraBehaviour.h
     src/app/Theme.cpp
     src/app/Theme.h
+    src/app/Tone3000View.cpp
+    src/app/Tone3000View.h
     src/app/TopBar.cpp
     src/app/TopBar.h
     src/app/Widgets.cpp
@@ -314,10 +327,13 @@ target_compile_definitions (Sonora PRIVATE
     $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>
     $<$<PLATFORM_ID:Linux>:JUCE_JACK_CLIENT_NAME="Ondaria">)
 
+# TONE3000 vuole HTTPS: su Linux ci pensa libcurl, cercata solo quando serve
 target_link_libraries (Sonora PRIVATE
     ondaria-nam
+    juce::juce_cryptography
     SonoraFonts
     OndariaIcons
+    Tone3000Logos
     tracktion::tracktion_core
     tracktion::tracktion_engine
     tracktion::tracktion_graph

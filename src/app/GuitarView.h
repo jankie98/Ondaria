@@ -90,7 +90,15 @@ private:
     void importCabinet();
     void importModels();
     void chooseModel (const juce::File&);
+    void chooseCabinet (const juce::File&);
     void showModelMenu (const juce::File&, juce::Point<int>);
+    void browseTones (const juce::String& format, const juce::String& gears);
+    void chooseTone();
+    void welcomeToTones();
+    void showTones (bool);
+    void loadTone (const tone3000::Tone&, const tone3000::Model&, tracktion::Plugin* replacing = nullptr);
+    void toneFailed (const tone3000::Status&);
+    void updateVisibility();
     void addModule (const juce::String& type);
     void select (tracktion::Plugin*);
     void status (const juce::String&);
@@ -106,7 +114,15 @@ private:
     tracktion::Track::Ptr trackPtr;
     tracktion::AudioTrack* track = nullptr;         ///< lo stesso di trackPtr
 
+    // Prima di chi li usa: si distruggono per ultimi
+    tone3000::Client tones;
+    ToneImages toneImages;
+    juce::String toneFormat { "nam" }, toneGears;   ///< dell'ultima pagina da cui si e' sfogliato
+    bool showingTones = false;
+
     GuitarBrowser browser;
+    ToneList toneList;
+    ToneWelcome toneWelcome;
     IconButton previousButton, nextButton, saveButton, compactButton, liveButton;
     std::unique_ptr<SoundTitle> title;
     std::unique_ptr<TunerStrip> tuner;

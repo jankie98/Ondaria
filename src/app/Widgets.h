@@ -74,14 +74,37 @@ namespace icons
     Icon capture();
     Icon automation();
     Icon chevron (int direction);       ///< -1 sinistra, 1 destra, 0 giu'
+    Icon chevronUp();
     Icon headphones();
     Icon expand();                      ///< schermo intero
     Icon miniWindow();                  ///< finestra piccola
     Icon pin();
 
+    // Le tre viste
+    Icon session();                     ///< griglia di clip
+    Icon arrangement();                 ///< clip sfalsate sulla linea del tempo
+    Icon guitar();
+
+    // Menu laterale: sezioni e categorie
+    Icon star();
+    Icon clock();
+    Icon devices();
+    Icon plug();
+    Icon samples();
+    Icon amp();
+    Icon distortion();
+    Icon dynamics();
+    Icon equaliser();
+    Icon modulation();
+    Icon space();
+    Icon knob();
+
     /** Disegna un'icona nel rettangolo dato. */
     void draw (juce::Graphics&, const Icon&, juce::Rectangle<float>, juce::Colour);
 }
+
+/** Il logo di Ondaria, uguale all'icona dell'app (resources/icons/ondaria.svg). */
+void drawLogo (juce::Graphics&, juce::Rectangle<float>);
 
 //==============================================================================
 /** Pulsante piatto con icona: sfondo solo al passaggio del mouse o se attivo. */
@@ -90,6 +113,7 @@ class IconButton : public juce::Button
 public:
     IconButton (const juce::String& name, Icon icon);
 
+    void setIcon (Icon i)                           { icon = std::move (i); repaint(); }
     void setIconColour (juce::Colour c)             { iconColour = c; repaint(); }
     void setActiveColour (juce::Colour c)           { activeColour = c; repaint(); }
     void setDrawsBackground (bool b)                { drawsBackground = b; repaint(); }
@@ -103,6 +127,35 @@ private:
 };
 
 //==============================================================================
+/** Bordo di un pannello che si trascina per cambiarne la misura. Doppio clic: misura di partenza. */
+class ResizeHandle final : public juce::Component,
+                           public juce::SettableTooltipClient
+{
+public:
+    /** Il lato del pannello su cui sta la presa. */
+    enum class Edge { right, top };
+
+    explicit ResizeHandle (Edge);
+
+    std::function<int()> getExtent;
+    std::function<void (int)> setExtent;         ///< 0 = misura di partenza
+    std::function<void()> onFinished;
+
+    void paint (juce::Graphics&) override;
+    void mouseEnter (const juce::MouseEvent&) override          { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override           { repaint(); }
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+
+private:
+    const Edge edge;
+    int sizeAtStart = 0;
+    bool moved = false;
+};
+
+//==============================================================================
 /** Pulsante di testo piatto (es. "Session", "M", "S"), con stato attivo colorato. */
 class FlatButton : public juce::Button
 {
@@ -113,10 +166,14 @@ public:
     void setBaseColour (juce::Colour c)                              { baseColour = c; repaint(); }
     void setFontSize (float s)                                       { fontSize = s; repaint(); }
 
+    /** Icona davanti al testo; se il pulsante e' troppo stretto resta solo lei. */
+    void setIcon (Icon i)                                            { icon = std::move (i); repaint(); }
+
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
 private:
     float fontSize;
+    Icon icon;
     juce::Colour baseColour { juce::Colours::transparentBlack };
     juce::Colour onBackground { colours::hover }, onText { colours::text };
 };

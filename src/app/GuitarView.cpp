@@ -652,6 +652,7 @@ public:
         controls.clear();
         visualiser.reset();
         picture.reset();
+        tonePanel.reset();
         plugin = p;
         amp = dynamic_cast<devices::AmpDevice*> (p);
         nam = dynamic_cast<devices::NamDevice*> (p);
@@ -673,6 +674,14 @@ public:
         if (plugin == nullptr)
             return;
 
+        // Un suono di TONE3000 ha il suo pannello: se arriva o se ne va si ricostruisce
+        if (guitar::getSource (*plugin).isValid() != (tonePanel != nullptr))
+        {
+            const auto p = plugin;
+            setPlugin (nullptr);
+            setPlugin (p.get());
+        }
+
         for (auto& c : controls)
             c->refresh();
 
@@ -688,10 +697,13 @@ public:
         const bool on = plugin->isEnabled();
         power.setToggleState (on, juce::dontSendNotification);
 
-        if (const auto summary = guitar::getModuleSummary (*plugin) + (nam != nullptr ? nam->getProblem() : juce::String()); on != shownOn || summary != shownSummary)
+        if (const auto summary = guitar::getModuleSummary (*plugin) + (nam != nullptr ? nam->getProblem() : juce::String())
+                                       + juce::String (guitar::getSource (*plugin).model.id);
+            on != shownOn || summary != shownSummary)
         {
             shownOn = on;
             shownSummary = summary;
+            updateTone();
             repaint();
         }
     }
@@ -768,7 +780,7 @@ public:
         const int cellWidth = juce::jlimit (76, 104, r.getWidth() / juce::jmax (1, juce::jmin (count, 8)));
         const int perRow = juce::jmax (1, r.getWidth() / cellWidth);
         const int numRows = (count + perRow - 1) / perRow;
-        const bool hasPicture = visualiser != nullptr || picture != nullptr || hasGrille();
+        const bool hasPicture = visualiser != nullptr || picture != nullptr || tonePanel != nullptr || hasGrille();
         const int maxRow = juce::jmin (118, (hasPicture ? r.getHeight() * 6 / 10 : r.getHeight()) / juce::jmax (1, numRows));
         const int rowHeight = juce::jmax (64, maxRow);
         auto knobs = hasPicture ? r.removeFromBottom (juce::jmin (r.getHeight(), rowHeight * numRows)) : r;
@@ -805,6 +817,12 @@ public:
         if (picture != nullptr)
             picture->setVisible (room);
 
+        if (tonePanel != nullptr)
+        {
+            tonePanel->setVisible (room);
+            tonePanel->setBounds (r);
+        }
+
         if (visualiser != nullptr)
         {
             visualiser->setVisible (room);
@@ -813,7 +831,13 @@ public:
     }
 
 private:
-    bool hasGrille() const      { return amp != nullptr || nam != nullptr; }
+    bool hasGrille() const      { return (amp != nullptr || nam != nullptr) && tonePanel == nullptr; }
+
+    void updateTone()
+    {
+        if (tonePanel != nullptr)
+            tonePanel->setSource (guitar::getSource (*plugin), plugin->isEnabled(), nam != nullptr ? nam->getProblem() : juce::String());
+    }
 
     void build()
     {
@@ -854,6 +878,22 @@ private:
             for (auto p : { &nam->input, &nam->bass, &nam->mid, &nam->treble, &nam->level, &nam->normalise })
                 addControl (p);
 
+        if (guitar::getSource (*plugin).isValid())
+        {
+            tonePanel = std::make_unique<TonePanel> (view.tones, view.toneImages, colour);
+            tonePanel->onFailed = [this] (const tone3000::Status& s) { view.toneFailed (s); };
+            tonePanel->onModelChosen = [this] (const tone3000::Tone& t, const tone3000::Model& m)
+            {
+                if (view.canEdit())
+                    view.loadTone (t, m, plugin.get());
+            };
+            addAndMakeVisible (*tonePanel);
+            updateTone();
+
+            if (nam != nullptr)
+                return;
+        }
+
         if (hasGrille())
         {
             if (nam != nullptr && nam->isPedal())
@@ -884,7 +924,8 @@ private:
             addAndMakeVisible (*picture);
         }
 
-        visualiser = DeviceVisualiser::create (*plugin, colour);
+        if (tonePanel == nullptr)
+            visualiser = DeviceVisualiser::create (*plugin, colour);
 
         if (visualiser != nullptr)
             addAndMakeVisible (*visualiser);
@@ -944,6 +985,7 @@ private:
     std::vector<std::unique_ptr<ParameterControl>> controls;
     std::unique_ptr<DeviceVisualiser> visualiser;
     std::unique_ptr<CabinetPicture> picture;
+    std::unique_ptr<TonePanel> tonePanel;
     juce::Rectangle<int> titleArea, body, grille, voicesArea;
     juce::String shownSummary;
     bool shownOn = true;
@@ -1119,6 +1161,21 @@ private:
             g.setFont (fonts::mono (10.5f));
             g.drawText (guitar::getModuleSummary (*plugin), text.removeFromTop (16).reduced (4, 0), juce::Justification::centred, true);
 
+            if (auto& source = guitar::getSource (*plugin); source.isValid())
+            {
+                r.removeFromTop (juce::jmin (28, r.getHeight() / 3));
+
+                if (r.getHeight() >= 20)
+                    tones::drawPicture (g, r.reduced (10, 0).withTrimmedBottom (4).toFloat(), 5.0f, source.tone, strip.view.toneImages.get (source.tone.imageUrl, true));
+
+                // Per ultimi: nelle finestre basse l'immagine arriva fin qui
+                tones::drawMark (g, { 9.0f, 9.0f, (float) tones::markWidth, (float) tones::markHeight });
+                g.setColour (on ? colour : colours::outline.brighter (0.2f));
+                g.fillEllipse (powerDot());
+
+                return;
+            }
+
             if (main == nullptr || r.getHeight() < 40)
                 return;
 
@@ -1248,7 +1305,7 @@ private:
 
 //==============================================================================
 GuitarView::GuitarView (te::Engine& e)
-    : engine (e), browser (e),
+    : engine (e), tones (tone3000::Client::getDefaultConfig (e)), toneImages (tones), browser (e), toneList (tones, toneImages),
       previousButton ("Suono precedente", icons::chevron (-1)), nextButton ("Suono successivo", icons::chevron (1)),
       saveButton ("Salva il suono", icons::folder()),
       compactButton ("Finestra compatta: resta sopra alle altre", icons::miniWindow()),
@@ -1276,6 +1333,7 @@ GuitarView::GuitarView (te::Engine& e)
     browser.onImportModels = [this] { importModels(); };
     browser.onModelChosen = [this] (const juce::File& f) { chooseModel (f); };
     browser.onModelMenu = [this] (const juce::File& f, juce::Point<int> p) { showModelMenu (f, p); };
+    browser.onCabinetChosen = [this] (const juce::File& f) { chooseCabinet (f); };
     browser.onVoiceChosen = [this] (int voice)
     {
         if (! canEdit())
@@ -1288,6 +1346,18 @@ GuitarView::GuitarView (te::Engine& e)
     };
     browser.onStatus = [this] (const juce::String& s) { status (s); };
 
+    browser.setTonesAvailable (tones.isAvailable());
+    browser.onBrowseTones = [this] (const juce::String& format, const juce::String& gears) { browseTones (format, gears); };
+    browser.waiting.onReopen = [this] { tones.reopenBrowser(); };
+    browser.waiting.onCancel = [this] { tones.cancelChoosing(); browser.setWaiting (false); };
+    toneImages.onLoaded = [this] { repaint(); };
+    toneList.onBrowse = [this] { chooseTone(); };
+    toneList.onClose = [this] { showTones (false); };
+    toneList.onSignedOut = [this] { welcomeToTones(); };
+    toneList.onChosen = [this] (const tone3000::Tone& t) { loadTone (t, {}); };
+    toneWelcome.onClose = [this] { toneWelcome.setVisible (false); };
+    toneWelcome.onContinue = [this] { toneWelcome.setVisible (false); chooseTone(); };
+
     setup.onPlay = [this] (const GuitarPreferences& p) { play (p); };
     setup.onShowAudioSettings = [this] { if (onShowAudioSettings) onShowAudioSettings(); };
     recordBar.onStatus = [this] (const juce::String& s) { notice (s); };
@@ -1296,7 +1366,9 @@ GuitarView::GuitarView (te::Engine& e)
                                                             input.get(), output.get(), panel.get(), chain.get(), &recordBar })
         addAndMakeVisible (c);
 
+    addChildComponent (toneList);
     addChildComponent (setup);
+    addChildComponent (toneWelcome);
 
     // Un clic nel vuoto non deve portare la tastiera nella ricerca: spazio e Tab restano dell'app
     setWantsKeyboardFocus (true);
@@ -1434,9 +1506,7 @@ void GuitarView::trackChanged()
 
     const bool ready = track != nullptr && ! settingUp;
 
-    for (auto c : std::initializer_list<juce::Component*> { &previousButton, &nextButton, &saveButton, &compactButton, &liveButton, title.get(), tuner.get(),
-                                                            input.get(), output.get(), panel.get(), chain.get(), &recordBar, &browser })
-        c->setVisible (ready);
+    updateVisibility();
 
     if (! ready && edit != nullptr)
     {
@@ -1458,6 +1528,25 @@ void GuitarView::trackChanged()
 
     resized();
     repaint();
+}
+
+void GuitarView::updateVisibility()
+{
+    const bool ready = track != nullptr && ! settingUp;
+
+    if (! ready)
+    {
+        showingTones = false;
+        toneWelcome.setVisible (false);
+    }
+
+    for (auto c : std::initializer_list<juce::Component*> { &previousButton, &nextButton, &saveButton, &compactButton, &liveButton, title.get(), tuner.get(), &browser })
+        c->setVisible (ready);
+
+    for (auto c : std::initializer_list<juce::Component*> { input.get(), output.get(), panel.get(), chain.get(), &recordBar })
+        c->setVisible (ready && ! showingTones);
+
+    toneList.setVisible (ready && showingTones);
 }
 
 void GuitarView::play (const GuitarPreferences& p)
@@ -1760,34 +1849,25 @@ void GuitarView::importCabinet()
         if (c.getResult() == juce::File() || ! canEdit())
             return;
 
-        edit->getUndoManager().beginNewTransaction ("Importa cabinet");
-        devices::CabinetDevice* cabinet = nullptr;
-
-        for (auto p : guitar::getModules (*track))
-            if (cabinet == nullptr)
-                cabinet = dynamic_cast<devices::CabinetDevice*> (p);
-
-        te::Plugin::Ptr created;
-
-        if (cabinet == nullptr)
-        {
-            created = guitar::addModule (*track, devices::CabinetDevice::xmlTypeName);
-            cabinet = dynamic_cast<devices::CabinetDevice*> (created.get());
-        }
-
-        const auto r = cabinet->importImpulse (c.getResult());
-
-        if (r.failed() && created != nullptr)
-            created->deleteFromParent();
-
-        if (r.wasOk())
-        {
-            chain->refresh();
-            select (cabinet);
-        }
-
-        status (r.wasOk() ? "Cabinet importato: " + cabinet->getImportedName() : r.getErrorMessage());
+        chooseCabinet (c.getResult());
     });
+}
+
+void GuitarView::chooseCabinet (const juce::File& file)
+{
+    if (! canEdit())
+        return;
+
+    edit->getUndoManager().beginNewTransaction ("Importa cabinet");
+    te::Plugin::Ptr module;
+    const auto r = guitar::useCabinetFile (*track, file, &module);
+
+    if (r.failed())
+        return status (r.getErrorMessage());
+
+    chain->refresh();
+    select (module.get());
+    status ("Cabinet in uso: " + guitar::getModuleSummary (*module));
 }
 
 void GuitarView::chooseModel (const juce::File& file)
@@ -1806,7 +1886,7 @@ void GuitarView::chooseModel (const juce::File& file)
     select (module.get());
 
     auto& nam = dynamic_cast<devices::NamDevice&> (*module);
-    status (nam.getModelName() + (nam.includesCabinet() ? juce::String::fromUTF8 (": ha gi\xc3\xa0 la sua cassa, il cabinet \xc3\xa8 spento")
+    status (guitar::getModuleSummary (nam) + (nam.includesCabinet() ? juce::String::fromUTF8 (": ha gi\xc3\xa0 la sua cassa, il cabinet \xc3\xa8 spento")
                                    : nam.needsCabinet() || nam.isPedal() ? juce::String (" in uso")
                                    : juce::String::fromUTF8 (": il file non dice se la cassa \xc3\xa8 compresa. Se suona cupo, spegni il cabinet")));
 }
@@ -1838,6 +1918,105 @@ void GuitarView::importModels()
     });
 }
 
+//==============================================================================
+void GuitarView::browseTones (const juce::String& format, const juce::String& gears)
+{
+    toneFormat = format;
+    toneGears = gears;
+
+    if (tones.isSignedIn())
+        showTones (true);
+    else
+        welcomeToTones();
+}
+
+void GuitarView::welcomeToTones()
+{
+    showTones (false);
+    toneWelcome.setVisible (true);
+    toneWelcome.toFront (true);
+    toneWelcome.grabKeyboardFocus();
+}
+
+void GuitarView::showTones (bool show)
+{
+    showingTones = show;
+    updateVisibility();
+
+    if (show && toneList.isVisible())
+    {
+        toneList.open();
+        toneList.grabKeyboardFocus();
+    }
+}
+
+void GuitarView::chooseTone()
+{
+    browser.setWaiting (true);
+    tones.chooseInBrowser (toneFormat, toneGears, [safe = juce::Component::SafePointer (this)] (const tone3000::Status& s, const tone3000::Tone& tone)
+    {
+        // Annullata: se nel frattempo ne e' partita un'altra si aspetta quella
+        if (safe == nullptr || (s.cancelled && safe->tones.isChoosing()))
+            return;
+
+        safe->browser.setWaiting (false);
+
+        if (! s.ok())
+            return safe->toneFailed (s);
+
+        if (auto window = safe->getTopLevelComponent())
+            window->toFront (true);
+
+        safe->loadTone (tone, {});
+    });
+}
+
+void GuitarView::toneFailed (const tone3000::Status& s)
+{
+    if (s.signedOut)
+    {
+        notice (juce::String::fromUTF8 ("L'accesso a TONE3000 \xc3\xa8 scaduto: rifallo per continuare"));
+        welcomeToTones();
+    }
+    else if (s.error.isNotEmpty())
+    {
+        notice (s.error);
+    }
+}
+
+void GuitarView::loadTone (const tone3000::Tone& tone, const tone3000::Model& model, te::Plugin* replacing)
+{
+    toneList.setLoading (tone.id);
+    status ("Scarico " + tone.title + " di " + tone.creator.name + " da TONE3000...");
+    tones.download (tone, model, [safe = juce::Component::SafePointer (this), tone, module = te::Plugin::Ptr (replacing)] (const tone3000::Status& s, const juce::File& file)
+    {
+        if (safe == nullptr)
+            return;
+
+        safe->toneList.setLoading (0);
+
+        if (! s.ok())
+            return safe->toneFailed (s);
+
+        safe->browser.rebuild();
+
+        if (module == nullptr)
+        {
+            safe->showTones (false);
+            tone.isCabinet() ? safe->chooseCabinet (file) : safe->chooseModel (file);
+            return;
+        }
+
+        // Un altro modello dello stesso suono: cambia solo il modulo da cui e' stato chiesto
+        if (! safe->canEdit() || ! guitar::getModules (*safe->track).contains (module.get()))
+            return;
+
+        safe->edit->getUndoManager().beginNewTransaction ("Modello di " + tone.title);
+        const auto r = guitar::replaceFile (*module, file);
+        safe->status (r.wasOk() ? tone.title + ": " + guitar::getSource (*module).model.name : r.getErrorMessage());
+    });
+}
+
 void GuitarView::showModelMenu (const juce::File& file, juce::Point<int> position)
 {
     juce::PopupMenu m;
@@ -1847,7 +2026,7 @@ void GuitarView::showModelMenu (const juce::File& file, juce::Point<int> positio
         ask ("Togliere il modello?", "\"" + file.getFileNameWithoutExtension() + juce::String::fromUTF8 ("\" non sar\xc3\xa0 pi\xc3\xb9 in elenco. "
                                                                                  "Progetti e suoni che lo usano non cambiano."), "Togli", [this, file]
         {
-            const bool done = file.moveToTrash() || file.deleteFile();
+            const bool done = namlibrary::remove (file);
             browser.rebuild();
             status (done ? "Modello tolto: " + file.getFileNameWithoutExtension() : "Non riesco a eliminare " + file.getFullPathName());
         });
@@ -1877,6 +2056,7 @@ void GuitarView::resized()
 {
     auto r = getLocalBounds();
     setup.setBounds (r);
+    toneWelcome.setBounds (r.withTrimmedLeft (metrics::browserWidth));
     browser.setBounds (r.removeFromLeft (metrics::browserWidth));
 
     r.reduce (16, 14);
@@ -1898,6 +2078,7 @@ void GuitarView::resized()
     tuner->setBounds (header.removeFromRight (juce::jmin (348, header.getWidth() - 8)));
 
     r.removeFromTop (gap);
+    toneList.setBounds (r);
     recordBar.setBounds (r.removeFromBottom (juce::jmin (recordHeight, r.getHeight() / 6)));
     r.removeFromBottom (gap);
     chain->setBounds (r.removeFromBottom (juce::jmin (chainHeight, r.getHeight() / 4)));

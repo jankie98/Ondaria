@@ -21,6 +21,7 @@ struct Model
     juce::String name;
     juce::String detail;            ///< "Ampli", "Ampli e cassa", "Pedale", o il tipo di suono
     bool isPedal = false;
+    bool fromTone3000 = false;
 };
 
 juce::File getFolder (tracktion::Engine&);
@@ -34,6 +35,19 @@ struct ImportResult
     std::vector<juce::File> files;      ///< i modelli arrivati in libreria (o che c'erano gia')
     juce::StringArray rejected;         ///< i nomi dei file che non sono modelli
 };
+
+/** Le casse (IR) scaricate, in ordine alfabetico. Stanno in una cartella loro. */
+juce::File getCabinetsFolder (tracktion::Engine&);
+std::vector<Model> getCabinets (tracktion::Engine&);
+
+/** Mette dei dati in una cartella: gli stessi non si copiano due volte, e dati diversi con lo
+    stesso nome non sostituiscono quelli di prima. source, se c'e', resta accanto (vedi
+    tone3000::readSource). File non valido se non riesce a scrivere. */
+juce::File store (const juce::File& folder, const juce::String& name, const juce::String& extension,
+                  const juce::MemoryBlock& data, const juce::String& source = {});
+
+/** Elimina un file della libreria, con la sua origine. */
+bool remove (const juce::File&);
 
 /** Copia nella libreria dei file .nam, o quelli dentro a un archivio .zip. */
 ImportResult import (tracktion::Engine&, const juce::Array<juce::File>&);

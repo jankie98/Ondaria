@@ -34,7 +34,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Dissolvenze: sulle clip audio trascina gli angoli in alto.
   - "Unisci" mette insieme le clip vicine di una traccia. Con l'audio scrive un file nuovo nella cartella `Unite` accanto al progetto e lascia intatti quelli di partenza.
   - Incolla e dividi lavorano alla testina; gli appunti valgono anche in un altro progetto. Trascina file audio o MIDI dal browser o dal sistema per importarli nel punto giusto.
-  - Clic sul righello o nel vuoto di una corsia per spostare la testina, Shift+trascina per impostare il loop. Ctrl+rotella per lo zoom, "Adatta" per vedere tutto il brano.
+  - Clic sul righello o nel vuoto di una corsia per spostare la testina, Shift+trascina per impostare il loop. Ctrl+rotella per lo zoom, Shift+rotella o la barra sotto le tracce per scorrere il brano, "Adatta" per vedere tutto il brano.
   - L'intestazione di ogni traccia ha nome (doppio clic per cambiarlo), ingresso o tipo, M, S, arma e volume; il clic destro aggiunge colore, automazioni, congela ed elimina. Il Master resta sempre in vista in fondo.
   - Se una traccia sta suonando le clip della session, il pulsante "Torna all'arrangement" la riporta alla linea del tempo.
 - **Registrazione:**
@@ -59,7 +59,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 - **Effetti condivisi:** "+ Ritorno" nel mixer della Session crea un riverbero, un delay o un ritorno vuoto (A, B, ...), e ogni traccia prende una mandata per ciascuno. Le mandate partono dopo il fader, quindi seguono il volume della traccia.
 - **Barra superiore:** trasporto, posizione, tempo (trascina o doppio clic per scriverlo), metro, quantizzazione del lancio, loop, metronomo, undo/redo.
 - **Palette comandi (Ctrl+K):** cerca e avvia qualsiasi azione o aggiungi un device scrivendone il nome.
-- **Browser** con una sola ricerca e filtri (strumenti, effetti, plugin, campioni). I device stanno in gruppi che si aprono e si chiudono, con in cima i preferiti (la stella accanto al nome) e gli ultimi cinque usati. I campioni si trascinano sugli slot, i device su una traccia, in un punto della catena o accanto alle tracce per farne una nuova.
+- **Menu laterale** con una ricerca e quattro sezioni: Preferiti (quelli con la stella e gli ultimi cinque usati), Device per categoria, Plugin per tipo o per marca, Campioni divisi per cartella. I gruppi si aprono e si chiudono, e la ricerca guarda in tutte le sezioni. I campioni si trascinano sugli slot, i device su una traccia, in un punto della catena o accanto alle tracce per farne una nuova.
 - **Catena di device** per traccia con le manopole dei primi parametri; ogni device si apre, si disattiva o si rimuove. Trascinando una scheda il device cambia posto, anche dentro o fuori da un rack o su un'altra traccia; in alternativa, "Sposta a sinistra/destra" dal clic destro.
 - **Device per la chitarra:** device nativi di Ondaria. Solo Overdrive e Ampli aggiungono latenza, 6 campioni l'uno a 48 kHz.
   - Gain: guadagno, scelta dei canali (una chitarra collegata al solo ingresso sinistro si sente al centro con "Sinistro"), fase, muto, meter di ingresso e uscita con spia CLIP.
@@ -73,7 +73,8 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 - **Guitar Studio** (terza vista, Tab per cambiare): una traccia "Chitarra" con la catena già pronta.
   - Ingresso con meter, consiglio sul livello e trim (vale per l'ingresso della scheda e viene prima di tutto, registrazione compresa); accordatore sempre in vista; ritardo stimato di scheda e plugin; un avviso quando Ascolto è spento.
   - Catena a schede: clic per aprire un modulo in grande, clic sul punto per accenderlo o spegnerlo, trascina per cambiare l'ordine. Il microfono davanti alla cassa si trascina.
-  - Ampli NAM: "Importa modelli NAM" copia file `.nam` o archivi `.zip` nella libreria, uguale per tutti i progetti; un clic li suona. Se il file dice che la cassa è già compresa il cabinet si spegne da solo; i pedali catturati vanno prima dell'ampli. Ondaria non contiene modelli: si trovano per esempio su [TONE3000](https://www.tone3000.com), ognuno con la sua licenza.
+  - Ampli NAM: "Importa modelli NAM" copia file `.nam` o archivi `.zip` nella libreria, uguale per tutti i progetti; un clic li suona. Se il file dice che la cassa è già compresa il cabinet si spegne da solo; i pedali catturati vanno prima dell'ampli. Ondaria non contiene modelli.
+  - TONE3000: "Sfoglia TONE3000" apre il catalogo di [TONE3000](https://www.tone3000.com) nel browser. Si sceglie lì un ampli, un pedale o una cassa, e Ondaria lo scarica e lo mette nella catena, con immagine, creatore, licenza e gli altri modelli dello stesso suono. Dopo il primo accesso si trovano qui anche i preferiti, gli scaricati e le novità. Serve un account TONE3000, e ogni suono ha la licenza di chi l'ha fatto. Powered by TONE3000.
   - Suoni: sette di partenza allo stesso volume, più i tuoi (tutta la catena, IR compresa) in file `.ondasuono` da scambiare tra progetti.
   - Primo avvio in quattro scelte: ingresso, livello, suono, cuffie o casse. "Suona" accende sempre l'ascolto: con le casse parte basso (-24 dB), per evitare i fischi. Ricorda le scelte per i progetti nuovi e si rivede dal menu del suono.
   - Registrazione: solo la chitarra pulita (DI), solo il suono finito, o entrambi su due tracce allineate; la presa finita non raddoppia la DI. Rifare una presa silenzia quella di prima, senza cancellarla.
@@ -84,6 +85,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 - **Manopole uguali per tutti i device e i plugin:** Maiusc per la regolazione fine, doppio clic per il valore iniziale (segnato da un puntino), rotella, clic sul numero per scriverlo. Ctrl+Z annulla anche i movimenti delle manopole.
 - **Preset dei device:** la cartella nell'intestazione del device (o il clic destro) salva le impostazioni con un nome e le richiama in qualsiasi progetto. "Valori iniziali" riporta tutto com'era all'inizio, e Ctrl+Z annulla in un colpo solo. Valgono per i device di Ondaria e per quelli integrati; i plugin esterni usano i loro. Ogni preset è un piccolo file, quindi si copia e si condivide.
 - **Device che si vedono:** l'EQ mostra la sua curva con un punto per banda da trascinare (rotella per la larghezza, doppio clic per azzerare), il filtro la curva con la frequenza di taglio, il compressore la curva ingresso/uscita con la soglia da trascinare. Delay, riverbero, chorus, phaser e synth mostrano ripetizioni, coda, LFO in movimento e inviluppo.
+- **Pannelli a misura:** trascina il bordo del browser o quello del pannello in basso per cambiarne la misura, doppio clic per tornare a quella di partenza. La catena di device e l'editor delle clip ricordano ognuno la propria altezza. La freccia a destra nell'intestazione riduce il pannello in basso alla sola barra; le schede Device e Clip lo riaprono. Le misure restano al riavvio.
 - **Animazioni e colore:** la testina scorre fluida in arrangement e piano roll, le clip si illuminano quando partono e pulsano a tempo, i pannelli si aprono con una transizione morbida. Il colore della traccia segue la traccia ovunque: intestazioni, fader, mixer, device e corsie. I meter tengono il picco per un attimo prima di farlo scendere.
 - **Progetti:** nuovo, apri, salva, salva con nome. Ogni modifica si annulla con Ctrl+Z.
 - **Export (Ctrl+Shift+R):** il brano intero o solo il loop diventa un file WAV (16, 24 o 32 bit float), FLAC, MP3 (192-320 kb/s) o Ogg Vorbis, a 44.1, 48 o 96 kHz. Con "Stem" esce un file per ogni traccia con clip, numerato e allineato all'inizio del brano, pronto da importare altrove. Si può normalizzare il picco a -0.3 dB e lasciar finire riverberi e delay oltre la fine. Il render gira in sottofondo con la sua barra di avanzamento. L'MP3 usa la libreria LAME del sistema: su Arch `pacman -S lame`, su Windows `libmp3lame.dll` accanto al programma.
@@ -163,7 +165,8 @@ cd ondaria
 ```bash
 sudo apt install ninja-build libasound2-dev libjack-jackd2-dev ladspa-sdk libfreetype-dev \
   libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
-  libxrandr-dev libxrender-dev libxi-dev libglu1-mesa-dev mesa-common-dev libgl-dev
+  libxrandr-dev libxrender-dev libxi-dev libglu1-mesa-dev mesa-common-dev libgl-dev \
+  libcurl4-openssl-dev
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./build/Sonora_artefacts/Release/Ondaria

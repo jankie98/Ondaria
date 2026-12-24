@@ -13,6 +13,8 @@
 #include "Session.h"
 #include "devices/AmpDevices.h"
 
+#include <map>
+
 namespace te = tracktion;
 
 namespace sonora::guitar
@@ -395,7 +397,7 @@ juce::Result useNamModel (te::AudioTrack& t, const juce::File& file, te::Plugin:
     if (fresh == nullptr)
         return juce::Result::fail ("Non riesco a creare il modulo NAM");
 
-    if (auto r = fresh->importModel (file); r.failed())
+    if (auto r = replaceFile (*fresh, file); r.failed())
         return r;
 
     const bool pedal = fresh->isPedal();
@@ -450,6 +452,68 @@ juce::Result useNamModel (te::AudioTrack& t, const juce::File& file, te::Plugin:
     }
 
     return juce::Result::ok();
+}
+
+juce::Result useCabinetFile (te::AudioTrack& t, const juce::File& file, te::Plugin::Ptr* module)
+{
+    auto cabinet = findFirst<devices::CabinetDevice> (t);
+    te::Plugin::Ptr created;
+
+    if (cabinet == nullptr)
+    {
+        created = addModule (t, devices::CabinetDevice::xmlTypeName);
+        cabinet = dynamic_cast<devices::CabinetDevice*> (created.get());
+
+        if (cabinet == nullptr)
+            return juce::Result::fail ("Non riesco a creare il cabinet");
+    }
+
+    if (auto r = replaceFile (*cabinet, file); r.failed())
+    {
+        if (created != nullptr)
+            created->deleteFromParent();
+
+        return r;
+    }
+
+    enable (*cabinet, true);
+
+    if (module != nullptr)
+        *module = cabinet;
+
+    return juce::Result::ok();
+}
+
+juce::Result replaceFile (te::Plugin& p, const juce::File& file)
+{
+    const auto source = tone3000::readSource (file);
+
+    if (auto nam = dynamic_cast<devices::NamDevice*> (&p))
+        return nam->importModel (file, source, tone3000::Source::fromJson (source).getNamGear());
+
+    if (auto cabinet = dynamic_cast<devices::CabinetDevice*> (&p))
+        return cabinet->importImpulse (file, source);
+
+    return juce::Result::fail ("Questo modulo non usa file");
+}
+
+const tone3000::Source& getSource (const te::Plugin& p)
+{
+    static std::map<juce::String, tone3000::Source> read;     // si chiede a ogni ridisegno
+    juce::String json;
+
+    if (auto nam = dynamic_cast<const devices::NamDevice*> (&p))
+        json = nam->getSource();
+    else if (auto cabinet = dynamic_cast<const devices::CabinetDevice*> (&p); cabinet != nullptr && cabinet->usesImported())
+        json = cabinet->getSource();
+
+    if (auto found = read.find (json); found != read.end())
+        return found->second;
+
+    if (read.size() > 100)
+        read.clear();
+
+    return read[json] = tone3000::Source::fromJson (json);
 }
 
 void useBuiltInAmp (te::AudioTrack& t, int voice)
@@ -518,6 +582,9 @@ juce::String getModuleSummary (te::Plugin& p)
 {
     if (auto amp = dynamic_cast<devices::AmpDevice*> (&p))
         return amp->voice.getCurrentValueAsString();
+
+    if (auto& source = getSource (p); source.isValid())
+        return source.tone.title;
 
     if (auto nam = dynamic_cast<devices::NamDevice*> (&p))
         return nam->hasModel() ? nam->getModelName() : juce::String ("Nessun modello");

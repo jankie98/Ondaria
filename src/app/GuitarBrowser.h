@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "Tone3000View.h"
 #include "Widgets.h"
 #include "session/GuitarRig.h"
 #include "session/NamLibrary.h"
@@ -36,7 +37,17 @@ public:
     std::function<void()> onImportCabinet, onImportModels;
     std::function<void (const juce::File&)> onModelChosen;
     std::function<void (const juce::File&, juce::Point<int> screenPosition)> onModelMenu;
+    std::function<void (const juce::File&)> onCabinetChosen;
     std::function<void (int voice)> onVoiceChosen;
+
+    /** "Sfoglia TONE3000", con il formato e i tipi che servono alla pagina aperta. Il pulsante
+        c'e' solo se questa copia di Ondaria si puo' collegare. */
+    std::function<void (const juce::String& format, const juce::String& gears)> onBrowseTones;
+    void setTonesAvailable (bool);
+
+    /** Mostra che si sta scegliendo nel browser. */
+    void setWaiting (bool);
+    ToneWaiting waiting;
     std::function<void (const juce::String&)> onStatus;
 
     /** Tutti i suoni nell'ordine della lista, senza il filtro della ricerca. */
@@ -58,6 +69,7 @@ private:
         std::function<void()> action {};
         std::function<bool()> isCurrent {};
         juce::File model {};
+        bool fromTone3000 = false;
     };
 
     int getNumRows() override                   { return (int) rows.size(); }
@@ -81,7 +93,8 @@ private:
     juce::TextEditor search;
     juce::OwnedArray<FlatButton> chips;
     juce::ListBox list;
-    FlatButton importButton { {}, 12.0f };
+    FlatButton importButton { {}, 12.0f }, tonesButton { "Sfoglia TONE3000", 13.0f };
+    bool tonesAvailable = false;
     juce::String lastState;
 };
 

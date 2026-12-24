@@ -91,6 +91,13 @@ private:
 
     enum class Detail { devices, clip, keyboard };
     void setDetail (Detail);
+    void openDetail (Detail);                   ///< come setDetail, e riapre il pannello se e' ridotto
+    void setDetailCollapsed (bool);
+    void startDetailAnimation();
+    void updateCollapseButton();
+    void loadPanelSizes();
+    void savePanelSizes();
+    void setUpHandles();
     std::function<void (tracktion::Clip*)> showClip;
     int getDetailHeight() const;
     int targetDetailHeight() const;
@@ -143,6 +150,8 @@ private:
     AudioSettingsPanel audioSettings { engine };
 
     IconButton keyboardButton { "Tastiera MIDI su schermo", icons::keyboard() };
+    IconButton collapseButton { "Riduci il pannello", icons::chevron (0) };
+    ResizeHandle browserHandle { ResizeHandle::Edge::right }, detailHandle { ResizeHandle::Edge::top };
     FlatButton addDeviceButton { "+ Aggiungi device", 12.0f };
     juce::MidiKeyboardState keyboardState;
     juce::MidiKeyboardComponent keyboard { keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard };
@@ -152,6 +161,11 @@ private:
     juce::uint32 statusTime = 0;
     bool asking = false;
     TopBar::View view = TopBar::View::session;
+
+    // Misure scelte trascinando i bordi: 0 = quella di partenza
+    int chosenBrowserWidth = 0, chosenDeviceHeight = 0, chosenClipHeight = 0;
+    bool detailCollapsed = false;
+    juce::String detailTitleShown;
 
     // Altezza del pannello dettaglio mentre scorre verso quella nuova
     float detailHeightNow = 0.0f;

@@ -8,6 +8,7 @@
 #include "Theme.h"
 #include "devices/AmpDevices.h"
 #include "devices/NamDevice.h"
+#include "session/GuitarRig.h"
 
 namespace te = tracktion;
 
@@ -199,12 +200,14 @@ public:
         auto r = plotArea();
         auto line = r.removeFromBottom (15.0f);
         const auto problem = error.isNotEmpty() ? error : device.getProblem();
+        const auto& source = guitar::getSource (device);
+        const auto about = source.isValid() ? source.tone.creator.name + ", TONE3000" : device.getAbout();
         g.setColour (device.hasModel() ? colour : colours::textDim);
         g.setFont (fonts::ui (15.0f, fonts::Weight::semibold));
         g.drawFittedText (device.hasModel() ? device.getModelName() : juce::String ("Nessun modello"), r.toNearestInt(), juce::Justification::centred, 2, 0.7f);
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.setColour (problem.isNotEmpty() ? colours::warning : isMouseOver() ? colours::text : colours::textMid);
-        g.drawText (problem.isNotEmpty() ? problem : device.getAbout().isNotEmpty() && ! isMouseOver() ? device.getAbout() : juce::String ("Importa un .nam..."),
+        g.drawText (problem.isNotEmpty() ? problem : about.isNotEmpty() && ! isMouseOver() ? about : juce::String ("Importa un .nam..."),
                     line, juce::Justification::centredLeft, true);
     }
 
@@ -262,6 +265,8 @@ public:
         auto r = plotArea();
         auto line = r.removeFromBottom (15.0f);
         const bool missing = device.usesImported() && name.isEmpty();
+        const auto& source = guitar::getSource (device);
+        const auto credit = source.isValid() ? " di " + source.tone.creator.name + ", TONE3000" : juce::String();
 
         if (! missing)
             drawResponse (g, r, colour, -36.0f, 12.0f, [this] (double hz) { return juce::Decibels::gainToDecibels (device.getMagnitude (hz)); });
@@ -270,7 +275,7 @@ public:
         g.setColour (isMouseOver() ? colours::text : missing ? colours::warning : colours::textMid);
         g.drawText (error.isNotEmpty() ? error
                      : missing ? juce::String ("Scegli un file IR: ora suona senza cassa")
-                     : device.usesImported() ? name : juce::String ("Importa un'IR..."),
+                     : device.usesImported() ? name + credit : juce::String ("Importa un'IR..."),
                     line, juce::Justification::centredLeft, true);
     }
 

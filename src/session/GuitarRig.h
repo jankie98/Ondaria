@@ -9,6 +9,7 @@
 #include <tracktion_engine/tracktion_engine.h>
 
 #include "Recording.h"
+#include "Tone3000.h"
 #include "devices/GuitarDevices.h"
 #include "devices/NamDevice.h"
 
@@ -51,6 +52,16 @@ tracktion::Plugin::Ptr addModule (tracktion::AudioTrack&, const juce::String& ty
     dice che la cassa c'e' gia' il cabinet si spegne, se dice che manca si accende. module e'
     il modulo che lo suona. Se il file non va bene non cambia niente. */
 juce::Result useNamModel (tracktion::AudioTrack&, const juce::File&, tracktion::Plugin::Ptr* module = nullptr);
+
+/** Mette una cassa (IR) nel cabinet della catena, che si accende; se non c'e' lo aggiunge. Nella
+    voce di annulla corrente; se il file non va bene non cambia niente. */
+juce::Result useCabinetFile (tracktion::AudioTrack&, const juce::File&, tracktion::Plugin::Ptr* module = nullptr);
+
+/** Cambia il file di un modulo NAM o di un cabinet, senza toccare il resto della catena. */
+juce::Result replaceFile (tracktion::Plugin&, const juce::File&);
+
+/** Il suono di TONE3000 che un modulo sta usando, non valido se viene da altrove. Thread dei messaggi. */
+const tone3000::Source& getSource (const tracktion::Plugin&);
 
 /** Torna all'ampli di Ondaria con la voce data, spegnendo quelli NAM. */
 void useBuiltInAmp (tracktion::AudioTrack&, int voice);
