@@ -519,6 +519,7 @@ void ToneList::resized()
     auto r = getLocalBounds().reduced (22, 18);
     auto header = r.removeFromTop (36);
     logoArea = header.removeFromLeft (132).withSizeKeepingCentre (132, 20);
+    header.removeFromLeft (16);
     close.setBounds (header.removeFromRight (36));
     header.removeFromRight (10);
     browse.setBounds (header.removeFromRight (150));
