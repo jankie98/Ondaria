@@ -9,7 +9,6 @@
 #include "Animation.h"
 #include "FreezeUI.h"
 #include "RecordingUI.h"
-#include "session/Arrangement.h"
 #include "session/Automation.h"
 
 namespace te = tracktion;
@@ -25,6 +24,8 @@ namespace
     constexpr int headerWidth = 170;
     constexpr int laneGap = 4;
     constexpr int resizeEdge = 6;
+    constexpr int clipTitleHeight = 16;
+    constexpr int fadeHandleSize = 10;
     constexpr int padding = 14;
     constexpr int automationHeight = 52;
     constexpr int pointRadius = 4;
@@ -50,6 +51,97 @@ namespace
     }
 }
 
+//==============================================================================
+/** Un comando della barra: nome e, se c'e' spazio, il tasto accanto. */
+class ArrangementView::CommandButton final : public juce::Button
+{
+public:
+    explicit CommandButton (Command c) : juce::Button (commandName (c)), command (c), shortcut (commandShortcut (c))
+    {
+        setTooltip (commandName (c) + " (" + shortcut + ")");
+        setWantsKeyboardFocus (false);
+        setMouseClickGrabsKeyboardFocus (false);
+    }
+
+    int widthFor (bool withShortcut) const
+    {
+        return 18 + textWidth (nameFont(), getName()) + (withShortcut ? 6 + textWidth (keyFont(), shortcut) : 0);
+    }
+
+    void setShowsShortcut (bool b)      { showsShortcut = b; repaint(); }
+
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        auto r = getLocalBounds().toFloat();
+        g.setColour (down ? colours::hover.brighter (0.1f) : over && isEnabled() ? colours::hover : colours::panel);
+        g.fillRoundedRectangle (r, metrics::radius);
+        r.reduce (9.0f, 0.0f);
+
+        const float alpha = isEnabled() ? 1.0f : 0.45f;
+        g.setColour (colours::text.withMultipliedAlpha (alpha));
+        g.setFont (nameFont());
+        g.drawText (getName(), r, juce::Justification::centredLeft, false);
+
+        if (showsShortcut)
+        {
+            g.setColour (colours::textDim.withMultipliedAlpha (alpha));
+            g.setFont (keyFont());
+            g.drawText (shortcut, r, juce::Justification::centredRight, false);
+        }
+    }
+
+    const Command command;
+
+private:
+    static juce::Font nameFont()        { return fonts::ui (12.0f); }
+    static juce::Font keyFont()         { return fonts::mono (10.5f); }
+
+    static int textWidth (const juce::Font& f, const juce::String& s)
+    {
+        return juce::GlyphArrangement::getStringWidthInt (f, s) + 2;
+    }
+
+    juce::String shortcut;
+    bool showsShortcut = true;
+};
+
+juce::String ArrangementView::commandName (Command c)
+{
+    switch (c)
+    {
+        case Command::split:        return "Dividi";
+        case Command::copy:         return "Copia";
+        case Command::cut:          return "Taglia";
+        case Command::paste:        return "Incolla";
+        case Command::duplicate:    return "Duplica";
+        case Command::join:         return "Unisci";
+        case Command::mute:         return "Silenzia";
+        case Command::remove:       return "Elimina";
+        case Command::selectAll:    return "Seleziona tutto";
+    }
+
+    return {};
+}
+
+juce::String ArrangementView::commandShortcut (Command c)
+{
+    switch (c)
+    {
+        case Command::split:        return "Ctrl+E";
+        case Command::copy:         return "Ctrl+C";
+        case Command::cut:          return "Ctrl+X";
+        case Command::paste:        return "Ctrl+V";
+        case Command::duplicate:    return "Ctrl+D";
+        case Command::join:         return "Ctrl+J";
+        case Command::mute:         return "0";
+        case Command::remove:       return "Canc";
+        case Command::selectAll:    return "Ctrl+A";
+    }
+
+    return {};
+}
+
+//==============================================================================
 ArrangementView::ArrangementView()
 {
     backButton.setBaseColour (colours::panel);
@@ -71,6 +163,14 @@ ArrangementView::ArrangementView()
     for (auto* b : { &backButton, &snapButton, &fitButton })
         addAndMakeVisible (b);
 
+    for (auto c : { Command::split, Command::copy, Command::paste, Command::duplicate, Command::join, Command::mute })
+    {
+        auto b = std::make_unique<CommandButton> (c);
+        b->onClick = [this, c] { perform (c); };
+        addChildComponent (*b);
+        commandButtons.push_back (std::move (b));
+    }
+
     playhead = std::make_unique<anim::PlayheadOverlay> (
         [this]() -> std::optional<int>
         {
@@ -81,6 +181,7 @@ ArrangementView::ArrangementView()
         },
         [this] { return edit != nullptr && edit->getTransport().isPlaying(); });
     addAndMakeVisible (*playhead);
+    backButton.setVisible (false);
 
     setWantsKeyboardFocus (true);
     startTimerHz (30);
@@ -95,6 +196,9 @@ void ArrangementView::setEdit (te::Edit* e)
 {
     edit = e;
     selectedClip = nullptr;
+    selection.clear();
+    dragged.clear();
+    drag = Drag::none;
     thumbnails.clear();
     viewStart = 0.0;
     scrollY = 0;
@@ -569,6 +673,13 @@ void ArrangementView::paint (juce::Graphics& g)
 
     updateSnapButton();
 
+    if (commandText.isNotEmpty())
+    {
+        g.setColour (colours::textMid);
+        g.setFont (fonts::ui (12.0f));
+        g.drawText (commandText, commandLabel, juce::Justification::centredLeft, true);
+    }
+
     auto& ts = edit->tempoSequence;
     const int beatsPerBar = (int) arrangement::barLength (*edit).inBeats();
     const auto lanes = lanesArea();
@@ -796,6 +907,14 @@ void ArrangementView::paint (juce::Graphics& g)
         }
     }
 
+    if (drag == Drag::marquee && dragMoved)
+    {
+        g.setColour (colours::accent.withAlpha (0.14f));
+        g.fillRect (marquee);
+        g.setColour (colours::accent);
+        g.drawRect (marquee, 1);
+    }
+
     if (tracks.isEmpty())
     {
         g.setColour (colours::textDim);
@@ -807,7 +926,7 @@ void ArrangementView::paint (juce::Graphics& g)
 void ArrangementView::drawClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<int> r)
 {
     const auto colour = colourOf (c);
-    const bool selected = selectedClip.get() == &c;
+    const bool selected = isSelected (c);
 
     // Zoom semantico: molto lontano una clip e' solo un blocco di colore
     if (r.getWidth() < 24)
@@ -829,7 +948,7 @@ void ArrangementView::drawClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<
 
     g.setColour (colour.withAlpha (0.28f));
     g.fillRoundedRectangle (r.toFloat(), 5.0f);
-    auto title = r.removeFromTop (16);
+    auto title = r.removeFromTop (clipTitleHeight);
     g.setColour (colour);
     g.fillRoundedRectangle (title.toFloat(), 5.0f);
     g.fillRect (title.withTrimmedTop (8));
@@ -894,6 +1013,8 @@ void ArrangementView::drawClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<
     {
         if (auto thumb = getThumbnail (*wc))
             drawWarpedWaveform (g, *thumb, *wc, body.toFloat(), colour.brighter (0.3f));
+
+        drawFades (g, *wc, clipRect (c).withTrimmedTop (clipTitleHeight).toFloat());
     }
 
     if (c.isMuted())
@@ -912,6 +1033,155 @@ void ArrangementView::drawClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<
     }
 }
 
+/** Le dissolvenze: velo sopra quello che si sente meno, curva e maniglie negli angoli. */
+void ArrangementView::drawFades (juce::Graphics& g, te::AudioClipBase& c, juce::Rectangle<float> body)
+{
+    const double length = c.getPosition().getLength().inSeconds();
+
+    if (length <= 0.0)
+        return;
+
+    const auto draw = [&] (te::TimeDuration fade, te::AudioFadeCurve::Type type, bool start)
+    {
+        const float w = body.getWidth() * (float) (fade.inSeconds() / length);
+
+        if (w < 1.0f)
+            return;
+
+        const float outer = start ? body.getX() : body.getRight(), direction = start ? 1.0f : -1.0f;
+        juce::Path veil, line;
+        veil.startNewSubPath (outer, body.getY());
+        line.startNewSubPath (outer, body.getBottom());
+        veil.lineTo (outer, body.getBottom());
+
+        for (int i = 1; i <= 24; ++i)
+        {
+            const float alpha = (float) i / 24.0f;
+            const juce::Point<float> p (outer + direction * w * alpha,
+                                        body.getBottom() - body.getHeight() * te::AudioFadeCurve::alphaToGainForType (type, alpha));
+            veil.lineTo (p);
+            line.lineTo (p);
+        }
+
+        veil.closeSubPath();
+        g.setColour (colours::background.withAlpha (0.6f));
+        g.fillPath (veil);
+        g.setColour (colours::text.withAlpha (0.8f));
+        g.strokePath (line, juce::PathStrokeType (1.3f));
+    };
+
+    draw (c.getFadeIn(), c.getFadeInType(), true);
+    draw (c.getFadeOut(), c.getFadeOutType(), false);
+
+    // Le maniglie compaiono quando la clip e' sotto il mouse o selezionata
+    const bool active = isSelected (c) || (isMouseOver() && clipRect (c).contains (getMouseXYRelative()));
+
+    if (! active || isOnFrozenTrack (c))
+        return;
+
+    for (auto edge : { arrangement::FadeEdge::start, arrangement::FadeEdge::end })
+        if (const auto h = fadeHandle (c, edge); ! h.isEmpty())
+        {
+            const auto dot = h.toFloat().withSizeKeepingCentre (8.0f, 8.0f);
+            g.setColour (colours::background);
+            g.fillRoundedRectangle (dot.expanded (1.0f), 2.5f);
+            g.setColour (colours::text);
+            g.fillRoundedRectangle (dot, 2.0f);
+        }
+}
+
+juce::Rectangle<int> ArrangementView::fadeHandle (te::AudioClipBase& c, arrangement::FadeEdge edge) const
+{
+    const auto r = clipRect (c);
+    const double length = c.getPosition().getLength().inSeconds();
+
+    // Su una clip stretta le maniglie coprirebbero tutto
+    if (r.getWidth() < 48 || length <= 0.0)
+        return {};
+
+    const bool start = edge == arrangement::FadeEdge::start;
+    const int w = juce::roundToInt (r.getWidth() * (start ? c.getFadeIn() : c.getFadeOut()).inSeconds() / length);
+    const int x = start ? juce::jmin (r.getX() + w, r.getRight() - fadeHandleSize)
+                        : juce::jmax (r.getRight() - w - fadeHandleSize, r.getX());
+    return { x, r.getY() + clipTitleHeight, fadeHandleSize, fadeHandleSize };
+}
+
+ArrangementView::Zone ArrangementView::zoneAt (te::Clip& c, juce::Point<int> p) const
+{
+    if (auto audio = dynamic_cast<te::AudioClipBase*> (&c))
+    {
+        if (fadeHandle (*audio, arrangement::FadeEdge::start).expanded (2, 1).contains (p))
+            return Zone::fadeIn;
+
+        if (fadeHandle (*audio, arrangement::FadeEdge::end).expanded (2, 1).contains (p))
+            return Zone::fadeOut;
+    }
+
+    const auto r = clipRect (c);
+
+    if (r.getRight() - p.x <= resizeEdge)
+        return Zone::endEdge;
+
+    // Una clip strettissima resta almeno afferrabile
+    if (p.x - r.getX() < resizeEdge && r.getWidth() > 3 * resizeEdge)
+        return Zone::startEdge;
+
+    return Zone::body;
+}
+
+void ArrangementView::updateCommandBar()
+{
+    const int num = (int) selection.size();
+    const bool session = backButton.isVisible();
+    juce::String text;
+
+    if (num > 0)
+        text = num == 1 ? juce::String ("1 clip selezionata") : juce::String (num) + " clip selezionate";
+    else if (! clipboard.isEmpty())
+        text = clipboard.size() == 1 ? juce::String ("1 clip copiata") : juce::String (clipboard.size()) + " clip copiate";
+
+    auto bar = getLocalBounds().reduced (padding, 0).removeFromTop (toolbarHeight).reduced (0, 6)
+                               .withLeft (fitButton.getRight() + 12);
+
+    if (session)
+        bar.setRight (backButton.getX() - 8);
+
+    const auto shown = [num, this] (Command c) { return num > 0 || (c == Command::paste && ! clipboard.isEmpty()); };
+    const auto totalWidth = [&] (bool shortcuts)
+    {
+        int w = 0;
+
+        for (auto& b : commandButtons)
+            if (shown (b->command))
+                w += b->widthFor (shortcuts) + 4;
+
+        return w;
+    };
+
+    constexpr int labelWidth = 132;
+    const bool shortcuts = totalWidth (true) + labelWidth <= bar.getWidth();
+    const bool label = totalWidth (shortcuts) + labelWidth <= bar.getWidth();
+
+    commandText = label ? text : juce::String();
+    commandLabel = label && text.isNotEmpty() ? bar.removeFromLeft (labelWidth) : juce::Rectangle<int>();
+
+    for (auto& b : commandButtons)
+    {
+        const int w = b->widthFor (shortcuts);
+        const bool visible = shown (b->command) && w <= bar.getWidth();
+        b->setVisible (visible);
+        b->setShowsShortcut (shortcuts);
+
+        if (visible)
+        {
+            b->setBounds (bar.removeFromLeft (w));
+            bar.removeFromLeft (4);
+        }
+
+        b->setEnabled (b->command == Command::paste ? ! clipboard.isEmpty() : b->command == Command::join ? num > 1 : true);
+    }
+}
+
 void ArrangementView::resized()
 {
     auto bar = getLocalBounds().reduced (padding, 0).removeFromTop (toolbarHeight).reduced (0, 6);
@@ -924,6 +1194,8 @@ void ArrangementView::resized()
     const auto lanes = lanesArea();
     playhead->setArea (juce::Rectangle<int>::leftTopRightBottom (lanes.getX(), rulerArea().getY(), lanes.getRight(), lanes.getBottom()));
 
+    updateCommandBar();
+
     if (needsFit)
         fitToContent();
 }
@@ -934,12 +1206,16 @@ void ArrangementView::timerCallback()
         return;
 
     // La clip selezionata puo' essere stata eliminata (anche con un undo).
-    if (selectedClip != nullptr && selectedClip->getTrack() == nullptr)
-        selectClip (nullptr);
+    std::erase_if (selection, [] (auto& c) { return c->getTrack() == nullptr; });
 
+    if (selectedClip != nullptr && selectedClip->getTrack() == nullptr)
+        setSelection (selectedClips());
+
+    // Serve solo quando la session ha preso il posto della linea del tempo
     const bool session = arrangement::isAnyTrackPlayingSession (*edit);
     backButton.setToggleState (session, juce::dontSendNotification);
-    backButton.setEnabled (session);
+    backButton.setVisible (session);
+    updateCommandBar();
 
     // Segue la testina durante la riproduzione.
     auto& transport = edit->getTransport();
@@ -964,6 +1240,10 @@ void ArrangementView::timerCallback()
 void ArrangementView::selectClip (te::Clip* c)
 {
     selectedClip = c;
+    selection.clear();
+
+    if (c != nullptr)
+        selection.push_back (c);
 
     if (c != nullptr && onTrackSelected)
         if (auto t = dynamic_cast<te::AudioTrack*> (c->getTrack()))
@@ -973,6 +1253,271 @@ void ArrangementView::selectClip (te::Clip* c)
         onClipSelected (c);
 
     repaint();
+}
+
+bool ArrangementView::isSelected (const te::Clip& c) const
+{
+    return std::any_of (selection.begin(), selection.end(), [&c] (auto& s) { return s.get() == &c; });
+}
+
+juce::Array<te::Clip*> ArrangementView::selectedClips() const
+{
+    juce::Array<te::Clip*> clips;
+
+    for (auto& c : selection)
+        clips.add (c.get());
+
+    return clips;
+}
+
+void ArrangementView::setSelection (const juce::Array<te::Clip*>& clips)
+{
+    if (clips.size() < 2)
+        return selectClip (clips.getFirst());
+
+    // Piu' clip: il pannello dettaglio resta com'e', se mostra una di queste
+    if (selectedClip == nullptr || ! clips.contains (selectedClip.get()))
+        selectClip (clips.getFirst());
+
+    selection.clear();
+
+    for (auto c : clips)
+        selection.push_back (c);
+
+    repaint();
+}
+
+void ArrangementView::toggleSelected (te::Clip& c)
+{
+    auto clips = selectedClips();
+
+    if (clips.contains (&c))
+        clips.removeFirstMatchingValue (&c);
+    else
+        clips.add (&c);
+
+    setSelection (clips);
+}
+
+/** Le selezionate che si possono modificare. Se sono tutte su tracce congelate lo dice. */
+juce::Array<te::Clip*> ArrangementView::editableClips()
+{
+    juce::Array<te::Clip*> clips;
+
+    for (auto& c : selection)
+        if (c->getTrack() != nullptr && ! isOnFrozenTrack (*c))
+            clips.add (c.get());
+
+    if (clips.isEmpty() && ! selection.empty())
+        if (auto t = dynamic_cast<te::AudioTrack*> (selection.front()->getTrack()))
+            say (freezeui::frozenNotice (*t));
+
+    return clips;
+}
+
+void ArrangementView::say (const juce::String& s)
+{
+    if (onStatus)
+        onStatus (s);
+}
+
+void ArrangementView::splitAt (const juce::Array<te::Clip*>& clips, te::BeatPosition at)
+{
+    edit->getUndoManager().beginNewTransaction ("Dividi clip");
+    const auto right = arrangement::splitClips (clips, at);
+
+    if (right.isEmpty())
+        return say ("Per dividere, metti la testina dentro la clip: clic sul righello o nel vuoto di una corsia");
+
+    setSelection (right);
+}
+
+void ArrangementView::perform (Command command)
+{
+    if (edit == nullptr)
+        return;
+
+    auto& um = edit->getUndoManager();
+    auto& transport = edit->getTransport();
+    const auto position = edit->tempoSequence.toBeats (transport.getPosition());
+
+    if (command == Command::selectAll)
+    {
+        juce::Array<te::Clip*> all;
+
+        for (auto t : te::getAudioTracks (*edit))
+            all.addArray (arrangement::getClips (*t));
+
+        return setSelection (all);
+    }
+
+    if (command == Command::paste)
+    {
+        if (clipboard.isEmpty())
+            return say ("Non hai ancora copiato niente: seleziona delle clip e premi Ctrl+C");
+
+        auto track = getSelectedTrack ? getSelectedTrack() : nullptr;
+
+        if (track == nullptr)
+            track = te::getAudioTracks (*edit).getFirst();
+
+        if (track == nullptr)
+            return;
+
+        // Mentre suona si incolla sulla griglia, non dove capita
+        um.beginNewTransaction ("Incolla clip");
+        const auto pasted = clipboard.paste (*track, transport.isPlaying() ? snap (position.inBeats()) : position);
+
+        if (! pasted.clips.isEmpty())
+            setSelection (pasted.clips);
+
+        // Un altro Ctrl+V prosegue da dove si e' arrivati
+        if (! transport.isPlaying() && ! pasted.clips.isEmpty())
+            transport.setPosition (edit->tempoSequence.toTime (pasted.end));
+
+        if (pasted.skipped > 0)
+            say (juce::String::fromUTF8 (pasted.clips.isEmpty() ? "Qui non si pu\xc3\xb2 incollare: la traccia \xc3\xa8 congelata"
+                                                                : "Alcune clip non sono state incollate: la loro traccia \xc3\xa8 congelata o manca"));
+
+        return;
+    }
+
+    if (selection.empty())
+        return say ("Seleziona prima una o " + juce::String::fromUTF8 ("pi\xc3\xb9 clip"));
+
+    if (command == Command::copy)
+    {
+        clipboard.copy (selectedClips());
+        say ((clipboard.size() == 1 ? juce::String ("1 clip copiata") : juce::String (clipboard.size()) + " clip copiate")
+             + ": Ctrl+V la incolla alla testina, sulla traccia selezionata");
+        return updateCommandBar();
+    }
+
+    const auto clips = editableClips();
+
+    if (clips.isEmpty())
+        return;
+
+    switch (command)
+    {
+        case Command::split:
+            splitAt (clips, position);
+            break;
+
+        case Command::cut:
+            clipboard.copy (clips);
+            um.beginNewTransaction ("Taglia clip");
+            selectClip (nullptr);
+
+            for (auto c : clips)
+                arrangement::deleteClip (*c);
+
+            break;
+
+        case Command::remove:
+            um.beginNewTransaction ("Elimina clip");
+            selectClip (nullptr);
+
+            for (auto c : clips)
+                arrangement::deleteClip (*c);
+
+            break;
+
+        case Command::duplicate:
+            um.beginNewTransaction ("Duplica clip");
+            setSelection (arrangement::duplicateClips (clips));
+            break;
+
+        case Command::join:
+        {
+            um.beginNewTransaction ("Unisci clip");
+            juce::Array<te::Clip*> joined;
+            const auto r = arrangement::joinClips (clips, joined);
+
+            if (! joined.isEmpty())
+                setSelection (joined);
+
+            say (r.wasOk() ? "Clip unite (Ctrl+Z per tornare indietro)" : r.getErrorMessage());
+            break;
+        }
+
+        case Command::mute:
+            um.beginNewTransaction ("Silenzia clip");
+            say (arrangement::toggleMute (clips) ? "Clip silenziate: 0 per riattivarle" : "Clip riattivate");
+            break;
+
+        case Command::copy:
+        case Command::paste:
+        case Command::selectAll:
+            break;
+    }
+
+    repaint();
+}
+
+//==============================================================================
+/** Comincia a spostare la selezione. Con Ctrl si spostano delle copie. */
+void ArrangementView::beginMove()
+{
+    dragged.clear();
+    const auto tracks = te::getAudioTracks (*edit);
+    auto clips = editableClips();
+
+    if (dragCopies)
+    {
+        juce::Array<te::Clip*> copies;
+
+        for (auto c : clips)
+            if (auto copy = arrangement::copyInPlace (*c))
+                copies.add (copy);
+
+        clips = copies;
+        setSelection (clips);
+    }
+
+    for (auto c : clips)
+        dragged.push_back ({ c, c->getStartBeat(), tracks.indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack())) });
+}
+
+void ArrangementView::moveSelection (double beat, int y)
+{
+    if (dragged.empty())
+        return;
+
+    const auto tracks = te::getAudioTracks (*edit);
+
+    // La clip presa col mouse segue la griglia, le altre mantengono le distanze
+    double delta = snap (dragClipStart.inBeats() + beat - dragStartBeat).inBeats() - dragClipStart.inBeats();
+    int down = 0;
+
+    if (auto t = trackAtY (y))
+        down = tracks.indexOf (t) - dragTrack;
+
+    for (auto& d : dragged)
+        delta = juce::jmax (delta, -d.start.inBeats());
+
+    // Si cambia traccia solo se ci stanno tutte, e nessuna finisce su una congelata
+    const bool fits = std::all_of (dragged.begin(), dragged.end(), [&] (auto& d)
+    {
+        auto t = tracks[d.track + down];
+        return t != nullptr && ! freeze::isFrozen (*t);
+    });
+
+    for (auto& d : dragged)
+        if (d.clip->getTrack() != nullptr)
+            arrangement::moveClip (*d.clip, d.start + te::BeatDuration::fromBeats (delta), fits ? tracks[d.track + down] : nullptr);
+}
+
+void ArrangementView::finishMarquee (bool add)
+{
+    auto clips = add ? selectedClips() : juce::Array<te::Clip*>();
+
+    for (auto t : te::getAudioTracks (*edit))
+        for (auto c : arrangement::getClips (*t))
+            if (clipRect (*c).intersects (marquee))
+                clips.addIfNotAlreadyThere (c);
+
+    setSelection (clips);
 }
 
 juce::Rectangle<int> ArrangementView::armArea (int laneIndex) const
@@ -1138,10 +1683,48 @@ void ArrangementView::mouseDown (const juce::MouseEvent& e)
     }
 
     auto c = clipAt (pos);
-    selectClip (c);
+    dragStart = pos;
+    dragMoved = false;
+    dragCopies = false;
+    const bool adding = e.mods.isShiftDown() || (e.mods.isCommandDown() && ! e.mods.isPopupMenu());
 
     if (c == nullptr)
+    {
+        if (! adding)
+            selectClip (nullptr);
+
+        if (auto t = trackAtY (pos.y); t != nullptr && onTrackSelected)
+            onTrackSelected (t);
+
+        if (e.mods.isPopupMenu())
+        {
+            showLaneAreaMenu (pos);
+            return;
+        }
+
+        // Nel vuoto: trascinando si disegna un riquadro, con un clic si sposta la testina
+        marquee = {};
+        drag = Drag::marquee;
         return;
+    }
+
+    // Una clip gia' nel gruppo non lo scioglie: si potrebbe volerlo trascinare (vedi mouseUp)
+    if (e.mods.isShiftDown() && ! e.mods.isPopupMenu())
+    {
+        toggleSelected (*c);
+
+        if (! isSelected (*c))
+            return;
+    }
+    else if (! isSelected (*c) && ! adding)
+    {
+        selectClip (c);
+    }
+    else if (onTrackSelected)
+    {
+        if (auto t = dynamic_cast<te::AudioTrack*> (c->getTrack()))
+            onTrackSelected (t);
+    }
 
     // Le clip di una traccia congelata non si toccano: suona il file del freeze
     if (auto t = dynamic_cast<te::AudioTrack*> (c->getTrack()); t != nullptr && freeze::isFrozen (*t))
@@ -1156,15 +1739,25 @@ void ArrangementView::mouseDown (const juce::MouseEvent& e)
 
     if (e.mods.isPopupMenu())
     {
-        showClipMenu (*c);
+        showClipMenu (*c, pos);
         return;
     }
 
     edit->getUndoManager().beginNewTransaction ("Modifica clip");
+    dragClip = c;
     dragClipStart = c->getStartBeat();
     dragClipLength = c->getEndBeat() - c->getStartBeat();
     dragStartBeat = beatForX (pos.x);
-    drag = clipRect (*c).getRight() - pos.x <= resizeEdge ? Drag::resize : Drag::move;
+    dragTrack = te::getAudioTracks (*edit).indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack()));
+
+    switch (e.mods.isCommandDown() ? Zone::body : zoneAt (*c, pos))
+    {
+        case Zone::body:        drag = Drag::move; break;
+        case Zone::startEdge:   drag = Drag::trimStart; break;
+        case Zone::endEdge:     drag = Drag::resize; break;
+        case Zone::fadeIn:      drag = Drag::fadeIn; break;
+        case Zone::fadeOut:     drag = Drag::fadeOut; break;
+    }
 }
 
 void ArrangementView::mouseDrag (const juce::MouseEvent& e)
@@ -1213,28 +1806,88 @@ void ArrangementView::mouseDrag (const juce::MouseEvent& e)
         return;
     }
 
-    if (selectedClip == nullptr)
+    // Un tremolio della mano durante un clic non e' un trascinamento
+    const bool started = ! dragMoved && e.getDistanceFromDragStart() >= 4;
+    dragMoved = dragMoved || started;
+
+    if (! dragMoved)
         return;
+
+    if (drag == Drag::marquee)
+    {
+        marquee = juce::Rectangle<int> (dragStart, e.getPosition()).getIntersection (lanesArea());
+        repaint();
+        return;
+    }
+
+    if (dragClip == nullptr || dragClip->getTrack() == nullptr)
+        return;
+
+    const auto step = te::BeatDuration::fromBeats (gridBeats());
 
     if (drag == Drag::move)
     {
-        const auto newStart = snap (dragClipStart.inBeats() + beat - dragStartBeat);
-        auto target = trackAtY (e.y);
-        arrangement::moveClip (*selectedClip, newStart, target);
+        if (started)
+        {
+            dragCopies = e.mods.isCommandDown();
+
+            if (! isSelected (*dragClip))
+                selectClip (dragClip.get());
+
+            beginMove();
+        }
+
+        moveSelection (beat, e.y);
     }
     else if (drag == Drag::resize)
     {
         const auto end = snap (dragClipStart.inBeats() + dragClipLength.inBeats() + beat - dragStartBeat);
-        arrangement::resizeClip (*selectedClip, end - dragClipStart, te::BeatDuration::fromBeats (gridBeats()));
+        arrangement::resizeClip (*dragClip, end - dragClipStart, step);
+    }
+    else if (drag == Drag::trimStart)
+    {
+        arrangement::trimClipStart (*dragClip, snap (dragClipStart.inBeats() + beat - dragStartBeat), step);
+    }
+    else if (drag == Drag::fadeIn || drag == Drag::fadeOut)
+    {
+        // Le dissolvenze sono piccole: la griglia le renderebbe a scatti
+        if (auto audio = dynamic_cast<te::AudioClipBase*> (dragClip.get()))
+        {
+            const auto time = timeForX (e.x, false);
+            const auto range = audio->getEditTimeRange();
+
+            if (drag == Drag::fadeIn)
+                arrangement::setFade (*audio, arrangement::FadeEdge::start, time - range.getStart());
+            else
+                arrangement::setFade (*audio, arrangement::FadeEdge::end, range.getEnd() - time);
+        }
     }
 
     repaint();
 }
 
-void ArrangementView::mouseUp (const juce::MouseEvent&)
+void ArrangementView::mouseUp (const juce::MouseEvent& e)
 {
+    if (edit != nullptr && drag == Drag::marquee)
+    {
+        if (dragMoved)
+            finishMarquee (e.mods.isShiftDown() || e.mods.isCommandDown());
+        else if (! edit->getTransport().isPlaying())
+            edit->getTransport().setPosition (edit->tempoSequence.toTime (snap (beatForX (e.x))));
+    }
+    else if (drag == Drag::move && ! dragMoved && dragClip != nullptr)
+    {
+        // Solo un clic: Ctrl aggiunge o toglie, senza tasti resta selezionata quella cliccata
+        if (e.mods.isCommandDown())
+            toggleSelected (*dragClip);
+        else if (! e.mods.isShiftDown() && selection.size() > 1)
+            selectClip (dragClip.get());
+    }
+
     drag = Drag::none;
     dragParam = nullptr;
+    dragClip = nullptr;
+    dragged.clear();
     repaint();
 }
 
@@ -1281,8 +1934,14 @@ void ArrangementView::mouseMove (const juce::MouseEvent& e)
     auto newCursor = juce::MouseCursor::NormalCursor;
 
     if (auto c = clipAt (e.getPosition()); c != nullptr && ! isOnFrozenTrack (*c))
-        newCursor = clipRect (*c).getRight() - e.x <= resizeEdge ? juce::MouseCursor::LeftRightResizeCursor
-                                                              : juce::MouseCursor::DraggingHandCursor;
+        switch (zoneAt (*c, e.getPosition()))
+        {
+            case Zone::startEdge:
+            case Zone::endEdge:     newCursor = juce::MouseCursor::LeftRightResizeCursor; break;
+            case Zone::fadeIn:
+            case Zone::fadeOut:     newCursor = juce::MouseCursor::PointingHandCursor; break;
+            case Zone::body:        newCursor = juce::MouseCursor::DraggingHandCursor; break;
+        }
 
     if (auto l = automationLaneAt (e.getPosition()); l && e.x >= lanesArea().getX())
     {
@@ -1325,56 +1984,135 @@ void ArrangementView::mouseWheelMove (const juce::MouseEvent& e, const juce::Mou
 
 bool ArrangementView::keyPressed (const juce::KeyPress& key)
 {
-    if (edit == nullptr || selectedClip == nullptr)
+    if (edit == nullptr)
         return false;
 
-    if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)
+    const auto mods = key.getModifiers();
+    const auto run = [this] (Command c) { perform (c); return true; };
+
+    if (! mods.isAnyModifierKeyDown())
     {
-        edit->getUndoManager().beginNewTransaction ("Elimina clip");
-        arrangement::deleteClip (*selectedClip);
-        selectClip (nullptr);
-        return true;
+        if (selection.empty())
+            return false;
+
+        if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)
+            return run (Command::remove);
+
+        if (key == juce::KeyPress::escapeKey)
+        {
+            selectClip (nullptr);
+            return true;
+        }
+
+        if (key.getTextCharacter() == '0')
+            return run (Command::mute);
+
+        return false;
     }
 
-    if (key.getModifiers().isCommandDown() && (key.getKeyCode() == 'd' || key.getKeyCode() == 'D'))
+    if (! mods.isCommandDown() || mods.isShiftDown() || mods.isAltDown())
+        return false;
+
+    switch (juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) key.getKeyCode()))
     {
-        edit->getUndoManager().beginNewTransaction ("Duplica clip");
-
-        if (auto copy = arrangement::duplicateClip (*selectedClip))
-            selectClip (copy);
-
-        return true;
+        case 'a':   return run (Command::selectAll);
+        case 'c':   return run (Command::copy);
+        case 'd':   return run (Command::duplicate);
+        case 'e':   return run (Command::split);
+        case 'j':   return run (Command::join);
+        case 'v':   return run (Command::paste);
+        case 'x':   return run (Command::cut);
+        default:    return false;
     }
-
-    return false;
 }
 
-void ArrangementView::showClipMenu (te::Clip& c)
+namespace
+{
+    void addWithShortcut (juce::PopupMenu& m, const juce::String& name, const juce::String& shortcut, bool enabled, std::function<void()> action)
+    {
+        juce::PopupMenu::Item item (name);
+        item.setEnabled (enabled);
+        item.shortcutKeyDescription = shortcut;
+        item.setAction (std::move (action));
+        m.addItem (std::move (item));
+    }
+}
+
+void ArrangementView::showClipMenu (te::Clip& c, juce::Point<int> pos)
 {
     te::Clip::Ptr clip (&c);
     juce::PopupMenu m;
     juce::Component::SafePointer<ArrangementView> safe (this);
 
-    m.addItem ("Duplica", [safe, clip]
+    // Il menu si apre sulla selezione: passa da perform(), come i tasti
+    const auto add = [&] (Command command, const juce::String& name, bool enabled = true)
     {
-        clip->edit.getUndoManager().beginNewTransaction ("Duplica clip");
+        addWithShortcut (m, name, commandShortcut (command), enabled, [safe, command]
+        {
+            if (safe != nullptr)
+                safe->perform (command);
+        });
+    };
 
-        if (auto copy = arrangement::duplicateClip (*clip); copy != nullptr && safe != nullptr)
-            safe->selectClip (copy);
-    });
-    m.addItem (clip->isMuted() ? "Fai sentire" : "Silenzia", [clip]
+    const auto at = snap (beatForX (pos.x));
+    m.addItem ("Dividi qui", at > clip->getStartBeat() && at < clip->getEndBeat(), false, [safe, clip, at]
     {
-        clip->edit.getUndoManager().beginNewTransaction (clip->isMuted() ? "Fai sentire la clip" : "Silenzia la clip");
-        clip->setMuted (! clip->isMuted());
+        if (safe != nullptr && clip->getTrack() != nullptr)
+            safe->splitAt (safe->isSelected (*clip) ? safe->selectedClips() : juce::Array<te::Clip*> (clip.get()), at);
     });
+    add (Command::split, "Dividi alla testina");
+    add (Command::join, "Unisci", selection.size() > 1);
     m.addSeparator();
-    m.addItem ("Elimina", [safe, clip]
-    {
-        clip->edit.getUndoManager().beginNewTransaction ("Elimina clip");
-        arrangement::deleteClip (*clip);
+    add (Command::cut, "Taglia");
+    add (Command::copy, "Copia");
+    add (Command::paste, "Incolla alla testina", ! clipboard.isEmpty());
+    add (Command::duplicate, "Duplica");
+    m.addSeparator();
+    add (Command::mute, clip->isMuted() ? "Fai sentire" : "Silenzia");
 
+    if (auto audio = dynamic_cast<te::AudioClipBase*> (clip.get()))
+        m.addItem ("Togli le dissolvenze", audio->getFadeIn() > 0_td || audio->getFadeOut() > 0_td, false, [safe]
+        {
+            if (safe == nullptr || safe->edit == nullptr)
+                return;
+
+            safe->edit->getUndoManager().beginNewTransaction ("Togli dissolvenze");
+
+            for (auto s : safe->editableClips())
+                if (auto a = dynamic_cast<te::AudioClipBase*> (s))
+                {
+                    arrangement::setFade (*a, arrangement::FadeEdge::start, {});
+                    arrangement::setFade (*a, arrangement::FadeEdge::end, {});
+                }
+        });
+
+    m.addSeparator();
+    add (Command::remove, "Elimina");
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+}
+
+void ArrangementView::showLaneAreaMenu (juce::Point<int> pos)
+{
+    juce::PopupMenu m;
+    juce::Component::SafePointer<ArrangementView> safe (this);
+    const auto at = snap (beatForX (pos.x));
+
+    m.addItem ("Incolla qui", ! clipboard.isEmpty(), false, [safe, at]
+    {
+        if (safe == nullptr || safe->edit == nullptr)
+            return;
+
+        auto& transport = safe->edit->getTransport();
+
+        if (! transport.isPlaying())
+            transport.setPosition (safe->edit->tempoSequence.toTime (at));
+
+        safe->perform (Command::paste);
+    });
+    addWithShortcut (m, "Seleziona tutto", commandShortcut (Command::selectAll), true, [safe]
+    {
         if (safe != nullptr)
-            safe->selectClip (nullptr);
+            safe->perform (Command::selectAll);
     });
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
 }
@@ -1418,10 +2156,16 @@ juce::String ArrangementView::getHintAt (juce::Point<int> pos)
             if (auto t = dynamic_cast<te::AudioTrack*> (c->getTrack()))
                 return freezeui::frozenNotice (*t);
 
-        if (clipRect (*c).getRight() - pos.x <= resizeEdge)
-            return "Trascina il bordo per allungare o accorciare la clip";
+        switch (zoneAt (*c, pos))
+        {
+            case Zone::startEdge:
+            case Zone::endEdge:     return "Trascina il bordo per allungare o accorciare la clip";
+            case Zone::fadeIn:      return "Trascina verso destra per far entrare il suono poco alla volta";
+            case Zone::fadeOut:     return "Trascina verso sinistra per far sfumare il suono";
+            case Zone::body:        break;
+        }
 
-        return juce::String::fromUTF8 ("Clip: trascina per spostarla \xc2\xb7 Ctrl+D duplica \xc2\xb7 Canc elimina \xc2\xb7 clic destro per il menu");
+        return juce::String::fromUTF8 ("Clip: trascina per spostarla, Ctrl+trascina per copiarla \xc2\xb7 Shift+clic ne aggiunge altre \xc2\xb7 clic destro per il menu");
     }
 
     if (auto t = trackAtY (pos.y))
@@ -1429,7 +2173,7 @@ juce::String ArrangementView::getHintAt (juce::Point<int> pos)
         if (freeze::isFrozen (*t))
             return freezeui::frozenNotice (*t);
 
-        return juce::String::fromUTF8 ("Doppio clic per una nuova clip MIDI \xc2\xb7 trascina qui un file audio o MIDI") + zoomHint;
+        return juce::String::fromUTF8 ("Clic: sposta la testina \xc2\xb7 trascina: seleziona pi\xc3\xb9 clip \xc2\xb7 doppio clic: nuova clip MIDI") + zoomHint;
     }
 
     return {};

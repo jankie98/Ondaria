@@ -1126,6 +1126,19 @@ void MainComponent::showCommandPalette()
             arrangement.repaint();
         }
     });
+    using Clips = ArrangementView::Command;
+    const std::pair<Clips, const char*> clipCommands[] = { { Clips::split, "Dividi le clip alla testina" }, { Clips::join, "Unisci le clip selezionate" },
+                                                           { Clips::copy, "Copia le clip" }, { Clips::cut, "Taglia le clip" },
+                                                           { Clips::paste, "Incolla le clip alla testina" }, { Clips::duplicate, "Duplica le clip" },
+                                                           { Clips::mute, "Silenzia o riattiva le clip" }, { Clips::selectAll, "Seleziona tutte le clip" } };
+
+    for (auto& [command, name] : clipCommands)
+        add (juce::String (name) + " (Arrangement)", ArrangementView::commandShortcut (command), [this, command = command]
+        {
+            setView (TopBar::View::arrangement);
+            arrangement.perform (command);
+        });
+
     add ("Congela o scongela la traccia", {}, [this]
     {
         auto t = sessionView.getSelectedTrack();

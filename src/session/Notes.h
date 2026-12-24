@@ -23,8 +23,12 @@ tracktion::BeatPosition snapDown (tracktion::BeatPosition, tracktion::BeatDurati
 /** Arrotonda al punto di griglia piu' vicino. */
 tracktion::BeatPosition snapNearest (tracktion::BeatPosition, tracktion::BeatDuration grid);
 
-/** Lunghezza della clip (della sua regione di loop) in beat. */
+/** Dove finisce la clip nel tempo delle note (la sua regione di loop, se ne ha una), in beat.
+    Una clip accorciata da sinistra comincia da getClipStart, non da zero. */
 tracktion::BeatDuration getClipLength (tracktion::MidiClip&);
+
+/** Il primo beat che suona: zero, o quanto e' stato tolto accorciando la clip da sinistra. */
+tracktion::BeatPosition getClipStart (tracktion::MidiClip&);
 
 /** Cambia la lunghezza della clip e del suo loop, in battute. Le note oltre la fine restano ma non suonano. */
 void setClipLengthInBars (tracktion::MidiClip&, int bars);

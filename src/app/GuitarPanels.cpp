@@ -281,13 +281,14 @@ public:
             g.drawRoundedRectangle (r.toFloat().reduced (0.75f), 10.0f, 1.5f);
         }
 
-        r = r.reduced (16, 0).withSizeKeepingCentre (r.getWidth() - 32, 42);
+        const int lines = r.getHeight() >= 78 ? 2 : 1;
+        r = r.reduced (16, 0).withSizeKeepingCentre (r.getWidth() - 32, lines == 2 ? 58 : 42);
         g.setColour (colours::text);
         g.setFont (fonts::ui (14.0f, fonts::Weight::medium));
         g.drawText (getName(), r.removeFromTop (22), juce::Justification::centredLeft, true);
         g.setColour (colours::textMid);
         g.setFont (fonts::ui (12.0f));
-        g.drawText (description, r, juce::Justification::centredLeft, true);
+        g.drawFittedText (description, r, juce::Justification::centredLeft, lines, 1.0f);
     }
 
 private:
@@ -334,16 +335,12 @@ GuitarSetup::GuitarSetup (te::Engine& e) : engine (e), level (e)
     settingsButton.onClick = [this] { if (onShowAudioSettings) onShowAudioSettings(); };
     addAndMakeVisible (settingsButton);
 
-    headphonesButton.setBaseColour (colours::panelLight);
-    headphonesButton.setOnColours (colours::play, colours::ink);
-    headphonesButton.setTooltip ("Con le cuffie la chitarra non torna nelle corde o nel microfono: l'ascolto parte subito");
-    headphonesButton.onClick = [this]
-    {
-        choice.headphones = ! choice.headphones;
-        headphonesButton.setToggleState (choice.headphones, juce::dontSendNotification);
-        repaint (warningArea);
-    };
-    addAndMakeVisible (headphonesButton);
+    headphones = std::make_unique<SoundCard> ("Cuffie", "L'ascolto parte al volume normale. Nessun rischio di fischi.");
+    speakers = std::make_unique<SoundCard> ("Casse", "L'ascolto parte basso. Alzalo piano: se fischia, abbassa.");
+    headphones->onClick = [this] { chooseListening (true); };
+    speakers->onClick = [this] { chooseListening (false); };
+    addAndMakeVisible (*headphones);
+    addAndMakeVisible (*speakers);
 
     playButton.setOnColours (colours::accent, colours::ink);
     playButton.setToggleState (true, juce::dontSendNotification);
@@ -378,10 +375,18 @@ void GuitarSetup::begin (const GuitarPreferences& p)
     for (auto& s : sounds)
         s->setToggleState (s->getName() == choice.sound, juce::dontSendNotification);
 
-    headphonesButton.setToggleState (choice.headphones, juce::dontSendNotification);
+    chooseListening (choice.headphones);
     rows.clear();
     updateInputs();
     repaint();
+}
+
+void GuitarSetup::chooseListening (bool withHeadphones)
+{
+    choice.headphones = withHeadphones;
+    headphones->setToggleState (withHeadphones, juce::dontSendNotification);
+    speakers->setToggleState (! withHeadphones, juce::dontSendNotification);
+    repaint (messageArea);
 }
 
 void GuitarSetup::updateInputs()
@@ -483,7 +488,7 @@ void GuitarSetup::paint (juce::Graphics& g)
     g.drawText ("Collega la chitarra", r.removeFromTop (38), juce::Justification::centredLeft);
     g.setColour (colours::textMid);
     g.setFont (fonts::ui (14.0f));
-    g.drawText ("Tre passi e suoni. Ondaria li ricorda per i prossimi progetti.", r, juce::Justification::topLeft);
+    g.drawText ("Quattro scelte e suoni. Ondaria le ricorda per i prossimi progetti.", r, juce::Justification::topLeft);
 
     const auto step = [&g] (juce::Rectangle<int> card, int number, const juce::String& text)
     {
@@ -502,6 +507,7 @@ void GuitarSetup::paint (juce::Graphics& g)
     step (inputCard, 1, "Suona una corda: quale ingresso si muove?");
     step (levelCard, 2, "Suona forte e regola il livello");
     step (soundCard, 3, "Scegli da dove partire");
+    step (listenCard, 4, "Da dove ascolti?");
 
     if (rows.empty())
     {
@@ -553,30 +559,10 @@ void GuitarSetup::paint (juce::Graphics& g)
     g.drawFittedText (juce::String::fromUTF8 ("Prima usa il guadagno della scheda audio, poi il trim. Se la spia CLIP si accende sulla scheda, qui non si pu\xc3\xb2 rimediare."),
                       adviceArea, juce::Justification::bottomLeft, 3, 1.0f);
 
-    // Rischio di fischio
-    const auto tone = choice.headphones ? colours::play : colours::warning;
-    drawCard (g, warningArea, tone.withAlpha (0.14f), 10.0f);
-    g.setColour (tone);
-    auto w = warningArea.reduced (18, 6);
-
-    if (choice.headphones)
-        icons::draw (g, icons::headphones(), w.removeFromLeft (18).withSizeKeepingCentre (18, 18).toFloat(), tone);
-    else
-    {
-        const auto t = w.removeFromLeft (20).withSizeKeepingCentre (20, 18).toFloat();
-        juce::Path p;
-        p.addTriangle (t.getCentreX(), t.getY(), t.getX(), t.getBottom(), t.getRight(), t.getBottom());
-        g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved));
-        g.fillRect (t.getCentreX() - 0.8f, t.getY() + 6.5f, 1.6f, 5.0f);
-        g.fillRect (t.getCentreX() - 0.8f, t.getY() + 13.0f, 1.6f, 1.8f);
-    }
-
-    g.setColour (colours::text);
+    g.setColour (colours::textMid);
     g.setFont (fonts::ui (13.0f));
-    g.drawFittedText (choice.headphones ? "Con le cuffie l'ascolto si accende appena premi Suona."
-                                        : juce::String::fromUTF8 ("L'ascolto resta spento: se esce dalle casse, la chitarra pu\xc3\xb2 fischiare. Usa le cuffie, "
-                                                                  "oppure abbassa il volume prima di accenderlo."),
-                      w.withTrimmedLeft (14), juce::Justification::centredLeft, 2, 1.0f);
+    g.drawText (choice.headphones ? "Sentirai la chitarra in cuffia appena premi Suona." : "Sentirai la chitarra a volume basso appena premi Suona.",
+                messageArea, juce::Justification::centredRight, true);
 }
 
 void GuitarSetup::resized()
@@ -588,8 +574,11 @@ void GuitarSetup::resized()
     heading = r.removeFromTop (juce::jmin (76, r.getHeight() / 8));
     auto bottom = r.removeFromBottom (60);
     r.removeFromBottom (space);
-    soundCard = r.removeFromBottom (juce::jlimit (110, 156, r.getHeight() / 3));
+    auto lower = r.removeFromBottom ((r.getHeight() - space) / 2);
     r.removeFromBottom (space);
+    soundCard = lower.removeFromLeft ((lower.getWidth() - space) / 2);
+    lower.removeFromLeft (space);
+    listenCard = lower;
     inputCard = r.removeFromLeft ((r.getWidth() - space) / 2);
     r.removeFromLeft (space);
     levelCard = r;
@@ -617,21 +606,29 @@ void GuitarSetup::resized()
     adviceArea = lv.removeFromBottom (juce::jmin (54, lv.getHeight() / 3));
     barArea = lv.withHeight (26).translated (0, juce::jmin (28, juce::jmax (0, (lv.getHeight() - 50) / 2)));
 
-    auto sc = soundCard.reduced (20, 18);
-    sc.removeFromTop (28 + 10);
-    const int w = (sc.getWidth() - 3 * 10) / 4;
-
-    for (auto& s : sounds)
+    const auto inside = [] (juce::Rectangle<int> card)
     {
-        s->setBounds (sc.removeFromLeft (w));
-        sc.removeFromLeft (10);
-    }
+        auto c = card.reduced (20, 18);
+        c.removeFromTop (28 + 10);
+        return c;
+    };
+
+    auto sc = inside (soundCard);
+    const int w = (sc.getWidth() - 10) / 2, h = (sc.getHeight() - 10) / 2;
+
+    for (int i = 0; i < (int) sounds.size(); ++i)
+        sounds[(size_t) i]->setBounds (sc.getX() + (i % 2) * (w + 10), sc.getY() + (i / 2) * (h + 10), w, h);
+
+    auto lc = inside (listenCard);
+    lc = lc.withHeight (juce::jmin (100, lc.getHeight()));
+    headphones->setBounds (lc.removeFromLeft ((lc.getWidth() - 10) / 2));
+    lc.removeFromLeft (10);
+    speakers->setBounds (lc);
 
     auto buttons = bottom.withSizeKeepingCentre (bottom.getWidth(), 48);
-    playButton.setBounds (buttons.removeFromRight (96));
+    playButton.setBounds (buttons.removeFromRight (120));
     buttons.removeFromRight (space);
-    headphonesButton.setBounds (buttons.removeFromRight (120));
-    warningArea = bottom.withRight (buttons.getRight() - space);
+    messageArea = buttons;
 }
 
 //==============================================================================

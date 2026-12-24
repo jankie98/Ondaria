@@ -1481,11 +1481,22 @@ void GuitarView::play (const GuitarPreferences& p)
             if (s.name == p.sound)
                 [[maybe_unused]] auto r = guitar::applySound (*t, s);
 
-    guitar::setListening (*recorder, *t, p.headphones);
+    // Dalle casse la chitarra puo' fischiare: si parte piano, e si torna al volume normale con le cuffie
+    if (auto fader = t->getVolumePlugin())
+    {
+        constexpr float quiet = -24.0f;
+
+        if (! p.headphones && ! guitar::isListening (*t) && fader->getVolumeDb() > quiet)
+            fader->setVolumeDb (quiet);
+        else if (p.headphones && std::abs (fader->getVolumeDb() - quiet) < 0.1f)
+            fader->setVolumeDb (0.0f);
+    }
+
+    guitar::setListening (*recorder, *t, true);
     showSetup (false);
     timerCallback();
     status (p.headphones ? "Suona: la chitarra passa da " + guitar::getSoundName (*t)
-                         : juce::String ("Chitarra pronta. Abbassa il volume e accendi Ascolto per suonare"));
+                         : juce::String::fromUTF8 ("Suona: il volume \xc3\xa8 basso. Alzalo piano da Uscita, e se fischia abbassa"));
 }
 
 void GuitarView::showSetup (bool show)
