@@ -101,6 +101,7 @@ private:
     std::unique_ptr<InputLevel> input;
     std::vector<std::unique_ptr<ParameterControl>> controls;
     tracktion::Plugin::Array shownModules;
+    tracktion::Plugin::Ptr shownAmp;            ///< quello delle manopole
     juce::Rectangle<int> panelArea, inputArea;
     juce::String message;
     juce::uint32 messageEnd = 0;

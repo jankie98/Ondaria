@@ -41,8 +41,11 @@ GuitarBrowser::GuitarBrowser (te::Engine& e) : engine (e)
     }
 
     importButton.setBaseColour (colours::panel);
-    importButton.setTooltip ("Mette nel cabinet la risposta di una cassa vera (WAV, AIFF o FLAC)");
-    importButton.onClick = [this] { if (onImportCabinet) onImportCabinet(); };
+    importButton.onClick = [this]
+    {
+        if (auto& f = page == Page::amps || page == Page::pedals ? onImportModels : onImportCabinet)
+            f();
+    };
     addAndMakeVisible (importButton);
 
     list.setModel (this);
@@ -79,6 +82,11 @@ void GuitarBrowser::setPage (Page p)
 
     for (int i = 0; i < chips.size(); ++i)
         chips[i]->setToggleState (i == (int) p, juce::dontSendNotification);
+
+    const bool models = page == Page::amps || page == Page::pedals;
+    importButton.setButtonText (models ? "Importa modelli NAM" : "Importa un cabinet (IR)");
+    importButton.setTooltip (models ? "Aggiunge alla libreria ampli e pedali veri catturati con Neural Amp Modeler (file .nam o .zip)"
+                                    : "Mette nel cabinet la risposta di una cassa vera (WAV, AIFF o FLAC)");
 
     rebuild();
 }
@@ -130,6 +138,34 @@ void GuitarBrowser::addPresetRows (te::Plugin* plugin)
         } });
 }
 
+void GuitarBrowser::addModelRows (bool pedals)
+{
+    const auto models = namlibrary::getModels (engine);
+    const bool any = std::any_of (models.begin(), models.end(), [pedals] (auto& m) { return m.isPedal == pedals; });
+
+    if (any || ! pedals)
+        rows.push_back ({ pedals ? "Pedali NAM" : "Ampli NAM", {}, true });
+
+    for (auto& m : models)
+        if (m.isPedal == pedals)
+        {
+            rows.push_back ({ m.name, m.detail, false, -1, [this, file = m.file] { if (onModelChosen) onModelChosen (file); }, [this, pedals, name = m.name]
+            {
+                if (auto t = dynamic_cast<te::AudioTrack*> (track.get()))
+                    for (auto p : guitar::getModules (*t))
+                        if (auto nam = dynamic_cast<devices::NamDevice*> (p))
+                            if (nam->isPedal() == pedals && nam->isEnabled() && nam->getModelName() == name)
+                                return true;
+
+                return false;
+            } });
+            rows.back().model = m.file;
+        }
+
+    if (! any && ! pedals)
+        rows.push_back ({ "Trovane su tone3000.com", "Web", false, -1, [] { juce::URL ("https://www.tone3000.com").launchInDefaultBrowser(); } });
+}
+
 void GuitarBrowser::rebuildRows()
 {
     rows.clear();
@@ -155,18 +191,24 @@ void GuitarBrowser::rebuildRows()
     }
     else if (page == Page::amps)
     {
-        if (auto amp = find<devices::AmpDevice>())
-        {
-            rows.push_back ({ "Voci", {}, true });
-            const juce::StringArray notes { "Trasparente", "Al limite", "Saturo" };
+        // Le voci ci sono anche se l'ampli di Ondaria e' stato tolto: sceglierne una lo rimette
+        rows.push_back ({ "Ampli di Ondaria", {}, true });
+        const std::pair<const char*, const char*> voices[] = { { "Pulito", "Trasparente" }, { "Crunch", "Al limite" }, { "Alto gain", "Saturo" } };
 
-            for (int i = 0; i < amp->voice.spec.choices.size(); ++i)
-                rows.push_back ({ amp->voice.spec.choices[i], notes[i], false, -1,
-                                  [this, amp = te::Plugin::Ptr (amp), i] { changeParameter (static_cast<devices::AmpDevice&> (*amp).voice, (float) i, "Voce dell'ampli"); },
-                                  [amp = te::Plugin::Ptr (amp), i] { return static_cast<devices::AmpDevice&> (*amp).voice.getChoice() == i; } });
+        for (int i = 0; i < (int) std::size (voices); ++i)
+            rows.push_back ({ voices[i].first, voices[i].second, false, -1,
+                              [this, i] { if (onVoiceChosen) onVoiceChosen (i); },
+                              [this, i]
+                              {
+                                  auto t = dynamic_cast<te::AudioTrack*> (track.get());
+                                  auto amp = t != nullptr ? dynamic_cast<devices::AmpDevice*> (guitar::getAmp (*t)) : nullptr;
+                                  return amp != nullptr && amp->isEnabled() && amp->voice.getChoice() == i;
+                              } });
 
-            addPresetRows (amp);
-        }
+        addModelRows (false);
+
+        if (auto t = dynamic_cast<te::AudioTrack*> (track.get()))
+            addPresetRows (guitar::getAmp (*t));
     }
     else if (page == Page::cabinets)
     {
@@ -209,6 +251,8 @@ void GuitarBrowser::rebuildRows()
 
         for (auto& [name, type, kind] : pedals)
             rows.push_back ({ name, kind, false, -1, [this, type = juce::String (type)] { if (onAddModule) onAddModule (type); } });
+
+        addModelRows (true);
     }
 
     if (query.isNotEmpty())
@@ -230,10 +274,10 @@ void GuitarBrowser::refresh()
         return;
 
     auto cab = find<devices::CabinetDevice>();
-    auto amp = find<devices::AmpDevice>();
+    auto amp = guitar::getAmp (*t);
     const auto items = juce::String::toHexString ((juce::pointer_sized_int) amp) + juce::String::toHexString ((juce::pointer_sized_int) cab)
                         + (cab != nullptr ? cab->getImportedName() : juce::String());
-    const auto state = items + "|" + guitar::getSoundName (*t) + (amp != nullptr ? juce::String (amp->voice.getChoice()) : juce::String())
+    const auto state = items + "|" + guitar::getSoundName (*t) + (amp != nullptr ? guitar::getModuleSummary (*amp) + (amp->isEnabled() ? "+" : "-") : juce::String())
                         + (cab != nullptr ? juce::String (cab->model.getChoice()) : juce::String());
 
     if (state == lastState)
@@ -265,6 +309,8 @@ void GuitarBrowser::listBoxItemClicked (int row, const juce::MouseEvent& e)
     {
         if (const int s = rows[(size_t) row].sound; s >= 0 && onSoundMenu)
             onSoundMenu (guitar::Sound (sounds[(size_t) s]), e.getScreenPosition());
+        else if (const auto model = rows[(size_t) row].model; model != juce::File() && onModelMenu)
+            onModelMenu (model, e.getScreenPosition());
     }
     else
     {
@@ -281,6 +327,9 @@ juce::String GuitarBrowser::getTooltipForRow (int row)
 
     if (const int s = rows[(size_t) row].sound; s >= 0)
         return sounds[(size_t) s].isFactory() ? "Clic per caricarlo" : "Clic per caricarlo, clic destro per le opzioni";
+
+    if (rows[(size_t) row].model != juce::File())
+        return rows[(size_t) row].name + ". Clic per usarlo, clic destro per le opzioni";
 
     return page == Page::pedals ? "Clic per aggiungerlo alla catena" : "Clic per usarlo";
 }

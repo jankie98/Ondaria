@@ -5,6 +5,7 @@
 */
 
 #include "AmpDevices.h"
+#include "NamDevice.h"
 #include "session/ParameterEdit.h"
 
 namespace te = tracktion;
@@ -40,6 +41,7 @@ void registerAmpDevices (te::Engine& engine)
     auto& pm = engine.getPluginManager();
     pm.createBuiltInType<OverdriveDevice>();
     pm.createBuiltInType<AmpDevice>();
+    pm.createBuiltInType<NamDevice>();
     pm.createBuiltInType<CabinetDevice>();
     pm.createBuiltInType<ChorusDevice>();
     pm.createBuiltInType<EchoDevice>();

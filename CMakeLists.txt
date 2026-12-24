@@ -55,6 +55,31 @@ add_subdirectory (external/tracktion_engine/modules/juce)
 add_subdirectory (external/tracktion_engine/modules)
 add_subdirectory (external/clap EXCLUDE_FROM_ALL)
 
+# Motore dei modelli NAM (Neural Amp Modeler, licenza MIT) e il nostro adattatore, compilati
+# una volta sola. OBJECT perche' le architetture si registrano da sole all'avvio: in una
+# libreria statica il linker le scarterebbe. Sempre con -O3: con -O2 un ampli pesa meta' in piu'.
+set (NAM_DIR "${CMAKE_SOURCE_DIR}/external/NeuralAmpModelerCore")
+file (GLOB NAM_SOURCES CONFIGURE_DEPENDS "${NAM_DIR}/NAM/*.cpp" "${NAM_DIR}/NAM/wavenet/*.cpp")
+
+if (NOT NAM_SOURCES OR NOT EXISTS "${NAM_DIR}/Dependencies/eigen/Eigen/Dense")
+    message (FATAL_ERROR "Manca external/NeuralAmpModelerCore: esegui git submodule update --init --recursive")
+endif()
+
+add_library (ondaria-nam OBJECT src/dsp/NamModel.cpp src/dsp/NamModel.h ${NAM_SOURCES})
+target_compile_features (ondaria-nam PRIVATE cxx_std_20)
+set_target_properties (ondaria-nam PROPERTIES CXX_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)
+target_include_directories (ondaria-nam PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_include_directories (ondaria-nam SYSTEM PRIVATE
+    "${NAM_DIR}" "${NAM_DIR}/Dependencies/eigen" "${NAM_DIR}/Dependencies/nlohmann" "${NAM_DIR}/Dependencies/AudioDSPTools")
+target_compile_definitions (ondaria-nam PRIVATE NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST
+    $<$<PLATFORM_ID:Windows>:NOMINMAX> $<$<PLATFORM_ID:Windows>:WIN32_LEAN_AND_MEAN>)
+
+if (MSVC)
+    target_compile_options (ondaria-nam PRIVATE /bigobj /utf-8)
+else()
+    target_compile_options (ondaria-nam PRIVATE $<$<NOT:$<CONFIG:Debug>>:-O3>)
+endif()
+
 if (SONORA_VST2_SDK_DIR)
     juce_set_vst2_sdk_path ("${SONORA_VST2_SDK_DIR}")
 endif()
@@ -124,6 +149,8 @@ set (SONORA_SESSION_SOURCES
     src/session/AudioInputs.h
     src/session/GuitarRig.cpp
     src/session/GuitarRig.h
+    src/session/NamLibrary.cpp
+    src/session/NamLibrary.h
     src/session/Presets.cpp
     src/session/Presets.h
     src/session/Automation.cpp
@@ -163,11 +190,14 @@ set (SONORA_DEVICE_SOURCES
     src/devices/Device.h
     src/devices/GuitarDevices.cpp
     src/devices/GuitarDevices.h
+    src/devices/NamDevice.cpp
+    src/devices/NamDevice.h
     src/dsp/Biquad.h
     src/dsp/CabinetModel.h
     src/dsp/Delays.h
     src/dsp/GainStage.h
     src/dsp/GuitarAmp.h
+    src/dsp/NamModel.h
     src/dsp/NoiseGate.h
     src/dsp/Overdrive.h
     src/dsp/PitchTracker.cpp
@@ -277,6 +307,7 @@ target_compile_definitions (Sonora PRIVATE
     $<$<PLATFORM_ID:Linux>:JUCE_JACK_CLIENT_NAME="Ondaria">)
 
 target_link_libraries (Sonora PRIVATE
+    ondaria-nam
     SonoraFonts
     OndariaIcons
     tracktion::tracktion_core

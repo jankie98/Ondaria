@@ -10,6 +10,7 @@
 
 #include "Recording.h"
 #include "devices/GuitarDevices.h"
+#include "devices/NamDevice.h"
 
 /** Guitar Studio senza interfaccia: la traccia della chitarra, i suoi moduli e i suoni.
 
@@ -44,6 +45,22 @@ void moveModule (tracktion::AudioTrack&, tracktion::Plugin&, int position);
 /** Aggiunge un modulo del tipo dato (xmlTypeName). Va dopo l'ampli e il cabinet se e' un
     effetto d'ambiente, prima se e' un pedale. nullptr se il tipo non esiste. */
 tracktion::Plugin::Ptr addModule (tracktion::AudioTrack&, const juce::String& type);
+
+/** Usa un modello NAM (file .nam) nella voce di annulla corrente. Un ampli prende il posto di
+    quello in uso, che resta nella catena ma spento; un pedale va prima dell'ampli. Se il file
+    dice che la cassa c'e' gia' il cabinet si spegne, se dice che manca si accende. module e'
+    il modulo che lo suona. Se il file non va bene non cambia niente. */
+juce::Result useNamModel (tracktion::AudioTrack&, const juce::File&, tracktion::Plugin::Ptr* module = nullptr);
+
+/** Torna all'ampli di Ondaria con la voce data, spegnendo quelli NAM. */
+void useBuiltInAmp (tracktion::AudioTrack&, int voice);
+
+/** L'ampli che si sente: quello acceso, di Ondaria o NAM. Se sono tutti spenti il primo che
+    c'e', nullptr se non ce ne sono. */
+tracktion::Plugin* getAmp (tracktion::AudioTrack&);
+
+/** Vero per gli ampli: quelli di Ondaria e i modelli NAM che non sono pedali. */
+bool isAmp (const tracktion::Plugin&);
 
 /** Nome corto di un modulo e valore che lo riassume ("Crunch", "375 ms"). */
 juce::String getModuleName (tracktion::Plugin&);
@@ -83,7 +100,7 @@ void toggleRecording (recording::Recorder&, tracktion::AudioTrack&, std::functio
 struct Sound
 {
     juce::String name;
-    juce::String character;     ///< "Crunch", "Pulito", "Senza ampli"
+    juce::String character;     ///< "Crunch", "Pulito", "NAM", "Senza ampli"
     juce::File file;            ///< vuoto per i suoni di partenza
     std::shared_ptr<const juce::XmlElement> content;
 
