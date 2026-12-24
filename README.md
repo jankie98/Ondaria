@@ -50,6 +50,8 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Nella corsia: clic per aggiungere un punto e trascinarlo, doppio clic per toglierlo, Alt+trascina un tratto per curvarlo, Ctrl per non agganciarsi alla griglia. Col tasto destro si cancella tutto o si nasconde la corsia.
   - Il pulsante con la spezzata nella barra superiore accende la scrittura: mentre il brano suona, i movimenti di manopole e fader diventano punti e la corsia si apre da sola. Da spento non si scrive mai niente per sbaglio.
 - **Piano roll:** clic per scrivere una nota (trascina per decidere la durata), trascina per spostare o allungare, doppio clic per cancellare; velocity in basso, griglia da 1/4 a 1/32 e terzine, quantizzazione, frecce per trasporre (Shift per l'ottava).
+  - Shift+trascina nel vuoto per selezionare un gruppo (Ctrl per aggiungere), Ctrl+trascina una nota per copiarla, frecce a sinistra e a destra per spostare di un passo di griglia.
+  - Le note copiate valgono per ogni clip e si incollano al segno sul righello, che avanza a ogni incolla: Ctrl+C e poi Ctrl+V più volte ripete il giro a tempo.
 - **Mixer per traccia:** volume, pan, mute, solo e meter; volume e meter del master.
 - **Barra superiore:** trasporto, posizione, tempo (trascina o doppio clic per scriverlo), metro, quantizzazione del lancio, loop, metronomo, undo/redo.
 - **Palette comandi (Ctrl+K):** cerca e avvia qualsiasi azione o aggiungi un device scrivendone il nome.
@@ -133,6 +135,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 | Ctrl+E | Dividi le clip alla testina (arrangement) |
 | Ctrl+J | Unisci le clip (arrangement) |
 | Ctrl+A | Seleziona tutte le clip (arrangement) |
+| Ctrl+C, X, V, D | Copia, taglia, incolla, duplica le note (piano roll) |
 | 0 | Silenzia o riattiva le clip (arrangement) |
 | Canc | Elimina la clip o le note selezionate |
 

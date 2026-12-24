@@ -54,6 +54,35 @@ void deleteNote (tracktion::MidiClip&, tracktion::MidiNote&);
 void quantise (tracktion::MidiClip&, tracktion::BeatDuration grid);
 
 /** Nome della nota, es. 60 -> "C3" (convenzione con il Do centrale = C3). */
+//==============================================================================
+/** Sposta un gruppo di note insieme: se una arriva al bordo della clip o della tastiera
+    si fermano tutte, cosi' le distanze non cambiano. */
+void moveNotes (tracktion::MidiClip&, const std::vector<tracktion::MidiNote*>&, tracktion::BeatDuration shift, int semitones);
+
+/** Note copiate, valide per qualsiasi clip e progetto. */
+struct Phrase
+{
+    struct Note
+    {
+        int pitch = 60, velocity = 100;
+        tracktion::BeatDuration start, length;
+    };
+
+    std::vector<Note> notes;
+    tracktion::BeatDuration span;       ///< quanto occupa: chi incolla di nuovo riparte da qui
+    tracktion::BeatPosition origin;     ///< dove stava
+
+    bool isEmpty() const        { return notes.empty(); }
+};
+
+/** Copia le note. La frase occupa un tratto intero (griglia, beat, mezza battuta, battuta...),
+    cosi' un giro che finisce con una pausa si ripete a tempo. */
+Phrase copyNotes (tracktion::MidiClip&, const std::vector<tracktion::MidiNote*>&, tracktion::BeatDuration grid);
+
+/** Incolla da quel punto. Le note oltre la fine della clip restano fuori; skipped le conta. */
+std::vector<tracktion::MidiNote*> pasteNotes (tracktion::MidiClip&, const Phrase&, tracktion::BeatPosition, int* skipped = nullptr);
+
+//==============================================================================
 juce::String noteName (int pitch);
 
 } // namespace sonora::notes

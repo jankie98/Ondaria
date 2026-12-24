@@ -131,6 +131,93 @@ void quantise (te::MidiClip& c, te::BeatDuration grid)
         moveNote (c, *n, snapNearest (n->getStartBeat(), grid), n->getNoteNumber());
 }
 
+//==============================================================================
+void moveNotes (te::MidiClip& c, const std::vector<te::MidiNote*>& group, te::BeatDuration shift, int semitones)
+{
+    const auto end = te::toPosition (getClipLength (c));
+
+    for (auto n : group)
+    {
+        // Una nota gia' fuori dalla clip non trascina dentro le altre
+        shift = juce::jmin (shift, juce::jmax (0_bd, end - n->getEndBeat()));
+        shift = juce::jmax (shift, -te::toDuration (n->getStartBeat()));
+        semitones = juce::jlimit (-n->getNoteNumber(), 127 - n->getNoteNumber(), semitones);
+    }
+
+    for (auto n : group)
+    {
+        if (shift != 0_bd)
+            n->setStartAndLength (n->getStartBeat() + shift, n->getLengthBeats(), um (c));
+
+        if (semitones != 0)
+            n->setNoteNumber (n->getNoteNumber() + semitones, um (c));
+    }
+}
+
+Phrase copyNotes (te::MidiClip& c, const std::vector<te::MidiNote*>& group, te::BeatDuration grid)
+{
+    Phrase phrase;
+
+    if (group.empty())
+        return phrase;
+
+    double first = group.front()->getStartBeat().inBeats(), last = first;
+
+    for (auto n : group)
+    {
+        first = juce::jmin (first, n->getStartBeat().inBeats());
+        last = juce::jmax (last, n->getEndBeat().inBeats());
+    }
+
+    // Il tratto piu' piccolo che le contiene tutte partendo da un suo multiplo
+    const double bar = (double) c.edit.tempoSequence.getTimeSigAt (c.getPosition().getStart()).numerator.get();
+    const double step = grid.inBeats() > 0.0 ? grid.inBeats() : 0.25;
+    double origin = std::floor (first / step + 1.0e-6) * step;
+    double span = std::ceil ((last - origin) / step - 1.0e-6) * step;
+
+    for (double s : { step, 1.0, 2.0, bar, 2.0 * bar, 4.0 * bar, 8.0 * bar })
+    {
+        const double o = std::floor (first / s + 1.0e-6) * s;
+
+        if (s <= juce::jmax (step, 2.0 * (last - first)) && o + s >= last - 1.0e-6)
+        {
+            origin = o;
+            span = s;
+            break;
+        }
+    }
+
+    phrase.origin = te::BeatPosition::fromBeats (origin);
+    phrase.span = te::BeatDuration::fromBeats (span);
+
+    for (auto n : group)
+        phrase.notes.push_back ({ n->getNoteNumber(), n->getVelocity(), n->getStartBeat() - phrase.origin, n->getLengthBeats() });
+
+    return phrase;
+}
+
+std::vector<te::MidiNote*> pasteNotes (te::MidiClip& c, const Phrase& phrase, te::BeatPosition at, int* skipped)
+{
+    std::vector<te::MidiNote*> added;
+
+    for (auto& n : phrase.notes)
+    {
+        // Sopra una nota uguale: la nuova prende il suo posto, non se ne sentono due
+        for (auto old : juce::Array<te::MidiNote*> (c.getSequence().getNotes()))
+            if (old->getNoteNumber() == n.pitch && std::abs ((old->getStartBeat() - (at + n.start)).inBeats()) < 1.0e-3
+                 && std::find (added.begin(), added.end(), old) == added.end())
+                deleteNote (c, *old);
+
+        if (auto note = addNote (c, n.pitch, at + n.start, n.length, n.velocity))
+            added.push_back (note);
+        else if (skipped != nullptr)
+            ++*skipped;
+    }
+
+    return added;
+}
+
+//==============================================================================
 juce::String noteName (int pitch)
 {
     return juce::MidiMessage::getMidiNoteName (pitch, true, true, 3);
