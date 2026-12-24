@@ -21,6 +21,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   | LADSPA | sì | no | JUCE |
   | VST2 | opzionale | opzionale | JUCE, solo se compilato con l'SDK VST2 (`-DSONORA_VST2_SDK_DIR=...`) |
 
+- **Aggiungere plugin:** nel browser, "Gestisci plugin..." e poi "Aggiungi plugin...": scegli un file o una cartella (o trascinali nella finestra) e Ondaria li copia nella cartella dell'utente del loro formato (`~/.vst3`, `~/.clap`, `~/.lv2`, `~/.ladspa`; su Windows `Programs\Common` e `LV2` nelle cartelle dell'utente) e li analizza. "Cerca plugin installati" trova quelli messi dal gestore dei pacchetti o copiati a mano.
 - **Scansione isolata:** ogni file di plugin viene aperto da `sonora-plugin-scanner`, un processo separato. Se un plugin va in crash o si blocca, finisce nella lista di esclusione e la DAW resta aperta.
 - **Interfaccia moderna e minimal:** tema scuro, font Inter e JetBrains Mono, colore solo dove porta informazione.
 - **Session view:** una colonna per traccia e una riga per scena. Le clip si lanciano a tempo con la quantizzazione scelta (da nessuna a 8 battute); lanciare una scena fa partire tutta la riga, e gli slot vuoti lasciano suonare la traccia.

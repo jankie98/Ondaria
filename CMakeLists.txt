@@ -151,6 +151,8 @@ set (SONORA_SESSION_SOURCES
     src/session/GuitarRig.h
     src/session/NamLibrary.cpp
     src/session/NamLibrary.h
+    src/session/PluginInstall.cpp
+    src/session/PluginInstall.h
     src/session/Presets.cpp
     src/session/Presets.h
     src/session/Automation.cpp
@@ -264,6 +266,8 @@ target_sources (Sonora PRIVATE
     src/app/AudioSettingsPanel.h
     src/app/DiagnosticsPanel.cpp
     src/app/DiagnosticsPanel.h
+    src/app/PluginManagerPanel.cpp
+    src/app/PluginManagerPanel.h
     src/app/FreezeUI.h
     src/app/PluginIsolation.h
     src/app/TaskOverlay.h

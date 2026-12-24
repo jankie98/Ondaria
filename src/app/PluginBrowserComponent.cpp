@@ -5,6 +5,7 @@
 */
 
 #include "PluginBrowserComponent.h"
+#include "PluginManagerPanel.h"
 #include "Settings.h"
 #include "devices/AmpDevices.h"
 #include "devices/NamDevice.h"
@@ -332,13 +333,12 @@ void PluginBrowserComponent::openPluginManager()
     auto& pm = engine.getPluginManager();
     auto deadMansPedal = engine.getPropertyStorage().getAppPrefsFolder().getChildFile ("plugin-scan-in-corso.txt");
 
-    auto content = std::make_unique<juce::PluginListComponent> (pm.pluginFormatManager, pm.knownPluginList,
-                                                                deadMansPedal, nullptr, true);
+    auto content = std::make_unique<PluginManagerPanel> (pm.pluginFormatManager, pm.knownPluginList, deadMansPedal);
     content->setSize (760, 520);
 
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (content.release());
-    options.dialogTitle = "Plugin: scansione e lista di esclusione";
+    options.dialogTitle = "Gestisci plugin";
     options.dialogBackgroundColour = colours::background;
     options.escapeKeyTriggersCloseButton = true;
     options.useNativeTitleBar = true;
