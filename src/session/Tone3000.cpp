@@ -24,9 +24,9 @@ namespace sonora::tone3000
 
 namespace
 {
-    // La chiave pubblica di Ondaria: identifica il programma, non e' un segreto. Finche' e' vuota
-    // il collegamento non compare. La chiave segreta non va mai messa qui.
-    constexpr const char* publishableKey = "";
+    // La chiave pubblica di Ondaria: identifica il programma, non e' un segreto. Se fosse vuota
+    // il collegamento non comparirebbe. La chiave segreta (t3k_cs_) non va mai messa qui.
+    constexpr const char* publishableKey = "t3k_pub_3nxXjrNOvVS6_98TaasgeF48wUkiVZ33";
 
     constexpr juce::int64 largestAnswer = 8 * 1024 * 1024, largestFile = 64 * 1024 * 1024, largestImage = 16 * 1024 * 1024;
     constexpr int longestImageSide = 640;
