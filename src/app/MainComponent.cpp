@@ -30,7 +30,7 @@ static constexpr int detailNameWidth = 150;     // nome della traccia, prima del
 
 // Limiti dei pannelli: sotto questi le viste non si usano piu'
 static constexpr int minBrowserWidth = 200, maxBrowserWidth = 440, minViewWidth = 640;
-static constexpr int minDetailHeight = metrics::detailHeight, minViewHeight = 200;
+static constexpr int minDetailHeight = metrics::detailHeight, minViewHeight = 300;
 
 //==============================================================================
 MainComponent::MainComponent (te::Engine& e)
