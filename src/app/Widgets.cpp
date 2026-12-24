@@ -229,6 +229,166 @@ namespace icons
         return { p, false };
     }
 
+    Icon session()
+    {
+        juce::Path p;
+
+        for (float x : { 0.06f, 0.56f })
+            for (float y : { 0.06f, 0.56f })
+                p.addRoundedRectangle (x, y, 0.38f, 0.38f, 0.08f);
+
+        return { p, false };
+    }
+
+    Icon arrangement()
+    {
+        juce::Path p;
+        p.addRoundedRectangle (0.02f, 0.08f, 0.56f, 0.2f, 0.06f);
+        p.addRoundedRectangle (0.3f, 0.4f, 0.68f, 0.2f, 0.06f);
+        p.addRoundedRectangle (0.14f, 0.72f, 0.5f, 0.2f, 0.06f);
+        return { p, false };
+    }
+
+    Icon guitar()
+    {
+        // Cassa a otto in basso a sinistra, manico verso l'alto a destra
+        juce::Path p;
+        p.startNewSubPath (0.56f, 0.34f);
+        p.cubicTo (0.44f, 0.24f, 0.32f, 0.34f, 0.32f, 0.44f);
+        p.cubicTo (0.32f, 0.52f, 0.02f, 0.5f, 0.04f, 0.74f);
+        p.cubicTo (0.06f, 0.92f, 0.2f, 0.98f, 0.32f, 0.96f);
+        p.cubicTo (0.5f, 0.94f, 0.48f, 0.68f, 0.56f, 0.68f);
+        p.cubicTo (0.68f, 0.68f, 0.76f, 0.56f, 0.66f, 0.44f);
+        p.startNewSubPath (0.36f, 0.64f); p.lineTo (0.86f, 0.14f);
+        p.startNewSubPath (0.76f, 0.08f); p.lineTo (0.92f, 0.24f);
+        return { p, false };
+    }
+
+    Icon star()
+    {
+        juce::Path p;
+        p.addStar ({ 0.5f, 0.53f }, 5, 0.22f, 0.48f, 0.0f);
+        return { p, false };
+    }
+
+    Icon clock()
+    {
+        juce::Path p;
+        p.addEllipse (0.08f, 0.08f, 0.84f, 0.84f);
+        p.startNewSubPath (0.5f, 0.26f); p.lineTo (0.5f, 0.52f); p.lineTo (0.68f, 0.62f);
+        return { p, false };
+    }
+
+    Icon devices()
+    {
+        // Due moduli in fila, come nella catena
+        juce::Path p;
+        p.addRoundedRectangle (0.04f, 0.16f, 0.4f, 0.68f, 0.08f);
+        p.addRoundedRectangle (0.56f, 0.16f, 0.4f, 0.68f, 0.08f);
+        p.addEllipse (0.17f, 0.3f, 0.14f, 0.14f);
+        p.addEllipse (0.69f, 0.3f, 0.14f, 0.14f);
+        return { p, false };
+    }
+
+    Icon plug()
+    {
+        juce::Path p;
+        p.startNewSubPath (0.34f, 0.04f); p.lineTo (0.34f, 0.3f);
+        p.startNewSubPath (0.66f, 0.04f); p.lineTo (0.66f, 0.3f);
+        p.startNewSubPath (0.18f, 0.3f); p.lineTo (0.82f, 0.3f); p.lineTo (0.82f, 0.46f);
+        p.cubicTo (0.82f, 0.82f, 0.18f, 0.82f, 0.18f, 0.46f);
+        p.closeSubPath();
+        p.startNewSubPath (0.5f, 0.74f); p.lineTo (0.5f, 0.97f);
+        return { p, false };
+    }
+
+    Icon samples()
+    {
+        juce::Path p;
+        const float heights[] { 0.2f, 0.56f, 0.88f, 0.44f, 0.68f, 0.24f };
+
+        for (int i = 0; i < 6; ++i)
+        {
+            const float x = 0.08f + 0.168f * (float) i;
+            p.startNewSubPath (x, 0.5f - heights[i] * 0.5f); p.lineTo (x, 0.5f + heights[i] * 0.5f);
+        }
+
+        return { p, false };
+    }
+
+    Icon amp()
+    {
+        juce::Path p;
+        p.addRoundedRectangle (0.06f, 0.1f, 0.88f, 0.8f, 0.1f);
+        p.startNewSubPath (0.06f, 0.34f); p.lineTo (0.94f, 0.34f);
+        p.addEllipse (0.34f, 0.45f, 0.32f, 0.32f);
+        return { p, false };
+    }
+
+    Icon distortion()
+    {
+        // Fulmine: un'onda tagliata, cosi' piccola, somiglierebbe a quella della modulazione
+        juce::Path p;
+        p.startNewSubPath (0.6f, 0.04f); p.lineTo (0.2f, 0.56f); p.lineTo (0.5f, 0.56f);
+        p.lineTo (0.4f, 0.96f); p.lineTo (0.8f, 0.42f); p.lineTo (0.5f, 0.42f);
+        p.closeSubPath();
+        return { p, false };
+    }
+
+    Icon dynamics()
+    {
+        // Curva di un compressore: sale, poi piega
+        juce::Path p;
+        p.startNewSubPath (0.08f, 0.06f); p.lineTo (0.08f, 0.92f); p.lineTo (0.94f, 0.92f);
+        p.startNewSubPath (0.24f, 0.76f); p.lineTo (0.56f, 0.38f); p.lineTo (0.92f, 0.24f);
+        return { p, false };
+    }
+
+    Icon equaliser()
+    {
+        juce::Path p;
+        const float knobs[] { 0.62f, 0.3f, 0.52f };
+
+        for (int i = 0; i < 3; ++i)
+        {
+            const float x = 0.18f + 0.32f * (float) i, y = knobs[i];
+            p.startNewSubPath (x, 0.06f); p.lineTo (x, y - 0.1f);
+            p.addEllipse (x - 0.1f, y - 0.1f, 0.2f, 0.2f);
+            p.startNewSubPath (x, y + 0.1f); p.lineTo (x, 0.94f);
+        }
+
+        return { p, false };
+    }
+
+    Icon modulation()
+    {
+        juce::Path p;
+        p.startNewSubPath (0.04f, 0.5f);
+        p.cubicTo (0.2f, -0.06f, 0.34f, -0.06f, 0.5f, 0.5f);
+        p.cubicTo (0.66f, 1.06f, 0.8f, 1.06f, 0.96f, 0.5f);
+        return { p, false };
+    }
+
+    Icon space()
+    {
+        // Un suono che si allarga
+        juce::Path p;
+        p.addEllipse (0.06f, 0.42f, 0.16f, 0.16f);
+
+        for (float radius : { 0.28f, 0.52f, 0.76f })
+            p.addCentredArc (0.14f, 0.5f, radius, radius, 0.0f, 0.95f, 2.19f, true);
+
+        return { p, false };
+    }
+
+    Icon knob()
+    {
+        juce::Path p;
+        p.addEllipse (0.1f, 0.1f, 0.8f, 0.8f);
+        p.startNewSubPath (0.5f, 0.5f); p.lineTo (0.72f, 0.24f);
+        return { p, false };
+    }
+
     Icon headphones()
     {
         juce::Path p;
@@ -267,6 +427,36 @@ void icons::draw (juce::Graphics& g, const Icon& icon, juce::Rectangle<float> ar
         g.fillPath (p);
     else
         g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+void drawLogo (juce::Graphics& g, juce::Rectangle<float> area)
+{
+    // Coordinate e colori dell'icona, su un quadrato di 512
+    const auto place = juce::AffineTransform::scale (area.getWidth() / 512.0f, area.getHeight() / 512.0f)
+                                             .translated (area.getX(), area.getY());
+    const float scale = area.getWidth() / 512.0f;
+    // Piccolo com'e' nella barra, il tratto dell'icona sarebbe troppo sottile
+    const float weight = area.getWidth() < 48.0f ? 1.3f : 1.0f;
+
+    g.setGradientFill ({ juce::Colour (0xff1b1f2b), area.getTopLeft(), juce::Colour (0xff0e1016), area.getBottomRight(), false });
+    g.fillRoundedRectangle (area, 112.0f * scale);
+
+    g.setColour (juce::Colour (0xff7c9cff).withAlpha (0.18f * weight));
+    g.drawEllipse (juce::Rectangle<float> (106.0f, 106.0f, 300.0f, 300.0f).transformedBy (place), 10.0f * scale * weight);
+
+    juce::Path wave;
+    wave.startNewSubPath (96.0f, 256.0f);
+    wave.cubicTo (136.0f, 256.0f, 146.0f, 156.0f, 186.0f, 156.0f);
+    wave.cubicTo (226.0f, 156.0f, 236.0f, 356.0f, 276.0f, 356.0f);
+    wave.cubicTo (316.0f, 356.0f, 326.0f, 196.0f, 356.0f, 196.0f);
+    wave.cubicTo (386.0f, 196.0f, 396.0f, 256.0f, 416.0f, 256.0f);
+    wave.applyTransform (place);
+
+    auto gradient = juce::ColourGradient::horizontal (juce::Colour (0xff5ee6d0), area.getX() + 96.0f * scale,
+                                                      juce::Colour (0xffc08cff), area.getX() + 416.0f * scale);
+    gradient.addColour (0.5, juce::Colour (0xff7c9cff));
+    g.setGradientFill (gradient);
+    g.strokePath (wave, juce::PathStrokeType (34.0f * scale * weight, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 //==============================================================================
@@ -389,8 +579,28 @@ void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     if (! isEnabled())
         g.setColour (colours::textDim.withMultipliedAlpha (0.6f));
 
-    g.setFont (fonts::ui (fontSize, getToggleState() ? fonts::Weight::medium : fonts::Weight::regular));
-    g.drawText (getButtonText(), getLocalBounds(), juce::Justification::centred, true);
+    const auto font = fonts::ui (fontSize, getToggleState() ? fonts::Weight::medium : fonts::Weight::regular);
+    g.setFont (font);
+
+    if (icon.path.isEmpty())
+    {
+        g.drawText (getButtonText(), getLocalBounds(), juce::Justification::centred, true);
+        return;
+    }
+
+    constexpr float iconSize = 14.0f, iconGap = 7.0f;
+    const float textWidth = juce::GlyphArrangement::getStringWidth (font, getButtonText()) + 2.0f;
+    const bool showText = iconSize + iconGap + textWidth <= r.getWidth() - 8.0f;
+    auto content = r.withSizeKeepingCentre (showText ? iconSize + iconGap + textWidth : iconSize, r.getHeight());
+    const auto colour = ! isEnabled() ? colours::textDim.withMultipliedAlpha (0.6f)
+                                      : getToggleState() ? active : (highlighted ? colours::text : colours::textMid);
+    icons::draw (g, icon, content.removeFromLeft (iconSize).withSizeKeepingCentre (iconSize, iconSize), colour);
+
+    if (showText)
+    {
+        g.setColour (colour);
+        g.drawText (getButtonText(), content.withTrimmedLeft (iconGap), juce::Justification::centredLeft, false);
+    }
 }
 
 //==============================================================================

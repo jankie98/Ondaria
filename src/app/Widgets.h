@@ -80,9 +80,31 @@ namespace icons
     Icon miniWindow();                  ///< finestra piccola
     Icon pin();
 
+    // Le tre viste
+    Icon session();                     ///< griglia di clip
+    Icon arrangement();                 ///< clip sfalsate sulla linea del tempo
+    Icon guitar();
+
+    // Menu laterale: sezioni e categorie
+    Icon star();
+    Icon clock();
+    Icon devices();
+    Icon plug();
+    Icon samples();
+    Icon amp();
+    Icon distortion();
+    Icon dynamics();
+    Icon equaliser();
+    Icon modulation();
+    Icon space();
+    Icon knob();
+
     /** Disegna un'icona nel rettangolo dato. */
     void draw (juce::Graphics&, const Icon&, juce::Rectangle<float>, juce::Colour);
 }
+
+/** Il logo di Ondaria, uguale all'icona dell'app (resources/icons/ondaria.svg). */
+void drawLogo (juce::Graphics&, juce::Rectangle<float>);
 
 //==============================================================================
 /** Pulsante piatto con icona: sfondo solo al passaggio del mouse o se attivo. */
@@ -144,10 +166,14 @@ public:
     void setBaseColour (juce::Colour c)                              { baseColour = c; repaint(); }
     void setFontSize (float s)                                       { fontSize = s; repaint(); }
 
+    /** Icona davanti al testo; se il pulsante e' troppo stretto resta solo lei. */
+    void setIcon (Icon i)                                            { icon = std::move (i); repaint(); }
+
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
 private:
     float fontSize;
+    Icon icon;
     juce::Colour baseColour { juce::Colours::transparentBlack };
     juce::Colour onBackground { colours::hover }, onText { colours::text };
 };

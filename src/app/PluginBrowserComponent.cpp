@@ -18,9 +18,6 @@ namespace sonora
 
 namespace
 {
-    const juce::Colour instrumentColour { 0xfff2a93b }, effectColour { 0xff4ade80 },
-                       pluginColour { 0xff7c9cff }, sampleColour { 0xffc084fc };
-
     juce::PluginDescription makeBuiltIn (const juce::String& xmlType, const juce::String& name,
                                          const juce::String& category, bool isInstrument)
     {
@@ -38,14 +35,42 @@ namespace
     constexpr const char* favouritesKey = "browserPreferiti";
     constexpr const char* recentsKey = "browserRecenti";
     constexpr const char* closedKey = "browserGruppiChiusi";
+    constexpr const char* sectionKey = "browserSezione";
+    constexpr const char* byMakerKey = "browserPluginPerProduttore";
     constexpr int maxRecents = 5;
+    constexpr int indent = 32;              // le voci stanno sotto il testo del titolo
     constexpr int starWidth = 26;
 
     // L'ordine dei gruppi e' quello di una catena: prima chi suona, poi come si trasforma
-    const char* const favouritesGroup = "Preferiti";
-    const char* const recentsGroup = "Usati di recente";
-    const char* const groups[] { "Strumenti", "Ampli e casse", "Distorsione", "Dinamica", "Equalizzazione",
-                                 "Modulazione", "Spazio", "Utilit\xc3\xa0", "Plugin: strumenti", "Plugin: effetti" };
+    struct Category { const char* name; Icon (*icon)(); };
+
+    const Category categories[] { { "Strumenti", icons::keyboard }, { "Ampli e casse", icons::amp }, { "Distorsione", icons::distortion },
+                                  { "Dinamica", icons::dynamics }, { "Equalizzazione", icons::equaliser }, { "Modulazione", icons::modulation },
+                                  { "Spazio", icons::space }, { "Utilit\xc3\xa0", icons::knob } };
+
+    const char* const otherEffects = "Altri effetti";
+
+    /** La categoria di Ondaria per un effetto esterno, dalle parole che dichiara: "Fx|Reverb"
+        nei VST3, "Reverb Plugin" negli LV2, "audio-effect" e "reverb" nei CLAP. */
+    juce::String effectCategory (const juce::String& declared)
+    {
+        static const std::pair<const char*, std::vector<const char*>> words[] {
+            { "Ampli e casse", { "simulator", "cabinet", "guitar" } },
+            { "Distorsione", { "distort", "waveshap", "saturat" } },
+            { "Dinamica", { "compress", "limiter", "gate", "expander", "dynamic", "envelope", "amplifier", "transient", "de-esser", "mastering" } },
+            { "Equalizzazione", { "eq", "filter", "highpass", "lowpass", "bandpass" } },
+            { "Modulazione", { "chorus", "flanger", "phaser", "modul", "tremolo", "pitch", "frequency-shifter" } },
+            { "Spazio", { "reverb", "delay", "echo", "spatial" } },
+            { "Utilit\xc3\xa0", { "util", "analy", "tool", "meter", "mixer", "mixing", "tuner", "converter" } } };
+
+        for (auto& token : juce::StringArray::fromTokens (declared.toLowerCase(), " |,;/", {}))
+            for (auto& [name, starts] : words)
+                for (auto* start : starts)
+                    if (token.startsWith (start))
+                        return juce::String::fromUTF8 (name);
+
+        return otherEffects;
+    }
 
     juce::Path starShape()
     {
@@ -55,38 +80,95 @@ namespace
     }
 
     std::unique_ptr<juce::PropertiesFile> openSettings (te::Engine& e)    { return openUiSettings (e); }
+
+    bool isBuiltIn (const juce::PluginDescription& d)     { return d.pluginFormatName == PluginBrowserComponent::builtInFormat; }
+
+    juce::String makerOf (const juce::PluginDescription& d)
+    {
+        const auto maker = d.manufacturerName.trim();
+        return maker.isEmpty() ? juce::String ("Produttore sconosciuto") : maker;
+    }
 }
+
+//==============================================================================
+/** Una sezione del menu: icona sopra, nome sotto. */
+class PluginBrowserComponent::SectionButton final : public juce::Button
+{
+public:
+    SectionButton (const juce::String& name, Icon i) : juce::Button (name), icon (std::move (i))
+    {
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    }
+
+    void paintButton (juce::Graphics& g, bool highlighted, bool) override
+    {
+        const bool on = getToggleState();
+        auto r = getLocalBounds();
+
+        if (on || highlighted)
+        {
+            g.setColour (on ? colours::hover : colours::panelLight);
+            g.fillRoundedRectangle (r.toFloat(), metrics::radius);
+        }
+
+        icons::draw (g, icon, r.removeFromTop (28).withTrimmedTop (6).withSizeKeepingCentre (16, 16).toFloat(),
+                     on ? colours::accent : highlighted ? colours::text : colours::textMid);
+        g.setColour (on || highlighted ? colours::text : colours::textMid);
+        g.setFont (fonts::ui (11.0f, on ? fonts::Weight::medium : fonts::Weight::regular));
+        g.drawText (getButtonText(), r.withTrimmedBottom (3), juce::Justification::centred, false);
+    }
+
+private:
+    Icon icon;
+};
 
 PluginBrowserComponent::PluginBrowserComponent (te::Engine& e) : engine (e)
 {
-    search.setTextToShowWhenEmpty ("Cerca nel browser", colours::textDim);
     search.setFont (fonts::ui (13.0f));
     search.setIndents (30, 8);
     search.onTextChange = [this] { rebuildRows(); };
+    search.onEscapeKey = [this] { search.setText ({}); };
     search.onReturnKey = [this]
     {
         // Senza una ricerca Invio non aggiunge niente per sbaglio
         if (search.getText().trim().isNotEmpty())
-            returnKeyPressed (juce::jmax (0, list.getSelectedRow()));
+        {
+            // Senza una scelta vale il primo risultato, sotto il suo titolo
+            int row = list.getSelectedRow();
+
+            if (row < 0)
+                while (++row < (int) rows.size() && rows[(size_t) row].isHeader()) {}
+
+            returnKeyPressed (row);
+        }
     };
     addAndMakeVisible (search);
 
-    const std::pair<const char*, Filter> filters[] = { { "Tutto", Filter::all }, { "Strumenti", Filter::instruments },
-                                                       { "Effetti", Filter::effects }, { "Plugin", Filter::plugins },
-                                                       { "Campioni", Filter::samples } };
+    clearButton.onClick = [this] { search.setText ({}); search.grabKeyboardFocus(); };
+    addChildComponent (clearButton);
 
-    for (auto [label, f] : filters)
+    const std::tuple<const char*, Icon, const char*> tabs[] {
+        { "Preferiti", icons::star(), "I device con la stella e gli ultimi usati" },
+        { "Device", icons::devices(), "Strumenti ed effetti di Ondaria" },
+        { "Plugin", icons::plug(), "I plugin installati: CLAP, VST3, LV2..." },
+        { "Campioni", icons::samples(), "File audio e MIDI da trascinare nel brano" } };
+
+    for (auto& [name, icon, tip] : tabs)
     {
-        auto* chip = chips.add (new FlatButton (label, 11.5f));
-        chip->setBaseColour (colours::panelLight);
-        chip->setOnColours (colours::accent, colours::ink);
-        chip->onClick = [this, f = f] { setFilter (f); };
-        addAndMakeVisible (chip);
+        auto* b = sections.add (new SectionButton (name, icon));
+        b->setTooltip (tip);
+        b->onClick = [this, s = (Section) (sections.size() - 1)] { setSection (s); };
+        addAndMakeVisible (b);
     }
 
     manageButton.setBaseColour (colours::panel);
     manageButton.onClick = [this] { openPluginManager(); };
     addAndMakeVisible (manageButton);
+
+    groupingButton.setBaseColour (colours::panel);
+    groupingButton.setTooltip ("Come dividere i plugin in gruppi");
+    groupingButton.onClick = [this] { showPluginGrouping(); };
+    addChildComponent (groupingButton);
 
     folderButton.setBaseColour (colours::panel);
     folderButton.onClick = [this] { chooseSampleFolder(); };
@@ -106,6 +188,9 @@ PluginBrowserComponent::PluginBrowserComponent (te::Engine& e) : engine (e)
         recents = juce::StringArray::fromLines (settings->getValue (recentsKey));
         closedGroups = juce::StringArray::fromLines (settings->getValue (closedKey));
 
+        section = (Section) juce::jlimit (0, 3, settings->getIntValue (sectionKey, (int) Section::devices));
+        pluginsByMaker = settings->getBoolValue (byMakerKey);
+
         for (auto* a : { &favourites, &recents, &closedGroups })
             a->removeEmptyStrings();
     }
@@ -115,7 +200,7 @@ PluginBrowserComponent::PluginBrowserComponent (te::Engine& e) : engine (e)
 
     engine.getPluginManager().knownPluginList.addChangeListener (this);
     rebuildDevices();
-    setFilter (Filter::all);
+    setSection (section);
 }
 
 PluginBrowserComponent::~PluginBrowserComponent()
@@ -134,36 +219,44 @@ void PluginBrowserComponent::paintOverChildren (juce::Graphics& g)
 {
     icons::draw (g, icons::search(), search.getBounds().removeFromLeft (30).withSizeKeepingCentre (13, 13).toFloat(),
                  colours::textDim);
+
+    if (rows.empty() && emptyText.isNotEmpty())
+    {
+        g.setColour (colours::textDim);
+        g.setFont (fonts::ui (12.0f));
+        g.drawFittedText (emptyText, list.getBounds().reduced (12, 16), juce::Justification::centredTop, 6);
+    }
 }
 
 void PluginBrowserComponent::resized()
 {
     auto r = getLocalBounds().reduced (12, 14);
     search.setBounds (r.removeFromTop (32));
+    clearButton.setBounds (search.getBounds().removeFromRight (30).reduced (3));
     r.removeFromTop (10);
 
-    // Etichette su piu' righe se non ci stanno.
-    int x = r.getX(), y = r.getY();
+    auto tabs = r.removeFromTop (48);
+    const int gap = 2, width = (tabs.getWidth() - gap * (sections.size() - 1)) / sections.size();
 
-    for (auto* chip : chips)
+    for (auto* b : sections)
     {
-        const int w = (int) juce::GlyphArrangement::getStringWidth (fonts::ui (11.5f), chip->getButtonText()) + 22;
-
-        if (x + w > r.getRight())
-        {
-            x = r.getX();
-            y += 28;
-        }
-
-        chip->setBounds (x, y, w, 24);
-        x += w + 6;
+        b->setBounds (tabs.removeFromLeft (width));
+        tabs.removeFromLeft (gap);
     }
 
-    r.setTop (y + 24 + 10);
-    auto bottom = r.removeFromBottom (30);
-    manageButton.setBounds (bottom);
-    folderButton.setBounds (bottom);
-    r.removeFromBottom (8);
+    r.removeFromTop (10);
+
+    // In fondo solo i comandi che servono alla sezione aperta
+    if (manageButton.isVisible() || folderButton.isVisible())
+    {
+        auto bottom = r.removeFromBottom (30);
+        folderButton.setBounds (bottom);
+        groupingButton.setBounds (bottom.removeFromRight (92));
+        bottom.removeFromRight (6);
+        manageButton.setBounds (bottom);
+        r.removeFromBottom (8);
+    }
+
     list.setBounds (r);
 }
 
@@ -213,50 +306,251 @@ void PluginBrowserComponent::rebuildDevices()
     allItems.addArray (types);
 }
 
-void PluginBrowserComponent::setFilter (Filter f)
+void PluginBrowserComponent::setSection (Section next)
 {
-    filter = f;
+    if (next != section)
+    {
+        section = next;
 
-    for (int i = 0; i < chips.size(); ++i)
-        chips[i]->setToggleState (i == (int) f, juce::dontSendNotification);
+        if (auto settings = openSettings (engine))
+        {
+            settings->setValue (sectionKey, (int) section);
+            settings->saveIfNeeded();
+        }
 
-    manageButton.setVisible (f != Filter::samples);
-    folderButton.setVisible (f == Filter::samples);
+        // La ricerca guarda dappertutto: scegliere una sezione la chiude
+        search.setText ({}, false);
+        list.getViewport()->setViewPosition (0, 0);
+    }
+    else if (search.getText().isNotEmpty())
+    {
+        search.setText ({}, false);
+    }
+
+    manageButton.setVisible (section == Section::plugins);
+    groupingButton.setVisible (section == Section::plugins);
+    groupingButton.setButtonText (pluginsByMaker ? "Per marca" : "Per tipo");
+    folderButton.setVisible (section == Section::samples);
+    folderButton.setTooltip (sampleFolder.getFullPathName());
+    resized();
     rebuildRows();
+}
+
+void PluginBrowserComponent::showPluginGrouping()
+{
+    juce::PopupMenu m;
+    juce::Component::SafePointer<PluginBrowserComponent> safe (this);
+
+    for (const bool byMaker : { false, true })
+        m.addItem (byMaker ? "Per marca" : "Per tipo", true, pluginsByMaker == byMaker, [safe, byMaker]
+        {
+            if (safe == nullptr)
+                return;
+
+            safe->pluginsByMaker = byMaker;
+
+            if (auto settings = openSettings (safe->engine))
+            {
+                settings->setValue (byMakerKey, byMaker);
+                settings->saveIfNeeded();
+            }
+
+            safe->setSection (Section::plugins);
+        });
+
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&groupingButton));
 }
 
 juce::String PluginBrowserComponent::keyOf (const juce::PluginDescription& d)
 {
-    return d.pluginFormatName == builtInFormat ? "Integrato:" + d.fileOrIdentifier : d.createIdentifierString();
+    return isBuiltIn (d) ? "Integrato:" + d.fileOrIdentifier : d.createIdentifierString();
 }
 
 juce::String PluginBrowserComponent::categoryOf (const juce::PluginDescription& d)
 {
-    if (d.pluginFormatName == builtInFormat)
+    if (isBuiltIn (d))
         return d.category;
 
-    return d.isInstrument ? "Plugin: strumenti" : "Plugin: effetti";
-}
-
-bool PluginBrowserComponent::passesFilter (const juce::PluginDescription& d) const
-{
-    switch (filter)
-    {
-        case Filter::instruments:   return d.isInstrument;
-        case Filter::effects:       return ! d.isInstrument;
-        case Filter::plugins:       return d.pluginFormatName != builtInFormat;
-        case Filter::all:           return true;
-        case Filter::samples:       break;
-    }
-
-    return false;
+    return d.isInstrument ? juce::String ("Strumenti") : effectCategory (d.category);
 }
 
 PluginBrowserComponent::Row PluginBrowserComponent::rowFor (const juce::PluginDescription& d) const
 {
-    const bool builtIn = d.pluginFormatName == builtInFormat;
-    return { d.name, builtIn ? juce::String() : d.pluginFormatName,
-             builtIn ? (d.isInstrument ? instrumentColour : effectColour) : pluginColour, d, {}, {} };
+    return { d.name, isBuiltIn (d) ? juce::String() : d.pluginFormatName, d, {}, false, {}, {} };
+}
+
+//==============================================================================
+void PluginBrowserComponent::addHeader (const juce::String& name, const juce::String& group, Icon icon, int count)
+{
+    rows.push_back ({ name, juce::String (count), {}, {}, true, group, std::move (icon) });
+}
+
+void PluginBrowserComponent::addGroup (const juce::String& name, Icon icon, const juce::Array<juce::PluginDescription>& items)
+{
+    if (items.isEmpty())
+        return;
+
+    // Lo stesso nome in due sezioni sono due gruppi
+    const auto group = (section == Section::plugins ? "Plugin: " : "") + name;
+    addHeader (name, group, std::move (icon), items.size());
+
+    if (! closedGroups.contains (group))
+        for (auto& d : items)
+            rows.push_back (rowFor (d));
+}
+
+void PluginBrowserComponent::addFavouriteRows()
+{
+    // I salvati restano nell'ordine della loro lista; quelli che non ci sono piu' si saltano
+    auto fromKeys = [this] (const juce::StringArray& keys)
+    {
+        juce::Array<juce::PluginDescription> items;
+
+        for (auto& key : keys)
+            for (auto& d : allItems)
+                if (keyOf (d) == key)
+                {
+                    items.add (d);
+                    break;
+                }
+
+        return items;
+    };
+
+    addGroup ("Preferiti", icons::star(), fromKeys (favourites));
+    addGroup ("Usati di recente", icons::clock(), fromKeys (recents));
+}
+
+void PluginBrowserComponent::addDeviceRows()
+{
+    for (auto& category : categories)
+    {
+        const auto name = juce::String::fromUTF8 (category.name);
+        juce::Array<juce::PluginDescription> items;
+
+        for (auto& d : allItems)
+            if (isBuiltIn (d) && categoryOf (d) == name)
+                items.add (d);
+
+        addGroup (name, category.icon(), items);
+    }
+}
+
+void PluginBrowserComponent::addPluginRows()
+{
+    std::map<juce::String, juce::Array<juce::PluginDescription>> byName;
+
+    for (auto& d : allItems)
+        if (! isBuiltIn (d))
+            byName[pluginsByMaker ? makerOf (d) : categoryOf (d)].add (d);
+
+    if (pluginsByMaker)
+    {
+        juce::StringArray names;
+
+        for (auto& entry : byName)
+            names.add (entry.first);
+
+        names.sortNatural();
+
+        for (auto& name : names)
+            addGroup (name, icons::plug(), byName[name]);
+
+        return;
+    }
+
+    // Le stesse categorie dei device, e in fondo gli effetti che non dicono cosa fanno
+    for (auto& category : categories)
+        addGroup (juce::String::fromUTF8 (category.name), category.icon(), byName[juce::String::fromUTF8 (category.name)]);
+
+    addGroup (otherEffects, icons::plug(), byName[otherEffects]);
+}
+
+juce::Array<juce::File> PluginBrowserComponent::findSamples (const juce::String& query) const
+{
+    // Le estensioni del motore sono "wav;aiff;...": per la ricerca servono "*.wav;*.aiff;..."
+    juce::StringArray patterns;
+    patterns.addTokens (juce::String (te::soundFileExtensions) + ";" + te::midiFileExtensions, ";", {});
+
+    for (auto& p : patterns)
+        p = "*." + p;
+
+    juce::Array<juce::File> found;
+
+    for (auto& f : sampleFolder.findChildFiles (juce::File::findFiles, true, patterns.joinIntoString (";")))
+        if (query.isEmpty() || f.getFileName().containsIgnoreCase (query))
+            found.add (f);
+
+    found.sort();
+    found.removeRange (2000, found.size());
+    return found;
+}
+
+void PluginBrowserComponent::addSampleRows()
+{
+    // Un gruppo per sottocartella; quelli sciolti stanno in cima, col nome della cartella scelta
+    std::map<juce::String, juce::Array<juce::File>> folders;
+
+    for (auto& f : findSamples ({}))
+    {
+        const auto parent = f.getParentDirectory();
+        folders[parent == sampleFolder ? juce::String() : parent.getRelativePathFrom (sampleFolder)].add (f);
+    }
+
+    for (auto& [path, files] : folders)
+    {
+        const auto group = "Campioni: " + path;
+        addHeader (path.isEmpty() ? sampleFolder.getFileName() : path, group, icons::folder(), files.size());
+
+        if (! closedGroups.contains (group))
+            for (auto& f : files)
+                rows.push_back ({ f.getFileNameWithoutExtension(), f.getFileExtension().substring (1).toUpperCase(), {}, f, false, {}, {} });
+    }
+}
+
+void PluginBrowserComponent::addSearchRows (const juce::String& query)
+{
+    for (const bool builtIn : { true, false })
+    {
+        juce::Array<juce::PluginDescription> items;
+
+        // Prima i nomi che cominciano cosi', poi gli altri
+        for (const bool atStart : { true, false })
+            for (auto& d : allItems)
+                if (isBuiltIn (d) == builtIn && d.name.startsWithIgnoreCase (query) == atStart
+                     && (d.name + " " + d.manufacturerName + " " + d.pluginFormatName + " " + categoryOf (d)).containsIgnoreCase (query))
+                    items.add (d);
+
+        if (items.isEmpty())
+            continue;
+
+        addHeader (builtIn ? "Device" : "Plugin", {}, builtIn ? icons::devices() : icons::plug(), items.size());
+
+        for (auto& d : items)
+            rows.push_back (rowFor (d));
+    }
+
+    if (const auto files = findSamples (query); ! files.isEmpty())
+    {
+        addHeader ("Campioni", {}, icons::samples(), files.size());
+
+        for (auto& f : files)
+            rows.push_back ({ f.getFileNameWithoutExtension(), f.getFileExtension().substring (1).toUpperCase(), {}, f, false, {}, {} });
+    }
+}
+
+void PluginBrowserComponent::updateEmptyText()
+{
+    if (search.getText().trim().isNotEmpty())
+        emptyText = "Nessun risultato in device, plugin e campioni";
+    else if (section == Section::favourites)
+        emptyText = "Premi la stella accanto a un device o a un plugin per ritrovarlo qui";
+    else if (section == Section::plugins)
+        emptyText = "Nessun plugin trovato. Premi \"Gestisci plugin\" per cercarli nel computer";
+    else if (section == Section::samples)
+        emptyText = "Nessun file audio o MIDI in \"" + sampleFolder.getFileName() + "\". Scegli un'altra cartella qui sotto";
+    else
+        emptyText = {};
 }
 
 void PluginBrowserComponent::rebuildRows()
@@ -264,93 +558,23 @@ void PluginBrowserComponent::rebuildRows()
     rows.clear();
     hoverRow = -1;
     const auto query = search.getText().trim();
+    clearButton.setVisible (query.isNotEmpty());
 
-    auto matches = [&query] (const juce::String& a, const juce::String& b)
-    {
-        return query.isEmpty() || a.containsIgnoreCase (query) || b.containsIgnoreCase (query);
-    };
+    // Durante la ricerca nessuna sezione e' scelta: i risultati vengono da tutte
+    for (int i = 0; i < sections.size(); ++i)
+        sections[i]->setToggleState (query.isEmpty() && i == (int) section, juce::dontSendNotification);
 
-    if (filter != Filter::samples && query.isNotEmpty())
-    {
-        // Una lista sola: prima i nomi che cominciano cosi', poi gli altri
-        for (const bool atStart : { true, false })
-            for (auto& d : allItems)
-                if (passesFilter (d) && d.name.startsWithIgnoreCase (query) == atStart
-                     && matches (d.name, d.manufacturerName + " " + d.pluginFormatName + " " + categoryOf (d)))
-                    rows.push_back (rowFor (d));
-    }
-    else if (filter != Filter::samples)
-    {
-        auto addGroup = [this] (const juce::String& name, const juce::Array<juce::PluginDescription>& items)
-        {
-            if (items.isEmpty())
-                return;
+    if (query.isNotEmpty())                         addSearchRows (query);
+    else if (section == Section::favourites)        addFavouriteRows();
+    else if (section == Section::devices)           addDeviceRows();
+    else if (section == Section::plugins)           addPluginRows();
+    else                                            addSampleRows();
 
-            rows.push_back ({ name, juce::String (items.size()), {}, {}, {}, name });
-
-            if (! closedGroups.contains (name))
-                for (auto& d : items)
-                    rows.push_back (rowFor (d));
-        };
-
-        // I salvati restano nell'ordine della loro lista; quelli che non ci sono piu' si saltano
-        auto fromKeys = [this] (const juce::StringArray& keys)
-        {
-            juce::Array<juce::PluginDescription> items;
-
-            for (auto& key : keys)
-                for (auto& d : allItems)
-                    if (keyOf (d) == key && passesFilter (d))
-                    {
-                        items.add (d);
-                        break;
-                    }
-
-            return items;
-        };
-
-        addGroup (favouritesGroup, fromKeys (favourites));
-        addGroup (recentsGroup, fromKeys (recents));
-
-        for (auto* group : groups)
-        {
-            const auto name = juce::String::fromUTF8 (group);
-            juce::Array<juce::PluginDescription> items;
-
-            for (auto& d : allItems)
-                if (passesFilter (d) && categoryOf (d) == name)
-                    items.add (d);
-
-            addGroup (name, items);
-        }
-    }
-
-    if (filter == Filter::samples || (filter == Filter::all && query.isNotEmpty()))
-    {
-        // In "Tutto" i campioni compaiono solo cercando, per non affollare la lista.
-        // Le estensioni del motore sono "wav;aiff;...": per la ricerca servono "*.wav;*.aiff;..."
-        juce::StringArray patterns;
-        patterns.addTokens (juce::String (te::soundFileExtensions) + ";" + te::midiFileExtensions, ";", {});
-
-        for (auto& p : patterns)
-            p = "*." + p;
-
-        auto files = sampleFolder.findChildFiles (juce::File::findFiles, true, patterns.joinIntoString (";"));
-        files.sort();
-
-        for (auto& f : files)
-        {
-            if (rows.size() > 2000)
-                break;
-
-            if (matches (f.getFileName(), {}))
-                rows.push_back ({ f.getFileName(), f.getFileExtension().substring (1).toUpperCase(), sampleColour, {}, f, {} });
-        }
-    }
-
+    updateEmptyText();
     list.deselectAllRows();
     list.updateContent();
     list.repaint();
+    repaint();
 }
 
 void PluginBrowserComponent::chooseSampleFolder()
@@ -365,7 +589,7 @@ void PluginBrowserComponent::chooseSampleFolder()
             auto settings = openSettings (engine);
             settings->setValue (sampleFolderKey, sampleFolder.getFullPathName());
             settings->saveIfNeeded();
-            rebuildRows();
+            setSection (Section::samples);
         }
     });
 }
@@ -385,6 +609,9 @@ void PluginBrowserComponent::toggleFavourite (const juce::PluginDescription& d)
 
 void PluginBrowserComponent::toggleGroup (const juce::String& name)
 {
+    if (name.isEmpty())
+        return;
+
     if (closedGroups.contains (name))
         closedGroups.removeString (name);
     else
@@ -451,15 +678,30 @@ void PluginBrowserComponent::paintListBoxItem (int row, juce::Graphics& g, int w
 
     if (item.isHeader())
     {
-        icons::draw (g, icons::chevron (closedGroups.contains (item.group) ? 1 : 0),
-                     juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ 12.0f, (float) height * 0.5f + 1.0f }),
-                     row == hoverRow ? colours::text : colours::textDim);
-        g.setColour (row == hoverRow ? colours::text : colours::textMid);
-        g.setFont (fonts::ui (11.5f, fonts::Weight::medium));
-        g.drawText (item.name, r.withTrimmedLeft (24).withTrimmedRight (starWidth + 8).translated (0, 1), juce::Justification::centredLeft, true);
+        const bool canClose = item.group.isNotEmpty();
+        const bool hot = canClose && row == hoverRow;
+
+        // Una riga separa i gruppi: il primo non ne ha bisogno
+        if (row > 0)
+        {
+            g.setColour (colours::divider);
+            g.fillRect (r.removeFromTop (1));
+        }
+
+        icons::draw (g, item.icon, juce::Rectangle<float> (14.0f, 14.0f).withCentre ({ 15.0f, (float) height * 0.5f }),
+                     hot ? colours::text : colours::accent);
+        g.setColour (colours::text);
+        g.setFont (fonts::ui (12.5f, fonts::Weight::semibold));
+        auto right = r.removeFromRight (canClose ? 48 : starWidth);
+        g.drawText (item.name, r.withTrimmedLeft (indent), juce::Justification::centredLeft, true);
+
+        if (canClose)
+            icons::draw (g, icons::chevron (closedGroups.contains (item.group) ? 1 : 0),
+                         right.removeFromRight (22).withSizeKeepingCentre (10, 10).toFloat(), hot ? colours::text : colours::textDim);
+
         g.setColour (colours::textDim);
         g.setFont (fonts::mono (10.5f));
-        g.drawText (item.detail, r.removeFromRight (starWidth), juce::Justification::centred);
+        g.drawText (item.detail, right, juce::Justification::centred);
         return;
     }
 
@@ -469,7 +711,7 @@ void PluginBrowserComponent::paintListBoxItem (int row, juce::Graphics& g, int w
         g.fillRoundedRectangle (r.toFloat().reduced (0.0f, 1.0f), metrics::radius);
     }
 
-    r.reduce (8, 0);
+    r = r.withTrimmedLeft (indent).withTrimmedRight (8);
 
     if (item.isDevice())
     {
@@ -490,10 +732,6 @@ void PluginBrowserComponent::paintListBoxItem (int row, juce::Graphics& g, int w
         }
     }
 
-    g.setColour (item.dot);
-    g.fillEllipse (r.removeFromLeft (6).withSizeKeepingCentre (6, 6).toFloat());
-    r.removeFromLeft (10);
-
     if (item.detail.isNotEmpty())
     {
         g.setColour (colours::textDim);
@@ -501,7 +739,7 @@ void PluginBrowserComponent::paintListBoxItem (int row, juce::Graphics& g, int w
         g.drawText (item.detail, r.removeFromRight (48), juce::Justification::centredRight, true);
     }
 
-    g.setColour (colours::text);
+    g.setColour (selected || row == hoverRow ? colours::text : colours::textMid);
     g.setFont (fonts::ui (12.5f));
     g.drawText (item.name, r, juce::Justification::centredLeft, true);
 }
