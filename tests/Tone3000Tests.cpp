@@ -213,7 +213,7 @@ private:
 
         if (path == "/api/v1/models")
         {
-            const bool older = query (r.target, "architecture") == "1", ir = query (r.target, "tone_id") == "78";
+            const bool older = query (r.target, "architecture") != "2", ir = query (r.target, "tone_id") == "78";
             return FakeServer::text (withAddress (ir ? R"({"data":[{"id":9,"name":"Centro","model_url":"ADDRESS/file/ir","architecture_version":null}]})"
                                                    : older ? R"({"data":[{"id":3,"name":"Vecchio","model_url":"ADDRESS/file/nam","architecture_version":"1"}]})"
                                                    : R"({"data":[{"id":1,"name":"Volume 5","model_url":"ADDRESS/file/nam","architecture_version":"2"},
@@ -350,6 +350,7 @@ private:
         expect (redirect.startsWith ("http://127.0.0.1:"));
         expectEquals (query (url, "client_id"), c.key);
         expectEquals (query (url, "prompt"), juce::String ("select_tone"));
+        expectEquals (query (url, "architecture"), juce::String ("2"));
         expectEquals (query (url, "gears"), juce::String ("amp_amp-cab"));
         expectEquals (query (url, "format"), juce::String ("nam"));
 

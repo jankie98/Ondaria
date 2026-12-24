@@ -464,14 +464,15 @@ struct Client::State
     {
         std::vector<Model> models;
 
-        // Senza chiederlo arrivano solo gli A2: i piu' vecchi vanno in fondo
-        for (auto [architecture, wanted] : { std::pair ("", true), std::pair ("1", tone.olderModels > 0), std::pair ("custom", tone.customModels > 0) })
+        // Si dice sempre quali modelli si vogliono: su quelli predefiniti la documentazione si contraddice.
+        // Prima gli A2, i piu' vecchi in fondo. Le casse non hanno questa distinzione
+        for (auto [architecture, wanted] : { std::pair ("2", true), std::pair ("1", tone.olderModels > 0), std::pair ("custom", tone.customModels > 0) })
         {
-            if (! wanted || (tone.isCabinet() && *architecture != 0))
+            if (! wanted || (tone.isCabinet() && *architecture != '2'))
                 continue;
 
             const auto v = getJson ("models?tone_id=" + juce::String (tone.id) + "&page_size=300"
-                                     + (*architecture != 0 ? "&architecture=" + juce::String (architecture) : juce::String()), s);
+                                     + (tone.isCabinet() ? juce::String() : "&architecture=" + juce::String (architecture)), s);
 
             if (! s.ok())
                 return {};
@@ -623,6 +624,9 @@ struct Client::State
         juce::StringArray fields { formField ("client_id", config.key), formField ("redirect_uri", redirect), "response_type=code",
                                    formField ("code_challenge", base64Url (challenge.getData(), challenge.getSize())), "code_challenge_method=S256",
                                    formField ("state", expected), "prompt=select_tone", "preview=true", formField ("format", format) };
+
+        if (format == "nam")
+            fields.add ("architecture=2");
 
         if (gears.isNotEmpty())
             fields.add (formField ("gears", gears));
