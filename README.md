@@ -114,7 +114,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 - **Registrazione che si vede mentre suoni:** durante la registrazione la clip rossa mostra subito la forma d'onda dell'audio in arrivo, o le note MIDI che stai suonando (quelle tenute si allungano in tempo reale), sia nell'arrangement sia negli slot della session view.
 - **Zoom che cambia il dettaglio:** con la griglia "auto" la quantizzazione segue lo zoom (da gruppi di battute fino a 1/32) e il pulsante mostra quella in uso. Il righello aggiunge i movimenti ("3.2") quando c'è spazio; le clip molto strette diventano blocchi di colore e, zoomando, le note mostrano la velocity.
 - **Barra informazioni:** passando sopra clip, slot, tracce e pulsanti, la barra in basso spiega cosa fa quell'elemento e con quali tasti (come la Info View di altri DAW). I pulsanti hanno anche il tooltip.
-- **Tema chiaro o scuro e scala dell'interfaccia:** dal menu principale o dalla palette. La scala (85-200%) serve sugli schermi HiDPI; tema e scala vengono ricordati.
+- **Tema chiaro o scuro e scala dell'interfaccia:** dal menu principale o dalla palette. La scala (85-200%) serve sugli schermi HiDPI; tema e scala vengono ricordati. In tutti e due i temi i testi non scendono sotto gli 11 px (10,5 per i numeri) e forme d'onda e note restano ben visibili anche sul chiaro.
 - **Modalità performance (F11):** per suonare dal vivo nasconde browser e pannello dettaglio, ingrandisce slot e nomi delle clip, spegne il lampeggio a tempo e passa a schermo intero. F11 o Esc per uscire.
 
 ### Scorciatoie

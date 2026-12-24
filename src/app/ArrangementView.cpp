@@ -510,7 +510,7 @@ void ArrangementView::drawHeader (juce::Graphics& g, te::AudioTrack& t, int lane
 
     if (selected)
     {
-        g.setColour (colour.brighter (0.3f));
+        g.setColour (theme::line (colour));
         g.drawRoundedRectangle (header.toFloat().reduced (0.5f), metrics::radius, 1.0f);
     }
 
@@ -540,7 +540,7 @@ void ArrangementView::drawHeader (juce::Graphics& g, te::AudioTrack& t, int lane
     {
         g.setColour (on ? onColour : over (r) ? colours::hover : colours::panelLight);
         g.fillRoundedRectangle (r.toFloat(), 4.0f);
-        g.setColour (on ? colours::ink : colours::textMid);
+        g.setColour (on ? theme::textOn (onColour) : colours::textMid);
         g.setFont (fonts::ui (11.0f, fonts::Weight::semibold));
         g.drawText (text, r, juce::Justification::centred, false);
     };
@@ -568,7 +568,7 @@ void ArrangementView::drawHeader (juce::Graphics& g, te::AudioTrack& t, int lane
     }
 
     icons::draw (g, icons::automation(), area.reduced (4.0f),
-                 lit ? colour.brighter (0.4f) : (au::hasAutomation (t) ? colours::textMid : colours::textDim));
+                 lit ? theme::line (colour, 0.4f) : (au::hasAutomation (t) ? colours::textMid : colours::textDim));
 }
 
 /** Il master, sempre in fondo: volume e, sulla linea del tempo, dove finisce il brano. */
@@ -615,7 +615,7 @@ void ArrangementView::drawAutomationLane (juce::Graphics& g, const AutomationLan
     if (l.param != nullptr)
     {
         g.setColour (colours::textDim);
-        g.setFont (fonts::mono (10.0f));
+        g.setFont (fonts::mono (10.5f));
         g.drawText (au::valueText (*l.param, l.param->getCurrentValue()), text.removeFromBottom (14),
                     juce::Justification::centredLeft, true);
     }
@@ -649,7 +649,7 @@ void ArrangementView::drawAutomationLane (juce::Graphics& g, const AutomationLan
         g.setColour (colour.withAlpha (0.35f));
         g.drawHorizontalLine (juce::roundToInt (y), (float) l.lane.getX(), (float) l.lane.getRight());
         g.setColour (colours::textDim.withAlpha (hover ? 0.9f : 0.5f));
-        g.setFont (fonts::ui (10.5f));
+        g.setFont (fonts::ui (11.0f));
         g.drawText ("Clic per aggiungere un punto", l.lane.reduced (10, 4), juce::Justification::topLeft);
         return;
     }
@@ -681,7 +681,7 @@ void ArrangementView::drawAutomationLane (juce::Graphics& g, const AutomationLan
 
     g.setColour (colour.withAlpha (selected ? 0.16f : 0.1f));
     g.fillPath (fill);
-    g.setColour (colour.brighter (0.2f));
+    g.setColour (theme::line (colour, 0.2f));
     g.strokePath (line, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     const int hovered = hover ? automationPointAt (l, mouse) : -1;
@@ -699,14 +699,14 @@ void ArrangementView::drawAutomationLane (juce::Graphics& g, const AutomationLan
         const float r = active ? (float) pointRadius + 1.5f : (float) pointRadius;
         g.setColour (colours::background);
         g.fillEllipse (x - r - 1.5f, y - r - 1.5f, (r + 1.5f) * 2.0f, (r + 1.5f) * 2.0f);
-        g.setColour (active ? colours::text : colour.brighter (0.4f));
+        g.setColour (active ? colours::text : theme::line (colour, 0.4f));
         g.fillEllipse (x - r, y - r, r * 2.0f, r * 2.0f);
 
         // Valore accanto al punto che si sta trascinando o indicando
         if (active)
         {
             const auto label = au::valueText (*l.param, curve.getPointValue (i));
-            g.setFont (fonts::mono (10.0f));
+            g.setFont (fonts::mono (10.5f));
             const int w = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), label) + 10;
             auto box = juce::Rectangle<float> (x + 8.0f, y - 9.0f, (float) w, 16.0f);
 
@@ -915,7 +915,7 @@ void ArrangementView::paint (juce::Graphics& g)
                     const int bar = (int) std::floor (std::round (b) / beatsPerBar);
                     const int beat = (int) std::round (b) % beatsPerBar;
                     g.setColour (colours::textDim.withAlpha (0.6f));
-                    g.setFont (fonts::mono (9.0f));
+                    g.setFont (fonts::mono (10.5f));
                     g.drawText (juce::String (bar + 1) + "." + juce::String (beat + 1), x + 3, ruler.getY(), 40,
                                 ruler.getHeight(), juce::Justification::centredLeft);
                 }
@@ -946,7 +946,7 @@ void ArrangementView::paint (juce::Graphics& g)
         if (labelled)
         {
             g.setColour (colours::textDim);
-            g.setFont (fonts::mono (10.0f));
+            g.setFont (fonts::mono (10.5f));
             g.drawText (juce::String (bar + 1), x + 4, ruler.getY(), 40, ruler.getHeight(), juce::Justification::centredLeft);
         }
 
@@ -1008,8 +1008,8 @@ void ArrangementView::paint (juce::Graphics& g)
                     g.fillRoundedRectangle (rec, metrics::radius);
                     g.setColour (colours::record);
                     g.fillRoundedRectangle (rec.removeFromTop (16.0f), metrics::radius);
-                    g.setColour (colours::ink);
-                    g.setFont (fonts::ui (10.5f, fonts::Weight::medium));
+                    g.setColour (theme::textOn (colours::record));
+                    g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
                     g.drawText ("Registrazione", rec.withHeight (16.0f).reduced (6.0f, 0.0f).withY (rec.getY() - 16.0f),
                                 juce::Justification::centredLeft, true);
 
@@ -1018,7 +1018,7 @@ void ArrangementView::paint (juce::Graphics& g)
                         recordingui::drawLiveTake (g, *take, rec.reduced (2.0f, 3.0f), transport.getPosition(),
                                                    [this, &ts] (te::TimePosition time)
                                                    { return (float) xForBeat (ts.toBeats (time).inBeats()); },
-                                                   colours::record.brighter (0.35f));
+                                                   theme::line (colours::record, 0.35f));
                 }
             }
         }
@@ -1111,7 +1111,7 @@ void ArrangementView::drawClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<
             const int range = juce::jmax (12, hi - lo + 1);
             const double length = juce::jmax (0.001, (c.getEndBeat() - c.getStartBeat()).inBeats());
             const double offset = c.getOffsetInBeats().inBeats();
-            g.setColour (colour.brighter (0.4f));
+            g.setColour (theme::line (colour, 0.4f));
 
             // Ingrandendo le note diventano piu' spesse e mostrano la velocity
             const bool detailed = pixelsPerBeat >= 48.0;
@@ -1131,7 +1131,7 @@ void ArrangementView::drawClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<
 
                 if (detailed)
                 {
-                    g.setColour (colour.brighter (0.4f).withAlpha (0.45f + 0.55f * (float) n->getVelocity() / 127.0f));
+                    g.setColour (theme::line (colour, 0.4f).withAlpha (0.45f + 0.55f * (float) n->getVelocity() / 127.0f));
                     g.fillRoundedRectangle (x1, y, juce::jmax (2.0f, x2 - x1 - 1.0f), noteH, 1.0f);
                 }
                 else
@@ -1144,7 +1144,7 @@ void ArrangementView::drawClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<
     else if (auto wc = dynamic_cast<te::WaveAudioClip*> (&c))
     {
         if (auto thumb = getThumbnail (*wc))
-            drawWarpedWaveform (g, *thumb, *wc, body.toFloat(), colour.brighter (0.3f));
+            drawWarpedWaveform (g, *thumb, *wc, body.toFloat(), theme::line (colour));
 
         drawFades (g, *wc, clipRect (c).withTrimmedTop (clipTitleHeight).toFloat());
     }

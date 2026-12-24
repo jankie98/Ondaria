@@ -708,7 +708,7 @@ public:
 
         if (selected)
         {
-            g.setColour (colour.brighter (0.3f));
+            g.setColour (theme::line (colour));
             g.drawRoundedRectangle (header.reduced (0.5f), metrics::radius, 1.0f);
         }
 

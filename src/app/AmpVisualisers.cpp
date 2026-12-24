@@ -36,7 +36,7 @@ namespace
         const auto xFor = [&] (double hz) { return r.getX() + r.getWidth() * (float) (std::log (hz / lowest) / std::log (highest / lowest)); };
         const auto yFor = [&] (double db) { return juce::jmap (juce::jlimit (minDb, maxDb, (float) db), minDb, maxDb, r.getBottom(), r.getY()); };
 
-        g.setFont (fonts::mono (9.0f));
+        g.setFont (fonts::mono (10.5f));
 
         for (double hz : { 100.0, 1000.0, 5000.0 })
         {
@@ -202,7 +202,7 @@ public:
         g.setColour (device.hasModel() ? colour : colours::textDim);
         g.setFont (fonts::ui (15.0f, fonts::Weight::semibold));
         g.drawFittedText (device.hasModel() ? device.getModelName() : juce::String ("Nessun modello"), r.toNearestInt(), juce::Justification::centred, 2, 0.7f);
-        g.setFont (fonts::ui (10.0f, fonts::Weight::medium));
+        g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.setColour (problem.isNotEmpty() ? colours::warning : isMouseOver() ? colours::text : colours::textMid);
         g.drawText (problem.isNotEmpty() ? problem : device.getAbout().isNotEmpty() && ! isMouseOver() ? device.getAbout() : juce::String ("Importa un .nam..."),
                     line, juce::Justification::centredLeft, true);
@@ -266,7 +266,7 @@ public:
         if (! missing)
             drawResponse (g, r, colour, -36.0f, 12.0f, [this] (double hz) { return juce::Decibels::gainToDecibels (device.getMagnitude (hz)); });
 
-        g.setFont (fonts::ui (10.0f, fonts::Weight::medium));
+        g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.setColour (isMouseOver() ? colours::text : missing ? colours::warning : colours::textMid);
         g.drawText (error.isNotEmpty() ? error
                      : missing ? juce::String ("Scegli un file IR: ora suona senza cassa")

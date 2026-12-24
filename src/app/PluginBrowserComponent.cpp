@@ -497,7 +497,7 @@ void PluginBrowserComponent::paintListBoxItem (int row, juce::Graphics& g, int w
     if (item.detail.isNotEmpty())
     {
         g.setColour (colours::textDim);
-        g.setFont (fonts::mono (10.0f));
+        g.setFont (fonts::mono (10.5f));
         g.drawText (item.detail, r.removeFromRight (48), juce::Justification::centredRight, true);
     }
 

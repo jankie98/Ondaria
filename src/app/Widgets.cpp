@@ -318,7 +318,9 @@ void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
         g.fillRoundedRectangle (r, metrics::radius);
     }
 
-    g.setColour (getToggleState() ? theme::follow (onText) : (highlighted ? colours::text : colours::textMid));
+    // Il testo scuro sta bene sui colori chiari del tema scuro; altrove diventa bianco
+    const auto active = onText == colours::ink ? theme::textOn (bg) : theme::follow (onText);
+    g.setColour (getToggleState() ? active : (highlighted ? colours::text : colours::textMid));
 
     if (! isEnabled())
         g.setColour (colours::textDim.withMultipliedAlpha (0.6f));
