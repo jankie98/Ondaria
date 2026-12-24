@@ -8,6 +8,7 @@
 */
 
 #include "Session.h"
+#include "Chain.h"
 #include "Recording.h"
 #include "Racks.h"
 #include "Warp.h"
@@ -212,7 +213,15 @@ te::AudioTrack* addTrack (te::Edit& e)
     beginTransaction (e, "Nuova traccia");
 
     const int index = te::getAudioTracks (e).size();
-    auto track = e.insertNewAudioTrack (te::TrackInsertPoint (nullptr, te::getAudioTracks (e).getLast()), nullptr);
+
+    // I ritorni restano in fondo: la traccia nuova va dopo l'ultima normale (in cima se non ce n'e')
+    te::Track* previous = nullptr;
+
+    for (auto t : te::getAudioTracks (e))
+        if (! getReturnBus (*t))
+            previous = t;
+
+    auto track = e.insertNewAudioTrack (te::TrackInsertPoint (nullptr, previous), nullptr);
 
     if (track == nullptr)
         return nullptr;
@@ -235,6 +244,11 @@ void deleteTrack (te::AudioTrack& track)
     auto& e = track.edit;
     beginTransaction (e, "Elimina traccia");
     stopTrack (track);
+
+    // Senza il ritorno, le mandate verso il suo bus non portano da nessuna parte
+    if (auto bus = getReturnBus (track))
+        chain::removeSends (e, *bus);
+
     e.deleteTrack (&track);
 }
 

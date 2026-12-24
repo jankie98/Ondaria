@@ -5,6 +5,7 @@
 */
 
 #include "DeviceChainComponent.h"
+#include "DeviceDrag.h"
 #include "DeviceVisualiser.h"
 #include "FreezeUI.h"
 #include "ParameterControl.h"
@@ -29,13 +30,6 @@ namespace
     constexpr int chainRowHeight = 24;
     constexpr int emptyChainWidth = 210;
     constexpr int gap = 10;
-
-    bool isMixerPlugin (te::Plugin* p)
-    {
-        return dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr
-            || dynamic_cast<te::LevelMeterPlugin*> (p) != nullptr
-            || dynamic_cast<te::FreezePointPlugin*> (p) != nullptr;
-    }
 
     /** Le schede si aggiornano dal timer del pannello. */
     struct Refreshable
@@ -64,6 +58,38 @@ namespace
     {
         edit.getUndoManager().beginNewTransaction (name);
         f();
+    }
+}
+
+namespace
+{
+    /** Trascina la scheda di un device: si vede la sua fascia del titolo. */
+    void startDeviceDrag (juce::Component& box, te::Plugin& plugin, const juce::MouseEvent& e)
+    {
+        auto container = juce::DragAndDropContainer::findParentDragContainerFor (&box);
+
+        if (container == nullptr || container->isDragAndDropActive() || e.mods.isPopupMenu() || e.getDistanceFromDragStart() < 6)
+            return;
+
+        const auto title = box.getLocalBounds().removeFromTop (44);
+        auto image = box.createComponentSnapshot (title);
+        image.multiplyAllAlphas (0.8f);
+        container->startDragging (new DeviceDrag (plugin), &box, juce::ScaledImage (image), false, nullptr, &e.source);
+    }
+
+    /** Voci per spostare un device senza trascinarlo. */
+    void addMoveItems (juce::PopupMenu& m, te::Plugin& p, std::function<void (int)> shift)
+    {
+        const auto place = chain::placeOf (p);
+        int last = -1;
+
+        if (place.rack != nullptr)
+            last = racks::getChainPlugins (*place.rack, place.chain).size() - 1;
+        else if (auto t = dynamic_cast<te::AudioTrack*> (p.getOwnerTrack()))
+            last = chain::getDevices (*t).size() - 1;
+
+        m.addItem ("Sposta a sinistra", place.position > 0, false, [shift] { shift (-1); });
+        m.addItem ("Sposta a destra", place.position < last, false, [shift] { shift (1); });
     }
 }
 
@@ -207,10 +233,18 @@ public:
             if (onMenu != nullptr)
                 onMenu();
         }
-        else if (onClick != nullptr)
-        {
+    }
+
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        startDeviceDrag (*this, *plugin, e);
+    }
+
+    // La selezione arriva al rilascio: durante il trascinamento la catena resta com'e'
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (! e.mods.isPopupMenu() && ! e.mouseWasDraggedSinceMouseDown() && onClick != nullptr)
             onClick (e.mods);
-        }
     }
 
     void paint (juce::Graphics& g) override
@@ -264,7 +298,7 @@ public:
             g.setFont (fonts::ui (11.5f));
             g.drawFittedText (error, getLocalBounds().reduced (12).withTrimmedTop (36), juce::Justification::topLeft, 4);
         }
-        else if (knobs.isEmpty())
+        else if (knobs.isEmpty() && visualiser == nullptr)
         {
             g.setColour (colours::textDim);
             g.setFont (fonts::ui (11.5f));
@@ -521,6 +555,12 @@ public:
     {
         if (e.mods.isPopupMenu() && onMenu != nullptr)
             onMenu();
+    }
+
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (e.getMouseDownY() < 34)
+            startDeviceDrag (*this, *instance, e);
     }
 
     void mouseDoubleClick (const juce::MouseEvent& e) override
@@ -887,8 +927,8 @@ public:
         g.setColour (colours::textDim);
         g.setFont (fonts::ui (12.0f));
         g.drawFittedText (chainName + juce::String::fromUTF8 (" \xc3\xa8 vuota: ")
-                              + (targeted ? "fai doppio clic su un device nel browser per metterlo qui"
-                                          : "cliccala, poi fai doppio clic su un device nel browser"),
+                              + (targeted ? "trascina qui un device, o fai doppio clic nel browser"
+                                          : "trascina qui un device dal browser"),
                           getLocalBounds().reduced (18), juce::Justification::centred, 4);
     }
 
@@ -910,6 +950,25 @@ public:
 
     std::vector<Group> groups;
     std::function<void (const juce::MouseEvent&)> onBackgroundClick;
+    std::optional<int> dropX;       ///< dove finira' il device che si sta trascinando
+
+    void setDropX (std::optional<int> x)
+    {
+        if (x != dropX)
+        {
+            dropX = x;
+            repaint();
+        }
+    }
+
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        if (dropX)
+        {
+            g.setColour (colours::accent);
+            g.fillRoundedRectangle ((float) *dropX - 1.5f, 2.0f, 3.0f, (float) getHeight() - 4.0f, 1.5f);
+        }
+    }
 
     void paint (juce::Graphics& g) override
     {
@@ -972,7 +1031,7 @@ te::Plugin::Array DeviceChainComponent::getUserPlugins() const
 
     if (track != nullptr)
         for (auto p : track->pluginList.getPlugins())
-            if (! isMixerPlugin (p))
+            if (! chain::isMixerPlugin (p))
                 result.add (p);
 
     return result;
@@ -1007,6 +1066,19 @@ void DeviceChainComponent::timerCallback()
     // Il rack scelto per i nuovi device non c'e' piu' su questa traccia
     if (targetRack != nullptr && targetRackInstance() == nullptr)
         targetRack = nullptr;
+
+    // Mentre si trascina un device le schede non si toccano; ai bordi la catena scorre
+    if (auto container = juce::DragAndDropContainer::findParentDragContainerFor (this);
+        container != nullptr && container->isDragAndDropActive())
+    {
+        if (content->dropX)
+        {
+            const auto p = viewport.getMouseXYRelative();
+            viewport.autoScroll (p.x, viewport.getHeight() / 2, 40, 12);
+        }
+
+        return;
+    }
 
     if (signature() != shownSignature)
     {
@@ -1174,20 +1246,108 @@ bool DeviceChainComponent::canEdit()
     return true;
 }
 
-int DeviceChainComponent::insertionIndex() const
+//==============================================================================
+std::vector<DeviceChainComponent::Gap> DeviceChainComponent::getGaps (const DeviceDrag& drag) const
 {
-    // Prima del volume/pan e del misuratore, che restano in fondo alla catena.
-    int index = 0;
+    std::vector<Gap> gaps;
+    int position = 0;               // sulla traccia
+    te::RackType* rack = nullptr;   // il rack di cui si scorre la catena
+    int inside = 0, right = 0;
+    const bool dragsRack = drag.isRack();
 
-    for (auto p : track->pluginList.getPlugins())
+    auto place = [] (te::RackType* r, int p) { return chain::Place { r, r != nullptr ? racks::getSelectedChain (*r) : 0, p }; };
+
+    auto closeRack = [&]
     {
-        if (dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr || dynamic_cast<te::LevelMeterPlugin*> (p) != nullptr)
-            break;
+        if (rack != nullptr && inside > 0 && ! dragsRack)
+            gaps.push_back ({ right + 2, place (rack, inside) });
 
-        ++index;
+        rack = nullptr;
+    };
+
+    for (auto& item : items)
+    {
+        const auto b = item.component->getBounds();
+
+        if (item.rack == nullptr || dynamic_cast<RackBox*> (item.component.get()) != nullptr)
+        {
+            closeRack();
+            gaps.push_back ({ juce::jmax (2, b.getX() - (item.rack != nullptr ? gap / 2 + 5 : gap / 2)), place (nullptr, position++) });
+            rack = item.rack;
+            inside = 0;
+        }
+        else if (! dragsRack)
+        {
+            // Una catena vuota si riempie rilasciando in mezzo
+            const bool empty = dynamic_cast<EmptyChainBox*> (item.component.get()) != nullptr;
+            gaps.push_back ({ empty ? b.getCentreX() : b.getX() - gap / 2, place (rack, empty ? 0 : inside++) });
+        }
+
+        right = b.getRight();
     }
 
-    return index;
+    const bool endsInRack = rack != nullptr;
+    closeRack();
+    gaps.push_back ({ items.empty() ? 2 : right + (endsInRack ? gap + 5 : gap / 2), place (nullptr, position) });
+    return gaps;
+}
+
+bool DeviceChainComponent::isInterestedInDragSource (const SourceDetails& d)
+{
+    return track != nullptr && DeviceDrag::from (d) != nullptr;
+}
+
+const DeviceChainComponent::Gap* DeviceChainComponent::gapAt (const std::vector<Gap>& gaps, juce::Point<int> p) const
+{
+    const int x = content->getLocalPoint (this, p).x;
+    const Gap* best = nullptr;
+
+    for (auto& g : gaps)
+        if (best == nullptr || std::abs (g.x - x) < std::abs (best->x - x))
+            best = &g;
+
+    return best;
+}
+
+void DeviceChainComponent::itemDragMove (const SourceDetails& d)
+{
+    const auto gaps = getGaps (*DeviceDrag::from (d));
+
+    if (auto g = gapAt (gaps, d.localPosition))
+        content->setDropX (g->x);
+}
+
+void DeviceChainComponent::itemDragExit (const SourceDetails&)
+{
+    content->setDropX ({});
+}
+
+void DeviceChainComponent::itemDropped (const SourceDetails& d)
+{
+    content->setDropX ({});
+    auto drag = DeviceDrag::from (d);
+    const auto gaps = getGaps (*drag);
+
+    // Le schede si ricostruiscono dal timer, a trascinamento finito
+    if (auto g = gapAt (gaps, d.localPosition); g != nullptr && track != nullptr)
+        status (drag->dropOn (*track, g->place));
+}
+
+void DeviceChainComponent::shift (te::Plugin& p, int by)
+{
+    if (track == nullptr || ! canEdit())
+        return;
+
+    auto place = chain::placeOf (p);
+    place.position += by > 0 ? 2 : -1;
+
+    if (place.position >= 0)
+        undoable (p.edit, "Sposta " + p.getName(), [&] { chain::move (*track, p, place); });
+}
+
+int DeviceChainComponent::insertionIndex() const
+{
+    return chain::endOfDevices (*track);
 }
 
 //==============================================================================
@@ -1336,6 +1496,7 @@ void DeviceChainComponent::showDeviceMenu (te::Plugin& p)
             m.addSubMenu ("Preset", presetMenu (p));
 
         m.addSeparator();
+        addMoveItems (m, p, [this, ptr] (int by) { shift (*ptr, by); });
         m.addItem ("Rimuovi dalla catena", [ptr, r]
         {
             undoable (ptr->edit, "Rimuovi device", [&] { racks::removePlugin (*r, *ptr); });
@@ -1358,6 +1519,7 @@ void DeviceChainComponent::showDeviceMenu (te::Plugin& p)
             m.addSubMenu ("Preset", presetMenu (p));
 
         m.addSeparator();
+        addMoveItems (m, p, [this, ptr] (int by) { shift (*ptr, by); });
         m.addItem ("Rimuovi", [ptr] { undoable (ptr->edit, "Rimuovi device", [&] { ptr->deleteFromParent(); }); });
     }
 
@@ -1575,7 +1737,7 @@ juce::String DeviceChainComponent::getHintAt (juce::Point<int>)
     if (track == nullptr || items.empty())
         return {};
 
-    return juce::String::fromUTF8 ("Clic sul titolo per selezionare un device (Maiusc per pi\xc3\xb9 di uno), "
+    return juce::String::fromUTF8 ("Clic sul titolo per selezionare un device (Maiusc per pi\xc3\xb9 di uno), trascinalo per spostarlo, "
                                    "Ctrl+G per metterli in un rack. Clic destro per le opzioni");
 }
 
@@ -1607,7 +1769,7 @@ void DeviceChainComponent::paint (juce::Graphics& g)
     g.setColour (colours::textDim);
     g.setFont (fonts::ui (12.5f));
     g.drawFittedText (track == nullptr ? "Seleziona una traccia"
-                                       : "Fai doppio clic su un device o un plugin nel browser per aggiungerlo a \""
+                                       : "Trascina qui un device o un plugin dal browser, o fai doppio clic, per aggiungerlo a \""
                                             + track->getName() + "\"",
                       hint.reduced (16), juce::Justification::centred, 3);
 }

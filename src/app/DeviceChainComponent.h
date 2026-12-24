@@ -9,9 +9,12 @@
 #include <tracktion_engine/tracktion_engine.h>
 
 #include "Widgets.h"
+#include "session/Chain.h"
 
 namespace sonora
 {
+
+struct DeviceDrag;
 
 /** Catena di device della traccia selezionata, da sinistra a destra come il
     segnale: ogni device si puo' aprire, bypassare o rimuovere.
@@ -22,10 +25,13 @@ namespace sonora
 
     - Clic sul titolo di un device: lo seleziona (Maiusc o Ctrl: piu' di uno).
     - Ctrl+G: mette i device selezionati (o tutti) in un rack; Ctrl+Maiusc+G lo separa.
+    - Trascina un device per spostarlo, anche dentro o fuori da un rack; dal browser per
+      metterne uno nuovo in un punto preciso.
     - Clic destro su una manopola di un device in un rack: assegnala a una macro.
 */
 class DeviceChainComponent final : public juce::Component,
                                    public HintProvider,
+                                   public juce::DragAndDropTarget,
                                    private juce::Timer
 {
 public:
@@ -58,6 +64,12 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     juce::String getHintAt (juce::Point<int>) override;
 
+    bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragEnter (const SourceDetails& d) override    { itemDragMove (d); }
+    void itemDragMove (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override;
+    void itemDropped (const SourceDetails&) override;
+
 private:
     class DeviceBox;
     class RackBox;
@@ -70,6 +82,17 @@ private:
         int width = 0;
         tracktion::RackType* rack = nullptr;   ///< per i device dentro un rack e per la scheda del rack
     };
+
+    /** Uno spazio fra due schede dove si puo' lasciare un device (x nel contenuto). */
+    struct Gap
+    {
+        int x = 0;
+        chain::Place place;
+    };
+
+    std::vector<Gap> getGaps (const DeviceDrag&) const;
+    const Gap* gapAt (const std::vector<Gap>&, juce::Point<int>) const;
+    void shift (tracktion::Plugin&, int by);
 
     void timerCallback() override;
     void rebuild();

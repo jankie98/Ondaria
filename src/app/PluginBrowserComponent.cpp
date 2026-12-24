@@ -5,6 +5,7 @@
 */
 
 #include "PluginBrowserComponent.h"
+#include "DeviceDrag.h"
 #include "Settings.h"
 #include "devices/AmpDevices.h"
 #include "devices/NamDevice.h"
@@ -300,7 +301,7 @@ juce::String PluginBrowserComponent::getTooltipForRow (int row)
         return item.file.getFullPathName() + "\nTrascinalo su uno slot per creare una clip";
 
     const auto& d = item.device;
-    return d.name + " - " + d.manufacturerName + " (" + d.pluginFormatName + ")\nDoppio clic per aggiungerlo alla traccia";
+    return d.name + " - " + d.manufacturerName + " (" + d.pluginFormatName + ")\nDoppio clic per aggiungerlo alla traccia, o trascinalo dove vuoi";
 }
 
 juce::var PluginBrowserComponent::getDragSourceDescription (const juce::SparseSet<int>& selected)
@@ -310,10 +311,15 @@ juce::var PluginBrowserComponent::getDragSourceDescription (const juce::SparseSe
 
     const int row = selected[0];
 
-    if (juce::isPositiveAndBelow (row, (int) rows.size()) && rows[(size_t) row].file != juce::File())
-        return "file:" + rows[(size_t) row].file.getFullPathName();
+    if (! juce::isPositiveAndBelow (row, (int) rows.size()))
+        return {};
 
-    return {};
+    const auto& item = rows[(size_t) row];
+
+    if (item.file != juce::File())
+        return "file:" + item.file.getFullPathName();
+
+    return new DeviceDrag (item.device);
 }
 
 void PluginBrowserComponent::listBoxItemDoubleClicked (int row, const juce::MouseEvent&)

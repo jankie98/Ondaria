@@ -7,6 +7,7 @@
 #include "ArrangementView.h"
 #include "AudioClipEditor.h"
 #include "Animation.h"
+#include "DeviceDrag.h"
 #include "FreezeUI.h"
 #include "RecordingUI.h"
 #include "TrackUI.h"
@@ -2477,11 +2478,85 @@ void ArrangementView::filesDropped (const juce::StringArray& files, int x, int y
 
 bool ArrangementView::isInterestedInDragSource (const SourceDetails& d)
 {
-    return d.description.toString().startsWith ("file:");
+    return edit != nullptr && (DeviceDrag::from (d) != nullptr || d.description.toString().startsWith ("file:"));
+}
+
+int ArrangementView::trackIndexAtY (int y) const
+{
+    if (edit == nullptr || y < lanesArea().getY() || y >= lanesArea().getBottom())
+        return -1;
+
+    const int count = te::getAudioTracks (*edit).size();
+
+    for (int i = 0; i < count; ++i)
+        if (y >= laneTop (i) && y < laneTop (i + 1))
+            return i;
+
+    return -1;
+}
+
+void ArrangementView::itemDragMove (const SourceDetails& d)
+{
+    const int index = DeviceDrag::from (d) != nullptr ? trackIndexAtY (d.localPosition.y) : -1;
+
+    if (index != deviceDropTrack)
+    {
+        deviceDropTrack = index;
+        repaint();
+    }
+}
+
+void ArrangementView::itemDragExit (const SourceDetails&)
+{
+    deviceDropTrack = -1;
+    repaint();
+}
+
+void ArrangementView::paintOverChildren (juce::Graphics& g)
+{
+    if (deviceDropTrack < 0)
+        return;
+
+    juce::Graphics::ScopedSaveState s (g);
+    g.reduceClipRegion (lanesArea().withLeft (0));
+    auto r = getLocalBounds().reduced (padding - 2, 0).withTop (laneTop (deviceDropTrack)).withBottom (laneTop (deviceDropTrack + 1)).toFloat().reduced (1.0f);
+    g.setColour (colours::accent.withAlpha (0.10f));
+    g.fillRoundedRectangle (r, metrics::radius);
+    g.setColour (colours::accent);
+    g.drawRoundedRectangle (r, metrics::radius, 2.0f);
+}
+
+void ArrangementView::dropDevice (const DeviceDrag& device, juce::Point<int> pos)
+{
+    te::AudioTrack::Ptr t = te::getAudioTracks (*edit)[trackIndexAtY (pos.y)];
+    const bool isNew = t == nullptr;
+
+    // Sotto le tracce ne nasce una nuova, nella stessa voce di annulla
+    if (isNew)
+        t = session::addTrack (*edit);
+
+    if (t == nullptr)
+        return;
+
+    const auto message = device.dropOn (*t, ! isNew);
+
+    if (onTrackSelected)
+        onTrackSelected (t.get());
+
+    if (onStatus)
+        onStatus (message);
 }
 
 void ArrangementView::itemDropped (const SourceDetails& d)
 {
+    itemDragExit (d);
+
+    if (auto device = DeviceDrag::from (d))
+    {
+        dropDevice (*device, d.localPosition);
+        return;
+    }
+
     dropFile (juce::File (d.description.toString().fromFirstOccurrenceOf ("file:", false, false)), d.localPosition);
 }
 
