@@ -139,6 +139,8 @@ list (TRANSFORM SONORA_HOST_SOURCES PREPEND "${CMAKE_SOURCE_DIR}/" OUTPUT_VARIAB
 set (SONORA_SESSION_SOURCES
     src/session/Arrangement.cpp
     src/session/Arrangement.h
+    src/session/Chain.cpp
+    src/session/Chain.h
     src/session/Notes.cpp
     src/session/Notes.h
     src/session/ParameterEdit.cpp

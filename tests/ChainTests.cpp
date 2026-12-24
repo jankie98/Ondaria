@@ -11,6 +11,8 @@
 #include "session/Racks.h"
 #include "session/Session.h"
 #include "session/Tasks.h"
+#include "devices/AmpDevices.h"
+#include "devices/GuitarDevices.h"
 
 namespace te = tracktion;
 using namespace tracktion::literals;
@@ -46,6 +48,7 @@ struct ChainTests final : public juce::UnitTest
     void runTest() override
     {
         te::Engine engine ("SonoraChainTests", std::make_unique<sonora::tasks::HeadlessUIBehaviour>(), nullptr);
+        sonora::devices::registerAll (engine);
 
         auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sonora-chain-test");
         dir.deleteRecursively();
@@ -202,6 +205,9 @@ struct ChainTests final : public juce::UnitTest
             expectEquals (*session::getReturnBus (*flat), 2);
             expectEquals ((int) chain::getReturnTracks (*edit).size(), 3);
             expect (room->isSoloIsolate (false));
+
+            auto delay = echo->pluginList.findFirstPluginOfType<sonora::devices::EchoDevice>();
+            expect (delay != nullptr && juce::approximatelyEqual (delay->mix.getCurrentExplicitValue(), 100.0f), "solo ripetizioni, niente segnale diretto");
             expect (! chain::canSend (*room));
 
             // La traccia nuova va prima dei ritorni

@@ -7,6 +7,7 @@
 #include "Chain.h"
 #include "Racks.h"
 #include "Session.h"
+#include "devices/AmpDevices.h"
 
 namespace te = tracktion;
 
@@ -213,15 +214,14 @@ te::AudioTrack* addReturn (te::Edit& e, ReturnKind kind)
     }
     else if (kind == ReturnKind::delay)
     {
-        auto p = cache.createNewPlugin (te::DelayPlugin::xmlTypeName, {});
+        auto p = cache.createNewPlugin (devices::EchoDevice::xmlTypeName, {});
 
-        if (auto delay = dynamic_cast<te::DelayPlugin*> (p.get()))
+        if (auto delay = dynamic_cast<devices::EchoDevice*> (p.get()))
         {
             // Un ottavo puntato al tempo dell'inizio
-            const auto beat = 60.0 / e.tempoSequence.getTempo (0)->getBpm();
-            delay->lengthMs = juce::roundToInt (beat * 750.0);
-            delay->mixProportion->setParameter (1.0f, juce::sendNotification);
-            delay->feedbackDb->setParameter (-14.0f, juce::sendNotification);
+            const auto beatMs = 60000.0 / e.tempoSequence.getTempo (0)->getBpm();
+            delay->time.setParameter ((float) juce::jlimit (20.0, (double) dsp::Echo::maxMs, beatMs * 0.75), juce::sendNotification);
+            delay->mix.setParameter (100.0f, juce::sendNotification);
         }
 
         insert (*t, p, {});
