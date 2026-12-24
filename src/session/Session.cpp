@@ -8,6 +8,8 @@
 */
 
 #include "Session.h"
+#include "Chain.h"
+#include "Recording.h"
 #include "Racks.h"
 #include "Warp.h"
 
@@ -163,12 +165,63 @@ void ensureGrid (te::Edit& e, int minScenes)
     }
 }
 
+std::optional<int> getReturnBus (te::AudioTrack& t)
+{
+    if (auto p = t.pluginList.findFirstPluginOfType<te::AuxReturnPlugin>())
+        return p->busNumber.get();
+
+    return {};
+}
+
+juce::String busName (int bus)
+{
+    return juce::String::charToString ((juce::juce_wchar) ('A' + juce::jlimit (0, 25, bus)));
+}
+
+TrackKind getTrackKind (te::AudioTrack& t)
+{
+    if (getReturnBus (t))
+        return TrackKind::returns;
+
+    bool audio = false;
+    const auto look = [&audio] (te::Clip* c)
+    {
+        audio = audio || (c != nullptr && ! c->isMidi());
+        return c != nullptr && c->isMidi();
+    };
+
+    for (auto c : t.getClips())
+        if (look (c))
+            return TrackKind::midi;
+
+    for (auto slot : t.getClipSlotList().getClipSlots())
+        if (look (slot->getClip()))
+            return TrackKind::midi;
+
+    if (audio)
+        return TrackKind::audio;
+
+    for (auto p : t.pluginList)
+        if (p->isSynth())
+            return TrackKind::midi;
+
+    return recording::getInput (t) == recording::midiInputID ? TrackKind::midi : TrackKind::audio;
+}
+
 te::AudioTrack* addTrack (te::Edit& e)
 {
     beginTransaction (e, "Nuova traccia");
 
     const int index = te::getAudioTracks (e).size();
-    auto track = e.insertNewAudioTrack (te::TrackInsertPoint (nullptr, te::getAudioTracks (e).getLast()), nullptr);
+
+    // I ritorni restano in fondo: la traccia nuova va dopo l'ultima normale (in cima se non ce n'e')
+    te::Track* previous = nullptr;
+
+    for (auto t : te::getAudioTracks (e))
+        if (! getReturnBus (*t))
+            previous = t;
+
+    auto track = e.insertNewAudioTrack (te::TrackInsertPoint (nullptr, previous), nullptr);
 
     if (track == nullptr)
         return nullptr;
@@ -191,6 +244,11 @@ void deleteTrack (te::AudioTrack& track)
     auto& e = track.edit;
     beginTransaction (e, "Elimina traccia");
     stopTrack (track);
+
+    // Senza il ritorno, le mandate verso il suo bus non portano da nessuna parte
+    if (auto bus = getReturnBus (track))
+        chain::removeSends (e, *bus);
+
     e.deleteTrack (&track);
 }
 

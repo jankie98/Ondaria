@@ -75,7 +75,7 @@ namespace
         }
 
         g.setColour (colours::textDim.withAlpha (0.6f));
-        g.setFont (fonts::mono (9.0f));
+        g.setFont (fonts::mono (10.5f));
 
         for (auto [f, label] : { std::pair { 100.0f, "100" }, { 1000.0f, "1k" }, { 10000.0f, "10k" } })
             g.drawText (label, juce::Rectangle<float> (xForFreq (r, f) + 2.0f, r.getBottom() - 11.0f, 30.0f, 10.0f),
@@ -121,13 +121,14 @@ namespace
             g.fillEllipse (juce::Rectangle<float> (radius * 4.0f, radius * 4.0f).withCentre (p));
         }
 
-        g.setColour (active ? colours::text : colour.brighter (0.4f));
+        const auto fill = active ? colours::text : theme::line (colour, 0.4f);
+        g.setColour (fill);
         g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (p));
 
         if (label.isNotEmpty())
         {
-            g.setColour (colours::ink);
-            g.setFont (fonts::ui (8.5f, fonts::Weight::semibold));
+            g.setColour (theme::textOn (fill));
+            g.setFont (fonts::ui (11.0f, fonts::Weight::semibold));
             g.drawText (label, juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (p), juce::Justification::centred);
         }
     }
@@ -138,8 +139,8 @@ namespace
         if (text.isEmpty())
             return;
 
-        g.setFont (fonts::mono (10.0f));
-        const float w = juce::GlyphArrangement::getStringWidth (fonts::mono (10.0f), text) + 10.0f;
+        g.setFont (fonts::mono (10.5f));
+        const float w = juce::GlyphArrangement::getStringWidth (fonts::mono (10.5f), text) + 10.0f;
         auto box = juce::Rectangle<float> (r.getRight() - w, r.getY(), w, 15.0f);
         g.setColour (colours::background.withAlpha (0.85f));
         g.fillRoundedRectangle (box, 3.0f);
@@ -415,7 +416,7 @@ public:
         drawHandle (g, handlePos(), colour, hot, {});
 
         g.setColour (colours::textDim);
-        g.setFont (fonts::ui (9.5f, fonts::Weight::medium));
+        g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.drawText (filter.isLowPass() ? "Passa basso" : "Passa alto", r.withHeight (14.0f), juce::Justification::topLeft);
 
         if (hot)
@@ -527,14 +528,14 @@ public:
 
         // Testo a destra del quadrato
         auto info = plotArea().withLeft (r.getRight() + 8.0f);
-        g.setFont (fonts::ui (9.5f, fonts::Weight::medium));
+        g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.setColour (colours::textDim);
         g.drawText ("Soglia", info.removeFromTop (13.0f), juce::Justification::centredLeft);
         g.setColour (hot ? colours::text : colours::textMid);
         g.setFont (fonts::mono (11.0f));
         g.drawText (juce::String (thresholdDb(), 1) + " dB", info.removeFromTop (15.0f), juce::Justification::centredLeft);
         info.removeFromTop (8.0f);
-        g.setFont (fonts::ui (9.5f, fonts::Weight::medium));
+        g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.setColour (colours::textDim);
         g.drawText ("Rapporto", info.removeFromTop (13.0f), juce::Justification::centredLeft);
         g.setColour (colours::textMid);
@@ -657,7 +658,7 @@ public:
         }
 
         g.setColour (colours::textDim);
-        g.setFont (fonts::mono (9.5f));
+        g.setFont (fonts::mono (10.5f));
         g.drawText (juce::String ((int) lengthMs) + " ms", plotArea().removeFromBottom (11.0f), juce::Justification::centredLeft);
         g.drawText (juce::String (juce::roundToInt (windowMs)) + " ms", plotArea().removeFromBottom (11.0f), juce::Justification::centredRight);
     }
@@ -712,7 +713,7 @@ public:
         g.strokePath (tail, juce::PathStrokeType (1.0f));
 
         g.setColour (colours::textDim);
-        g.setFont (fonts::ui (9.5f, fonts::Weight::medium));
+        g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.drawText ("Stanza " + juce::String (juce::roundToInt (room * 100.0f)) + "%", r.withHeight (12.0f), juce::Justification::topRight);
     }
 
@@ -767,7 +768,7 @@ public:
         drawHandle (g, { r.getX() + 4.0f, y }, colour, true, {});
 
         g.setColour (colours::textDim);
-        g.setFont (fonts::mono (9.5f));
+        g.setFont (fonts::mono (10.5f));
         g.drawText (juce::String (rateHz(), 2) + " Hz", plotArea().withHeight (12.0f), juce::Justification::topRight);
     }
 
@@ -828,7 +829,7 @@ public:
         g.strokePath (env, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
         g.setColour (colours::textDim);
-        g.setFont (fonts::mono (9.0f));
+        g.setFont (fonts::mono (10.5f));
         auto labels = plotArea().removeFromTop (11.0f);
         g.drawText ("A D S R", labels, juce::Justification::topRight);
     }

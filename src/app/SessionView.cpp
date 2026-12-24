@@ -6,10 +6,14 @@
 
 #include "SessionView.h"
 #include "Animation.h"
+#include "DeviceDrag.h"
 #include "FreezeUI.h"
 #include "RecordingUI.h"
+#include "TrackUI.h"
 #include "Theme.h"
 #include "Widgets.h"
+#include "session/Chain.h"
+#include "session/ParameterEdit.h"
 #include "session/Session.h"
 
 namespace te = tracktion;
@@ -23,15 +27,17 @@ namespace
     constexpr int columnGap = 6;
     constexpr int headerHeight = 30;
     constexpr int stopRowHeight = 22;
-    constexpr int mixerHeight = 184;
+    constexpr int fullMixerHeight = 184;
+    constexpr int smallMixerHeight = 132;       // senza il pan, quando lo spazio manca
+    constexpr int sendRowHeight = 20;
+    constexpr int maxSendRows = 4;              // le altre mandate restano nel menu della traccia
+    constexpr int minSlotsHeight = 96;
     constexpr int padding = 14;
+    constexpr int bottomPadding = 8;
+    constexpr int scrollBarSize = 8;
     constexpr int launchZone = 22;
 
-    juce::Colour trackColour (te::Track& t)
-    {
-        auto c = t.getColour();
-        return c.isTransparent() ? colours::accent : c;
-    }
+    juce::Colour trackColour (te::Track& t)     { return trackui::colourOf (t); }
 
     juce::Colour clipColour (te::Clip& c)
     {
@@ -49,27 +55,112 @@ namespace
         return n.isNotEmpty() ? n : "Scena " + juce::String (index + 1);
     }
 
-    juce::PopupMenu colourMenu (std::function<void (juce::Colour)> onPick)
+    using trackui::colourMenu;
+
+    void addReturnItems (juce::PopupMenu& m, te::Edit& e, std::function<void (te::AudioTrack&)> onAdded)
     {
-        juce::PopupMenu m;
-
-        for (int i = 0; i < 16; ++i)
+        auto add = [&] (const char* name, chain::ReturnKind kind)
         {
-            auto c = session::colourForIndex (i);
-            juce::PopupMenu::Item item ("   ");
-            item.colour = c;
-            item.action = [onPick, c] { onPick (c); };
+            m.addItem (name, [&e, kind, onAdded]
+            {
+                e.getUndoManager().beginNewTransaction ("Nuovo ritorno");
 
-            juce::Image swatch (juce::Image::ARGB, 28, 14, true);
-            juce::Graphics g (swatch);
-            g.setColour (c);
-            g.fillRoundedRectangle (0.0f, 0.0f, 28.0f, 14.0f, 3.0f);
-            item.image = std::make_unique<juce::DrawableImage> (swatch);
-            m.addItem (std::move (item));
+                if (auto t = chain::addReturn (e, kind))
+                    onAdded (*t);
+            });
+        };
+
+        add ("Riverbero condiviso", chain::ReturnKind::reverb);
+        add ("Delay condiviso", chain::ReturnKind::delay);
+        add ("Ritorno vuoto", chain::ReturnKind::empty);
+    }
+
+    //==============================================================================
+    /** Mandata verso un ritorno: una barra sottile con la lettera del bus. */
+    class SendBar final : public juce::Slider,
+                          public HintProvider
+    {
+    public:
+        SendBar (te::AudioTrack& t, int busToUse, const juce::String& nameToShow)
+            : track (&t), bus (busToUse), returnName (nameToShow)
+        {
+            setSliderStyle (juce::Slider::LinearHorizontal);
+            setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+            setRange (chain::silentSendDb, 6.0, 0.1);
+            setSkewFactorFromMidPoint (-15.0);
+            setDoubleClickReturnValue (true, chain::silentSendDb);
+            setSliderSnapsToMousePosition (false);
+            setMouseDragSensitivity (140);
+            setTitle ("Mandata " + session::busName (bus) + ", " + returnName);
+
+            onDragStart = [this]
+            {
+                track->edit.getUndoManager().beginNewTransaction ("Mandata " + session::busName (bus));
+                before = position();
+            };
+            onValueChange = [this] { chain::setSendDb (*track, bus, (float) getValue()); };
+            onDragEnd = [this]
+            {
+                if (auto send = chain::getSend (*track, bus))
+                    parameters::recordChange (*send->gain, before);
+            };
+            refresh();
         }
 
-        return m;
-    }
+        void refresh()
+        {
+            if (! isMouseButtonDown())
+                setValue (chain::getSendDb (*track, bus), juce::dontSendNotification);
+        }
+
+        juce::String getHintAt (juce::Point<int>) override
+        {
+            return "Mandata a " + session::busName (bus) + " " + returnName + ": " + valueText()
+                     + ". Trascina di lato, doppio clic per chiuderla";
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto r = getLocalBounds().toFloat().reduced (0.0f, 1.0f);
+            const bool open = getValue() > chain::silentSendDb;
+            const auto colour = trackui::colourOf (*track);
+
+            g.setColour (isMouseOverOrDragging() ? colours::hover : colours::panelLight);
+            g.fillRoundedRectangle (r, 4.0f);
+
+            if (open)
+            {
+                juce::Graphics::ScopedSaveState s (g);
+                g.reduceClipRegion (r.withWidth (r.getWidth() * (float) valueToProportionOfLength (getValue())).toNearestInt());
+                g.setColour (colour.withAlpha (0.45f));
+                g.fillRoundedRectangle (r, 4.0f);
+            }
+
+            r.reduce (6.0f, 0.0f);
+            g.setColour (open ? colours::text : colours::textDim);
+            g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
+            g.drawText (session::busName (bus), r, juce::Justification::centredLeft);
+            g.setFont (fonts::mono (10.5f));
+            g.drawText (open ? juce::String (getValue(), 1) : "-inf", r, juce::Justification::centredRight);
+        }
+
+    private:
+        juce::String valueText() const
+        {
+            return getValue() > chain::silentSendDb ? juce::String (getValue(), 1) + " dB" : juce::String ("chiusa");
+        }
+
+        float position() const
+        {
+            auto send = chain::getSend (*track, bus);
+            return send != nullptr ? send->gain->getCurrentExplicitValue() : te::decibelsToVolumeFaderPosition (-100.0f);
+        }
+
+        te::AudioTrack::Ptr track;
+        const int bus;
+        juce::String returnName;
+        float before = 0.0f;
+    };
 }
 
 //==============================================================================
@@ -445,6 +536,7 @@ private:
 
 //==============================================================================
 class SessionView::TrackColumn final : public juce::Component,
+                                       public juce::DragAndDropTarget,
                                        public HintProvider
 {
 public:
@@ -454,7 +546,10 @@ public:
         const int numScenes = t.edit.getSceneList().getNumScenes();
 
         for (int i = 0; i < numScenes; ++i)
-            addAndMakeVisible (slots.add (new SlotComponent (v, t, i)));
+            slotArea.addAndMakeVisible (slots.add (new SlotComponent (v, t, i)));
+
+        slotArea.setInterceptsMouseClicks (false, true);
+        addAndMakeVisible (slotArea);
 
         stopButton.setIconColour (colours::textDim);
         stopButton.setDrawsBackground (true);
@@ -524,6 +619,10 @@ public:
 
         addAndMakeVisible (meter);
 
+        if (chain::canSend (t))
+            for (auto r : chain::getReturnTracks (t.edit))
+                addAndMakeVisible (sends.add (new SendBar (t, *session::getReturnBus (*r), r->getName())));
+
         if (auto lm = t.getLevelMeterPlugin())
             meter.setMeasurer (&lm->measurer);
 
@@ -550,6 +649,9 @@ public:
             if (! pan.isMouseButtonDown())
                 pan.setValue (vp->getPan(), juce::dontSendNotification);
         }
+
+        for (auto* s : sends)
+            s->refresh();
 
         muteButton.setToggleState (track->isMuted (false), juce::dontSendNotification);
         soloButton.setToggleState (track->isSolo (false), juce::dontSendNotification);
@@ -606,7 +708,7 @@ public:
 
         if (selected)
         {
-            g.setColour (colour.brighter (0.3f));
+            g.setColour (theme::line (colour));
             g.drawRoundedRectangle (header.reduced (0.5f), metrics::radius, 1.0f);
         }
 
@@ -637,16 +739,10 @@ public:
 
     void resized() override
     {
-        auto r = getLocalBounds();
-        r.removeFromTop (headerHeight + metrics::gap);
-
-        for (auto* s : slots)
-        {
-            s->setBounds (r.removeFromTop (performance::slotHeight()));
-            r.removeFromTop (metrics::gap);
-        }
-
-        stopButton.setBounds (r.removeFromTop (stopRowHeight).withSizeKeepingCentre (32, stopRowHeight));
+        slotArea.setBounds (0, view.slotsTop(), getWidth(), view.slotsHeight());
+        layoutSlots();
+        stopButton.setBounds (getLocalBounds().withTop (slotArea.getBottom() + metrics::gap).removeFromTop (stopRowHeight)
+                                              .withSizeKeepingCentre (32, stopRowHeight));
 
         auto mixer = mixerArea().reduced (10);
         auto buttons = mixer.removeFromBottom (22);
@@ -658,9 +754,22 @@ public:
         dbLabel.setBounds (mixer.removeFromBottom (16));
         mixer.removeFromBottom (4);
 
-        auto top = mixer.removeFromTop (34);
-        pan.setBounds (top.withSizeKeepingCentre (34, 34));
-        mixer.removeFromTop (6);
+        auto sendArea = mixer.removeFromTop (view.sendsHeight());
+
+        for (int i = 0; i < sends.size(); ++i)
+        {
+            sends[i]->setVisible (sendArea.getHeight() >= sendRowHeight);
+            sends[i]->setBounds (sendArea.removeFromTop (sendRowHeight));
+        }
+
+        pan.setVisible (view.showsPan());
+
+        if (pan.isVisible())
+        {
+            auto top = mixer.removeFromTop (34);
+            pan.setBounds (top.withSizeKeepingCentre (34, 34));
+            mixer.removeFromTop (6);
+        }
 
         auto faders = mixer.withSizeKeepingCentre (56, mixer.getHeight());
         meter.setBounds (faders.removeFromLeft (14));
@@ -685,6 +794,29 @@ public:
             rename();
     }
 
+    // Un device lasciato in un punto qualsiasi della colonna va sulla traccia
+    bool isInterestedInDragSource (const SourceDetails& d) override     { return DeviceDrag::from (d) != nullptr; }
+    void itemDragEnter (const SourceDetails&) override                  { setDropTarget (true); }
+    void itemDragExit (const SourceDetails&) override                   { setDropTarget (false); }
+
+    void itemDropped (const SourceDetails& d) override
+    {
+        setDropTarget (false);
+        view.selectTrack (track.get());
+        view.status (DeviceDrag::from (d)->dropOn (*track));
+    }
+
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        if (dropTarget)
+        {
+            g.setColour (colours::accent.withAlpha (0.10f));
+            g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
+            g.setColour (colours::accent);
+            g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 8.0f, 2.0f);
+        }
+    }
+
     juce::String getHintAt (juce::Point<int> pos) override
     {
         if (headerArea().contains (pos))
@@ -693,20 +825,31 @@ public:
         return {};
     }
 
-    static int requiredHeight (int numScenes)
+    void layoutSlots()
     {
-        return headerHeight + metrics::gap + numScenes * (performance::slotHeight() + metrics::gap)
-                + stopRowHeight + metrics::gap * 2 + mixerHeight;
+        int y = -view.sceneScroll;
+
+        for (auto* s : slots)
+        {
+            s->setBounds (0, y, getWidth(), performance::slotHeight());
+            y += performance::slotHeight() + metrics::gap;
+        }
     }
 
 private:
     juce::Rectangle<int> headerArea() const     { return getLocalBounds().removeFromTop (headerHeight); }
-    juce::Rectangle<int> mixerArea() const      { return getLocalBounds().removeFromBottom (mixerHeight); }
+    juce::Rectangle<int> mixerArea() const      { return getLocalBounds().removeFromBottom (view.mixerHeight()); }
 
     void updateDbLabel()
     {
         const auto db = volume.getValue();
         dbLabel.setText (db <= -59.95 ? "-inf" : juce::String (db, 1) + " dB", juce::dontSendNotification);
+    }
+
+    void setDropTarget (bool b)
+    {
+        dropTarget = b;
+        repaint();
     }
 
     void rename()
@@ -742,6 +885,7 @@ private:
                        });
         }
 
+        m.addSubMenu ("Aggiungi un ritorno", view.returnMenu());
         m.addSeparator();
         freezeui::addMenuItems (m, *t, [safe] (const juce::String& s)
         {
@@ -758,7 +902,10 @@ private:
 
     SessionView& view;
     te::AudioTrack::Ptr track;
+    juce::Component slotArea;       ///< ritaglia gli slot che scorrono
     juce::OwnedArray<SlotComponent> slots;
+    juce::OwnedArray<SendBar> sends;
+    bool dropTarget = false;
     IconButton stopButton { "Ferma le clip della traccia", icons::stop() };
     juce::Slider volume, pan;
     FlatButton muteButton { "M", 11.0f }, soloButton { "S", 11.0f };
@@ -783,14 +930,23 @@ public:
         };
         addAndMakeVisible (addSceneButton);
 
-        stopAllButton.setIconColour (colours::textDim);
-        stopAllButton.setDrawsBackground (true);
+        stopAllButton.setBaseColour (colours::panel);
+        stopAllButton.setTooltip ("Ferma tutte le clip");
         stopAllButton.onClick = [this]
         {
             if (view.edit != nullptr)
                 session::stopAllClips (*view.edit);
         };
         addAndMakeVisible (stopAllButton);
+
+        addReturnButton.setBaseColour (colours::panelLight);
+        addReturnButton.setTooltip ("Aggiungi un ritorno: un effetto condiviso, con una mandata su ogni traccia");
+        addReturnButton.onClick = [this]
+        {
+            if (view.edit != nullptr)
+                view.returnMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (addReturnButton));
+        };
+        addAndMakeVisible (addReturnButton);
 
         masterVolume.setSliderStyle (juce::Slider::LinearVertical);
         masterVolume.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
@@ -854,6 +1010,8 @@ public:
         if (view.edit != nullptr)
         {
             auto scenes = view.edit->getSceneList().getScenes();
+            juce::Graphics::ScopedSaveState clip (g);
+            g.reduceClipRegion (listArea());
 
             for (int i = 0; i < scenes.size(); ++i)
             {
@@ -871,26 +1029,28 @@ public:
         }
 
         g.setColour (colours::panel);
-        g.fillRoundedRectangle (getLocalBounds().removeFromBottom (mixerHeight).toFloat(), 8.0f);
+        g.fillRoundedRectangle (getLocalBounds().removeFromBottom (view.mixerHeight()).toFloat(), 8.0f);
         g.setColour (colours::textDim);
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
-        g.drawText ("Master", getLocalBounds().removeFromBottom (mixerHeight).reduced (10).removeFromBottom (22),
+        g.drawText ("Master", getLocalBounds().removeFromBottom (view.mixerHeight()).reduced (10).removeFromBottom (22),
                     juce::Justification::centred);
     }
 
     void resized() override
     {
-        const int numScenes = view.edit != nullptr ? view.edit->getSceneList().getNumScenes() : 0;
-        auto below = sceneArea (numScenes);
-        addSceneButton.setBounds (below);
-        stopAllButton.setBounds (getLocalBounds().withTop (below.getBottom() + metrics::gap)
-                                                 .removeFromTop (stopRowHeight).withSizeKeepingCentre (32, stopRowHeight));
+        addSceneButton.setBounds (getLocalBounds().removeFromTop (headerHeight).removeFromRight (headerHeight).reduced (2));
+        stopAllButton.setBounds (getLocalBounds().withTop (listArea().getBottom() + metrics::gap).removeFromTop (stopRowHeight));
 
-        auto mixer = getLocalBounds().removeFromBottom (mixerHeight).reduced (10);
+        auto mixer = getLocalBounds().removeFromBottom (view.mixerHeight()).reduced (10);
         mixer.removeFromBottom (28);
         dbLabel.setBounds (mixer.removeFromBottom (16));
         mixer.removeFromBottom (4);
-        mixer.removeFromTop (40);
+
+        // All'altezza delle mandate e del pan delle tracce
+        auto top = mixer.removeFromTop (view.sendsHeight() + (view.showsPan() ? 40 : 0));
+        addReturnButton.setVisible (top.getHeight() >= 22);
+        addReturnButton.setBounds (top.removeFromTop (22));
+
         auto faders = mixer.withSizeKeepingCentre (56, mixer.getHeight());
         meter.setBounds (faders.removeFromLeft (14));
         faders.removeFromLeft (12);
@@ -906,6 +1066,11 @@ public:
             hoverScene = s;
             repaint();
         }
+    }
+
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) override
+    {
+        view.scrollScenes (w.deltaY);
     }
 
     void mouseExit (const juce::MouseEvent&) override
@@ -934,14 +1099,16 @@ public:
     }
 
 private:
+    juce::Rectangle<int> listArea() const       { return { 0, view.slotsTop(), getWidth(), view.slotsHeight() }; }
+
     juce::Rectangle<int> sceneArea (int index) const
     {
-        return { 0, headerHeight + metrics::gap + index * (performance::slotHeight() + metrics::gap), getWidth(), performance::slotHeight() };
+        return { 0, view.slotsTop() - view.sceneScroll + index * (performance::slotHeight() + metrics::gap), getWidth(), performance::slotHeight() };
     }
 
     int sceneAt (juce::Point<int> p) const
     {
-        if (view.edit == nullptr)
+        if (view.edit == nullptr || ! listArea().contains (p))
             return -1;
 
         for (int i = 0; i < view.edit->getSceneList().getNumScenes(); ++i)
@@ -1017,8 +1184,8 @@ private:
 
     SessionView& view;
     int hoverScene = -1;
-    FlatButton addSceneButton { "+ Scena", 12.0f };
-    IconButton stopAllButton { "Ferma tutte le clip", icons::stop() };
+    FlatButton addSceneButton { "+", 15.0f };
+    FlatButton stopAllButton { "Ferma tutte", 11.5f }, addReturnButton { "+ Ritorno", 11.5f };
     juce::Slider masterVolume;
     juce::Label dbLabel;
     LevelMeter meter;
@@ -1026,7 +1193,8 @@ private:
 };
 
 //==============================================================================
-class SessionView::Content final : public juce::Component
+class SessionView::Content final : public juce::Component,
+                                   public juce::DragAndDropTarget
 {
 public:
     explicit Content (SessionView& v) : view (v)
@@ -1040,7 +1208,6 @@ public:
                     view.selectTrack (t);
         };
         addAndMakeVisible (addTrackButton);
-        addAndMakeVisible (scenes);
     }
 
     void rebuild()
@@ -1051,17 +1218,13 @@ public:
             for (auto t : te::getAudioTracks (*view.edit))
                 addAndMakeVisible (columns.add (new TrackColumn (view, *t)));
 
-        scenes.refresh();
         updateSize();
     }
 
     void updateSize()
     {
-        const int numScenes = view.edit != nullptr ? view.edit->getSceneList().getNumScenes() : 0;
-        const int w = padding * 2 + columns.size() * (performance::columnWidth() + columnGap) + 44 + columnGap + sceneColumnWidth;
-        const int h = juce::jmax (view.viewport.getMaximumVisibleHeight(),
-                                  padding * 2 + TrackColumn::requiredHeight (numScenes + 1));
-        setSize (juce::jmax (w, view.viewport.getMaximumVisibleWidth()), h);
+        const int w = padding * 2 + columns.size() * (performance::columnWidth() + columnGap) + 44;
+        setSize (juce::jmax (w, view.viewport.getMaximumVisibleWidth()), juce::jmax (0, view.viewport.getHeight() - scrollBarSize));
         resized();
     }
 
@@ -1073,8 +1236,49 @@ public:
             c->repaintSlots();
         }
 
-        scenes.refresh();
-        scenes.repaint();
+    }
+
+    void layoutSlots()
+    {
+        for (auto* c : columns)
+            c->layoutSlots();
+    }
+
+    void show (te::AudioTrack* t)
+    {
+        for (auto* c : columns)
+            if (&c->getTrack() == t)
+            {
+                const auto shown = view.viewport.getViewArea();
+                const auto b = c->getBounds();
+
+                if (b.getX() < shown.getX() || b.getRight() > shown.getRight())
+                    view.viewport.setViewPosition (b.getX() < shown.getX() ? b.getX() - padding : b.getRight() + padding - shown.getWidth(), 0);
+            }
+    }
+
+    // Un device lasciato fuori dalle colonne fa nascere una traccia
+    bool isInterestedInDragSource (const SourceDetails& d) override
+    {
+        return view.edit != nullptr && DeviceDrag::from (d) != nullptr;
+    }
+
+    void itemDropped (const SourceDetails& d) override
+    {
+        if (auto t = session::addTrack (*view.edit))
+        {
+            view.status (DeviceDrag::from (d)->dropOn (*t, false));
+            view.selectTrack (t);
+        }
+    }
+
+    // In verticale scorrono gli slot, in orizzontale (Shift o rotella laterale) le tracce
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+    {
+        if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY))
+            juce::Component::mouseWheelMove (e, w);
+        else
+            view.scrollScenes (w.deltaY);
     }
 
     void repaintTrack (te::AudioTrack* t)
@@ -1086,7 +1290,7 @@ public:
 
     void resized() override
     {
-        auto r = getLocalBounds().reduced (padding);
+        auto r = getLocalBounds().withTrimmedLeft (padding).withTrimmedTop (padding).withTrimmedBottom (bottomPadding);
 
         for (auto* c : columns)
         {
@@ -1095,14 +1299,11 @@ public:
         }
 
         addTrackButton.setBounds (r.removeFromLeft (44).removeFromTop (headerHeight));
-        r.removeFromLeft (columnGap);
-        scenes.setBounds (r.removeFromRight (sceneColumnWidth));
     }
 
 private:
     SessionView& view;
     juce::OwnedArray<TrackColumn> columns;
-    SceneColumn scenes { view };
     FlatButton addTrackButton { "+", 18.0f };
 };
 
@@ -1111,8 +1312,16 @@ SessionView::SessionView()
 {
     content = std::make_unique<Content> (*this);
     viewport.setViewedComponent (content.get(), false);
-    viewport.setScrollBarsShown (true, true);
+    viewport.setScrollBarsShown (false, true, false, true);
+    viewport.setScrollBarThickness (scrollBarSize);
     addAndMakeVisible (viewport);
+
+    scenes = std::make_unique<SceneColumn> (*this);
+    addAndMakeVisible (*scenes);
+
+    sceneScrollBar.setAutoHide (true);
+    sceneScrollBar.addListener (this);
+    addChildComponent (sceneScrollBar);
     setWantsKeyboardFocus (true);
     startTimerHz (30);
 }
@@ -1120,6 +1329,8 @@ SessionView::SessionView()
 SessionView::~SessionView()
 {
     stopTimer();
+    sceneScrollBar.removeListener (this);
+    scenes = nullptr;
     content = nullptr;
 }
 
@@ -1128,6 +1339,7 @@ void SessionView::setEdit (te::Edit* e)
     edit = e;
     selectedTrackID = {};
     selectedScene = 0;
+    sceneScroll = 0;
     rebuildIfNeeded (true);
 
     if (edit != nullptr)
@@ -1138,6 +1350,7 @@ void SessionView::setRecorder (recording::Recorder* r)
 {
     recorder = r;
     content->refresh();
+    scenes->refresh();
 }
 
 te::AudioTrack* SessionView::getSelectedTrack() const
@@ -1201,16 +1414,30 @@ void SessionView::rebuildIfNeeded (bool force)
         sig << edit->getSceneList().getNumScenes() << ":";
 
         for (auto t : te::getAudioTracks (*edit))
-            sig << t->itemID.toString() << "/" << t->getClipSlotList().getClipSlots().size() << ",";
+        {
+            sig << t->itemID.toString() << "/" << t->getClipSlotList().getClipSlots().size();
+
+            if (auto bus = session::getReturnBus (*t))
+                sig << "/" << session::busName (*bus) << t->getName();
+
+            sig << ",";
+        }
     }
 
     if (force || sig != gridSignature)
     {
         gridSignature = sig;
+        numReturns = edit != nullptr ? (int) chain::getReturnTracks (*edit).size() : 0;
         content->rebuild();
+        scenes->resized();
+        scenes->refresh();
+        updateSceneScroll();
 
         if (edit != nullptr && getSelectedTrack() == nullptr)
             selectTrack (te::getAudioTracks (*edit).getFirst());
+
+        // Una traccia appena nata puo' essere fuori dalla parte visibile
+        content->show (getSelectedTrack());
     }
 }
 
@@ -1218,6 +1445,8 @@ void SessionView::timerCallback()
 {
     rebuildIfNeeded();
     content->refresh();
+    scenes->refresh();
+    scenes->repaint();
 }
 
 void SessionView::paint (juce::Graphics& g)
@@ -1227,8 +1456,106 @@ void SessionView::paint (juce::Graphics& g)
 
 void SessionView::resized()
 {
-    viewport.setBounds (getLocalBounds());
+    auto r = getLocalBounds();
+    auto right = r.removeFromRight (padding + sceneColumnWidth);
+    sceneScrollBar.setBounds (right.removeFromRight (padding).withTrimmedTop (padding + slotsTop())
+                                   .withHeight (slotsHeight()).withSizeKeepingCentre (scrollBarSize, slotsHeight()));
+    scenes->setBounds (right.withTrimmedTop (padding).withTrimmedBottom (bottomPadding + scrollBarSize));
+    viewport.setBounds (r.withTrimmedRight (columnGap + 2));
     content->updateSize();
+    updateSceneScroll();
+}
+
+//==============================================================================
+int SessionView::sendsHeight() const
+{
+    if (numReturns == 0)
+        return 0;
+
+    const int wanted = juce::jmin (numReturns, maxSendRows) * sendRowHeight + 6;
+    const int fixed = padding + bottomPadding + scrollBarSize + slotsTop() + 2 * metrics::gap + stopRowHeight;
+
+    // Le mandate valgono piu' del pan, ma lasciano almeno un paio di slot
+    return getHeight() - fixed - smallMixerHeight - wanted >= minSlotsHeight ? wanted : 0;
+}
+
+bool SessionView::showsPan() const
+{
+    // Con poco spazio il mixer rinuncia al pan, cosi' restano almeno due o tre slot
+    return getHeight() - sendsHeight() >= 380;
+}
+
+int SessionView::mixerHeight() const
+{
+    return (showsPan() ? fullMixerHeight : smallMixerHeight) + sendsHeight();
+}
+
+juce::PopupMenu SessionView::returnMenu()
+{
+    juce::PopupMenu m;
+
+    if (edit != nullptr)
+        addReturnItems (m, *edit, [safe = juce::Component::SafePointer<SessionView> (this)] (te::AudioTrack& t)
+        {
+            if (safe != nullptr)
+            {
+                safe->selectTrack (&t);
+                safe->status ("Ritorno " + session::busName (*session::getReturnBus (t)) + ": alza la mandata sulle tracce per sentirlo");
+            }
+        });
+
+    return m;
+}
+
+int SessionView::slotsTop() const       { return headerHeight + metrics::gap; }
+
+int SessionView::slotsHeight() const
+{
+    const int column = getHeight() - padding - bottomPadding - scrollBarSize;
+    return juce::jmax (0, column - slotsTop() - 2 * metrics::gap - stopRowHeight - mixerHeight());
+}
+
+void SessionView::updateSceneScroll()
+{
+    const int numScenes = edit != nullptr ? edit->getSceneList().getNumScenes() : 0;
+    const int total = juce::jmax (0, numScenes * (performance::slotHeight() + metrics::gap) - metrics::gap);
+    sceneScrollBar.setRangeLimits (0.0, juce::jmax (1, total), juce::dontSendNotification);
+    setSceneScroll (juce::jlimit (0, juce::jmax (0, total - slotsHeight()), sceneScroll));
+    sceneScrollBar.setVisible (total > slotsHeight() && slotsHeight() > 0);
+}
+
+void SessionView::setSceneScroll (int y)
+{
+    sceneScroll = y;
+    sceneScrollBar.setCurrentRange (y, slotsHeight(), juce::dontSendNotification);
+    content->layoutSlots();
+    scenes->repaint();
+}
+
+void SessionView::scrollScenes (float wheelDelta)
+{
+    sceneScroll -= juce::roundToInt (wheelDelta * 160.0f);
+    updateSceneScroll();
+}
+
+void SessionView::scrollBarMoved (juce::ScrollBar*, double start)
+{
+    if (juce::roundToInt (start) != sceneScroll)
+        setSceneScroll (juce::roundToInt (start));
+}
+
+void SessionView::showSelection()
+{
+    const int step = performance::slotHeight() + metrics::gap;
+    const int top = selectedScene * step, bottom = top + performance::slotHeight();
+
+    if (top < sceneScroll)
+        sceneScroll = top;
+    else if (bottom > sceneScroll + slotsHeight())
+        sceneScroll = bottom - slotsHeight();
+
+    updateSceneScroll();
+    content->show (getSelectedTrack());
 }
 
 bool SessionView::keyPressed (const juce::KeyPress& key)
@@ -1268,6 +1595,7 @@ bool SessionView::keyPressed (const juce::KeyPress& key)
     {
         selectSlot (getSelectedTrack(), juce::jlimit (0, juce::jmax (0, numScenes - 1),
                                                       selectedScene + (key == juce::KeyPress::upKey ? -1 : 1)));
+        showSelection();
         return true;
     }
 
@@ -1276,6 +1604,7 @@ bool SessionView::keyPressed (const juce::KeyPress& key)
         const int next = juce::jlimit (0, juce::jmax (0, tracks.size() - 1),
                                        trackIndex + (key == juce::KeyPress::leftKey ? -1 : 1));
         selectSlot (tracks[next], selectedScene);
+        showSelection();
         return true;
     }
 

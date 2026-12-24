@@ -112,6 +112,49 @@ struct NotesTests final : public juce::UnitTest
             notes::setClipLengthInBars (*clip, 2);
             expectWithinAbsoluteError (notes::getClipLength (*clip).inBeats(), 8.0, 1.0e-6);
         }
+
+        beginTest ("Copiare, incollare e spostare un gruppo");
+        {
+            um.beginNewTransaction();
+            clip->getSequence().clear (&um);
+            const auto beats = [] (double b) { return te::BeatPosition::fromBeats (b); };
+            auto a = notes::addNote (*clip, 60, 0_bp, 1_bd, 90);
+            auto b = notes::addNote (*clip, 64, beats (3.0), te::BeatDuration::fromBeats (0.5), 50);
+
+            // Finisce con mezza pausa, ma il giro e' di una battuta
+            const auto phrase = notes::copyNotes (*clip, { a, b }, sixteenth);
+            expectEquals (phrase.span.inBeats(), 4.0);
+            expectEquals (phrase.origin.inBeats(), 0.0);
+
+            int skipped = 0;
+            auto pasted = notes::pasteNotes (*clip, phrase, 4_bp, &skipped);
+            expectEquals ((int) pasted.size(), 2);
+            expectEquals (skipped, 0);
+            expectWithinAbsoluteError (pasted[1]->getStartBeat().inBeats(), 7.0, 1.0e-6);
+            expectEquals (pasted[1]->getVelocity(), 50);
+
+            // Di nuovo nello stesso punto: le note si sostituiscono
+            const int before = clip->getSequence().getNumNotes();
+            notes::pasteNotes (*clip, phrase, 4_bp);
+            expectEquals (clip->getSequence().getNumNotes(), before);
+
+            // La clip e' di due battute: la seconda nota resta fuori
+            expectEquals ((int) notes::pasteNotes (*clip, phrase, 6_bp, &skipped).size(), 1);
+            expectEquals (skipped, 1);
+
+            // Un beat a cavallo della battuta resta com'e'
+            auto c = notes::addNote (*clip, 50, beats (3.75), te::BeatDuration::fromBeats (0.5), 90);
+            const auto across = notes::copyNotes (*clip, { c }, sixteenth);
+            expectEquals (across.origin.inBeats(), 3.75);
+            expectEquals (across.span.inBeats(), 0.5);
+
+            // Al bordo si ferma tutto il gruppo, senza cambiare le distanze
+            notes::moveNotes (*clip, { a, b }, te::BeatDuration::fromBeats (100.0), 100);
+            expectWithinAbsoluteError (b->getEndBeat().inBeats(), 8.0, 1.0e-6);
+            expectWithinAbsoluteError (a->getStartBeat().inBeats(), 4.5, 1.0e-6);
+            expectEquals (b->getNoteNumber() - a->getNoteNumber(), 4);
+            expectEquals (b->getNoteNumber(), 127);
+        }
     }
 };
 

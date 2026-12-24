@@ -1,0 +1,79 @@
+/*
+    Sonora - DAW open source
+    Copyright (C) 2026 Sonora contributors
+    SPDX-License-Identifier: AGPL-3.0-or-later
+*/
+
+#pragma once
+
+#include "Theme.h"
+#include "session/Recording.h"
+#include "session/Session.h"
+
+/** Pezzi delle intestazioni di traccia usati da session e arrangement. */
+namespace sonora::trackui
+{
+
+inline juce::Colour colourOf (tracktion::Track& t)
+{
+    auto c = t.getColour();
+    return c.isTransparent() ? colours::accent : c;
+}
+
+inline juce::PopupMenu colourMenu (std::function<void (juce::Colour)> onPick)
+{
+    juce::PopupMenu m;
+
+    for (int i = 0; i < 16; ++i)
+    {
+        auto c = session::colourForIndex (i);
+        juce::PopupMenu::Item item ("   ");
+        item.colour = c;
+        item.action = [onPick, c] { onPick (c); };
+
+        juce::Image swatch (juce::Image::ARGB, 28, 14, true);
+        juce::Graphics g (swatch);
+        g.setColour (c);
+        g.fillRoundedRectangle (0.0f, 0.0f, 28.0f, 14.0f, 3.0f);
+        item.image = std::make_unique<juce::DrawableImage> (swatch);
+        m.addItem (std::move (item));
+    }
+
+    return m;
+}
+
+/** Che cosa c'e' sulla traccia: l'ingresso scelto, oppure il tipo quando l'ingresso non c'entra
+    (tutte le tracce nascono con l'ingresso MIDI, anche quelle con dentro solo audio). */
+inline juce::String describe (tracktion::AudioTrack& t)
+{
+    switch (session::getTrackKind (t))
+    {
+        case session::TrackKind::returns:   return "Ritorno " + session::busName (session::getReturnBus (t).value_or (0));
+        case session::TrackKind::audio:     return recording::getInput (t) == recording::midiInputID ? juce::String ("Audio") : recording::getInputName (t);
+        case session::TrackKind::midi:      break;
+    }
+
+    return recording::getInputName (t);
+}
+
+/** Da -60 a +6 dB lungo una corsa: a meta' circa -12 dB, come i fader del mixer. */
+inline double positionForDb (double db)
+{
+    juce::NormalisableRange<double> range (-60.0, 6.0);
+    range.setSkewForCentre (-12.0);
+    return range.convertTo0to1 (juce::jlimit (-60.0, 6.0, db));
+}
+
+inline double dbForPosition (double position)
+{
+    juce::NormalisableRange<double> range (-60.0, 6.0);
+    range.setSkewForCentre (-12.0);
+    return range.convertFrom0to1 (juce::jlimit (0.0, 1.0, position));
+}
+
+inline juce::String dbText (double db)
+{
+    return db <= -59.95 ? juce::String ("-inf") : juce::String (db, 1);
+}
+
+} // namespace sonora::trackui

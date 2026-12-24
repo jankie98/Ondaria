@@ -26,6 +26,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 - **Session view:** una colonna per traccia e una riga per scena. Le clip si lanciano a tempo con la quantizzazione scelta (da nessuna a 8 battute); lanciare una scena fa partire tutta la riga, e gli slot vuoti lasciano suonare la traccia.
   - Triangolo della clip: la lancia. Doppio clic su uno slot vuoto: nuova clip MIDI. Trascina un file audio o MIDI su uno slot per importarlo.
   - Invio lancia, Canc elimina, frecce per muoversi; clic destro per rinominare, cambiare colore, inserire o eliminare.
+  - Nomi, mixer, scene e Master restano sempre in vista: la rotella scorre gli slot con le scene, Shift+rotella le tracce.
 - **Arrangement:** la linea del tempo con una corsia per traccia, separata dalla session view come in un flusso a due viste.
   - Doppio clic su una corsia vuota: nuova clip MIDI di una battuta. Trascina una clip per spostarla (anche su un'altra traccia), trascina un bordo per accorciarla o allungarla; tutto segue la griglia scelta. Ctrl+trascina ne sposta una copia.
   - Più clip insieme: trascina un riquadro nel vuoto, oppure Shift+clic o Ctrl+clic. Poi si spostano, copiano, dividono, uniscono e silenziano tutte insieme, dai tasti, dalla barra in alto, dal menu o dalla palette.
@@ -33,6 +34,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - "Unisci" mette insieme le clip vicine di una traccia. Con l'audio scrive un file nuovo nella cartella `Unite` accanto al progetto e lascia intatti quelli di partenza.
   - Incolla e dividi lavorano alla testina; gli appunti valgono anche in un altro progetto. Trascina file audio o MIDI dal browser o dal sistema per importarli nel punto giusto.
   - Clic sul righello o nel vuoto di una corsia per spostare la testina, Shift+trascina per impostare il loop. Ctrl+rotella per lo zoom, "Adatta" per vedere tutto il brano.
+  - L'intestazione di ogni traccia ha nome (doppio clic per cambiarlo), ingresso o tipo, M, S, arma e volume; il clic destro aggiunge colore, automazioni, congela ed elimina. Il Master resta sempre in vista in fondo.
   - Se una traccia sta suonando le clip della session, il pulsante "Torna all'arrangement" la riporta alla linea del tempo.
 - **Registrazione:**
   - Ogni traccia ha un ingresso (tutti gli ingressi MIDI, un ingresso audio o nessuno), scelto dal menu della traccia, e un pulsante di armamento accanto a M e S.
@@ -50,11 +52,14 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Nella corsia: clic per aggiungere un punto e trascinarlo, doppio clic per toglierlo, Alt+trascina un tratto per curvarlo, Ctrl per non agganciarsi alla griglia. Col tasto destro si cancella tutto o si nasconde la corsia.
   - Il pulsante con la spezzata nella barra superiore accende la scrittura: mentre il brano suona, i movimenti di manopole e fader diventano punti e la corsia si apre da sola. Da spento non si scrive mai niente per sbaglio.
 - **Piano roll:** clic per scrivere una nota (trascina per decidere la durata), trascina per spostare o allungare, doppio clic per cancellare; velocity in basso, griglia da 1/4 a 1/32 e terzine, quantizzazione, frecce per trasporre (Shift per l'ottava).
+  - Shift+trascina nel vuoto per selezionare un gruppo (Ctrl per aggiungere), Ctrl+trascina una nota per copiarla, frecce a sinistra e a destra per spostare di un passo di griglia.
+  - Le note copiate valgono per ogni clip e si incollano al segno sul righello, che avanza a ogni incolla: Ctrl+C e poi Ctrl+V più volte ripete il giro a tempo.
 - **Mixer per traccia:** volume, pan, mute, solo e meter; volume e meter del master.
+- **Effetti condivisi:** "+ Ritorno" nel mixer della Session crea un riverbero, un delay o un ritorno vuoto (A, B, ...), e ogni traccia prende una mandata per ciascuno. Le mandate partono dopo il fader, quindi seguono il volume della traccia.
 - **Barra superiore:** trasporto, posizione, tempo (trascina o doppio clic per scriverlo), metro, quantizzazione del lancio, loop, metronomo, undo/redo.
 - **Palette comandi (Ctrl+K):** cerca e avvia qualsiasi azione o aggiungi un device scrivendone il nome.
-- **Browser** con una sola ricerca e filtri (strumenti, effetti, plugin, campioni). I campioni si trascinano sugli slot.
-- **Catena di device** per traccia con le manopole dei primi parametri; ogni device si apre, si disattiva o si rimuove.
+- **Browser** con una sola ricerca e filtri (strumenti, effetti, plugin, campioni). I device stanno in gruppi che si aprono e si chiudono, con in cima i preferiti (la stella accanto al nome) e gli ultimi cinque usati. I campioni si trascinano sugli slot, i device su una traccia, in un punto della catena o accanto alle tracce per farne una nuova.
+- **Catena di device** per traccia con le manopole dei primi parametri; ogni device si apre, si disattiva o si rimuove. Trascinando una scheda il device cambia posto, anche dentro o fuori da un rack o su un'altra traccia; in alternativa, "Sposta a sinistra/destra" dal clic destro.
 - **Device per la chitarra:** device nativi di Ondaria. Solo Overdrive e Ampli aggiungono latenza, 6 campioni l'uno a 48 kHz.
   - Gain: guadagno, scelta dei canali (una chitarra collegata al solo ingresso sinistro si sente al centro con "Sinistro"), fase, muto, meter di ingresso e uscita con spia CLIP.
   - Accordatore cromatico: nota, cent e corda più vicina, con il La regolabile e "Muto" per accordare in silenzio. Riconosce una corda alla volta, non gli accordi.
@@ -110,7 +115,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 - **Registrazione che si vede mentre suoni:** durante la registrazione la clip rossa mostra subito la forma d'onda dell'audio in arrivo, o le note MIDI che stai suonando (quelle tenute si allungano in tempo reale), sia nell'arrangement sia negli slot della session view.
 - **Zoom che cambia il dettaglio:** con la griglia "auto" la quantizzazione segue lo zoom (da gruppi di battute fino a 1/32) e il pulsante mostra quella in uso. Il righello aggiunge i movimenti ("3.2") quando c'è spazio; le clip molto strette diventano blocchi di colore e, zoomando, le note mostrano la velocity.
 - **Barra informazioni:** passando sopra clip, slot, tracce e pulsanti, la barra in basso spiega cosa fa quell'elemento e con quali tasti (come la Info View di altri DAW). I pulsanti hanno anche il tooltip.
-- **Tema chiaro o scuro e scala dell'interfaccia:** dal menu principale o dalla palette. La scala (85-200%) serve sugli schermi HiDPI; tema e scala vengono ricordati.
+- **Tema chiaro o scuro e scala dell'interfaccia:** dal menu principale o dalla palette. La scala (85-200%) serve sugli schermi HiDPI; tema e scala vengono ricordati. In tutti e due i temi i testi non scendono sotto gli 11 px (10,5 per i numeri) e forme d'onda e note restano ben visibili anche sul chiaro.
 - **Modalità performance (F11):** per suonare dal vivo nasconde browser e pannello dettaglio, ingrandisce slot e nomi delle clip, spegne il lampeggio a tempo e passa a schermo intero. F11 o Esc per uscire.
 
 ### Scorciatoie
@@ -134,6 +139,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 | Ctrl+E | Dividi le clip alla testina (arrangement) |
 | Ctrl+J | Unisci le clip (arrangement) |
 | Ctrl+A | Seleziona tutte le clip (arrangement) |
+| Ctrl+C, X, V, D | Copia, taglia, incolla, duplica le note (piano roll) |
 | 0 | Silenzia o riattiva le clip (arrangement) |
 | Canc | Elimina la clip o le note selezionate |
 

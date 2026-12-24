@@ -27,14 +27,15 @@ namespace colours
     inline juce::Colour emptySlot    { 0xff1a1b1f };
     inline juce::Colour text         { 0xffe8e9ec };
     inline juce::Colour textMid      { 0xffb4b8c0 };
-    inline juce::Colour textDim      { 0xff8b8f98 };
+    inline juce::Colour textDim      { 0xff959aa3 };
     inline juce::Colour accent       { 0xff7c9cff };
     inline juce::Colour play         { 0xff4ade80 };
     inline juce::Colour record       { 0xfff87171 };
     inline juce::Colour warning      { 0xfff2a93b };
     inline juce::Colour selection    { 0xff2a2c32 };
 
-    /** Testo e icone sopra un colore pieno (clip, pulsanti accesi): scuro in tutti i temi. */
+    /** Testo e icone sopra il colore pieno di una traccia o di una clip: scuro in tutti i temi.
+        Sopra i colori della palette, che nel tema chiaro sono piu' scuri, usa theme::textOn. */
     inline juce::Colour ink          { 0xff121316 };
 }
 
@@ -54,6 +55,13 @@ namespace theme
         corrispondente nella palette attiva, alpha compresa; gli altri restano uguali.
         Per i colori salvati nei membri dei widget. */
     juce::Colour follow (juce::Colour);
+
+    /** Testo o icona sopra un colore pieno: scuro o bianco, quello che si legge meglio. */
+    juce::Colour textOn (juce::Colour fill);
+
+    /** Un colore di traccia per linee sottili, forme d'onda e note: piu' chiaro sul tema
+        scuro (di quanto dice amount), piu' scuro su quello chiaro, dove sbiadirebbe. */
+    juce::Colour line (juce::Colour, float amount = 0.3f);
 
     /** Tema salvato nelle impostazioni (scuro se mai scelto). */
     Kind load (juce::PropertySet&);
@@ -81,7 +89,8 @@ namespace metrics
     inline constexpr float radius       = 6.0f;
 }
 
-/** Caratteri dell'interfaccia: Inter per il testo, JetBrains Mono per numeri e tempi. */
+/** Caratteri dell'interfaccia: Inter per il testo, JetBrains Mono per numeri e tempi.
+    Sotto gli 11 px (10.5 per i numeri) non si scende: sugli schermi normali non si legge. */
 namespace fonts
 {
     enum class Weight { regular, medium, semibold };
