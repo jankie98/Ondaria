@@ -14,7 +14,8 @@ namespace sonora::devices
 namespace
 {
     // Compresso con gzip: un modello comune scende da 400 a 130 KB
-    const juce::Identifier modelData ("namData"), modelName ("namName"), modelGear ("namGear"), modelAbout ("namAbout");
+    const juce::Identifier modelData ("namData"), modelName ("namName"), modelGear ("namGear"), modelAbout ("namAbout"),
+                           modelSource ("namSource");
 
     constexpr juce::int64 largestFile = 64 * 1024 * 1024;
     constexpr double referenceLoudness = -18.0;         // dB, lo stesso del plugin ufficiale
@@ -147,7 +148,7 @@ NamDevice::NamDevice (te::PluginCreationInfo info)
       normalise (add (normaliseSpec())),
       mailbox (std::make_shared<Mailbox>()), loader (std::make_unique<juce::SharedResourcePointer<Loader>>())
 {
-    for (auto& id : { modelData, modelName, modelGear, modelAbout })
+    for (auto& id : { modelData, modelName, modelGear, modelAbout, modelSource })
         addExtraData (id);
 
     startTimerHz (10);
@@ -169,6 +170,7 @@ std::string NamDevice::getGear() const          { return state[modelGear].toStri
 bool NamDevice::hasModel() const                { return state.hasProperty (modelData); }
 juce::String NamDevice::getModelName() const    { return state[modelName].toString(); }
 juce::String NamDevice::getAbout() const        { return state[modelAbout].toString(); }
+juce::String NamDevice::getSource() const       { return state[modelSource].toString(); }
 
 bool NamDevice::isLoading() const
 {
@@ -373,11 +375,11 @@ void NamDevice::process (float* left, float* right, int numSamples)
 //==============================================================================
 void NamDevice::copyModelFrom (const NamDevice& other)
 {
-    for (auto& id : { modelName, modelGear, modelAbout, modelData })
+    for (auto& id : { modelName, modelGear, modelAbout, modelSource, modelData })
         state.setProperty (id, other.state[id], getUndoManager());
 }
 
-juce::Result NamDevice::importModel (const juce::File& file)
+juce::Result NamDevice::importModel (const juce::File& file, const juce::String& source, const juce::String& gear)
 {
     const auto fail = [&file] (const juce::String& why)
     {
@@ -417,8 +419,9 @@ juce::Result NamDevice::importModel (const juce::File& file)
 
     auto um = getUndoManager();
     state.setProperty (modelName, file.getFileNameWithoutExtension(), um);
-    state.setProperty (modelGear, juce::String::fromUTF8 (info.gear.c_str()), um);
+    state.setProperty (modelGear, gear.isNotEmpty() ? gear : juce::String::fromUTF8 (info.gear.c_str()), um);
     state.setProperty (modelAbout, about.joinIntoString (", "), um);
+    state.setProperty (modelSource, source, um);
     state.setProperty (modelData, juce::var (std::move (zipped)), um);
     return juce::Result::ok();
 }

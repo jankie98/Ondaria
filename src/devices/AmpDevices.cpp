@@ -32,7 +32,7 @@ namespace
         return s;
     }
 
-    const juce::Identifier impulseData ("irData"), impulseName ("irName");
+    const juce::Identifier impulseData ("irData"), impulseName ("irName"), impulseSource ("irSource");
     constexpr int importedModel = 4;
 }
 
@@ -171,6 +171,7 @@ CabinetDevice::CabinetDevice (te::PluginCreationInfo info)
 {
     addExtraData (impulseData);
     addExtraData (impulseName);
+    addExtraData (impulseSource);
     startTimerHz (15);
 }
 
@@ -214,6 +215,7 @@ void CabinetDevice::process (float* left, float* right, int num)
 
 bool CabinetDevice::usesImported() const            { return model.getChoice() == importedModel; }
 juce::String CabinetDevice::getImportedName() const { return state[impulseName].toString(); }
+juce::String CabinetDevice::getSource() const       { return state[impulseSource].toString(); }
 
 void CabinetDevice::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id)
 {
@@ -278,7 +280,7 @@ void CabinetDevice::loadIfNeeded()
                                      Conv::Trim::no, Conv::Normalise::no);
 }
 
-juce::Result CabinetDevice::importImpulse (const juce::File& file)
+juce::Result CabinetDevice::importImpulse (const juce::File& file, const juce::String& source)
 {
     std::unique_ptr<juce::AudioFormatReader> reader (engine.getAudioFileFormatManager().readFormatManager.createReaderFor (file));
 
@@ -326,6 +328,7 @@ juce::Result CabinetDevice::importImpulse (const juce::File& file)
     writer.reset();     // scrive gli ultimi dati nel blocco
     state.setProperty (impulseData, juce::var (std::move (data)), getUndoManager());
     state.setProperty (impulseName, file.getFileNameWithoutExtension(), getUndoManager());
+    state.setProperty (impulseSource, source, getUndoManager());
 
     const float before = model.getCurrentExplicitValue();
     model.setParameter ((float) importedModel, juce::sendNotification);

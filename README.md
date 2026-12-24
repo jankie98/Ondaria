@@ -64,7 +64,8 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 - **Guitar Studio** (terza vista, Tab per cambiare): una traccia "Chitarra" con la catena già pronta.
   - Ingresso con meter, consiglio sul livello e trim (vale per l'ingresso della scheda e viene prima di tutto, registrazione compresa); accordatore sempre in vista; ritardo stimato di scheda e plugin; un avviso quando Ascolto è spento.
   - Catena a schede: clic per aprire un modulo in grande, clic sul punto per accenderlo o spegnerlo, trascina per cambiare l'ordine. Il microfono davanti alla cassa si trascina.
-  - Ampli NAM: "Importa modelli NAM" copia file `.nam` o archivi `.zip` nella libreria, uguale per tutti i progetti; un clic li suona. Se il file dice che la cassa è già compresa il cabinet si spegne da solo; i pedali catturati vanno prima dell'ampli. Ondaria non contiene modelli: si trovano per esempio su [TONE3000](https://www.tone3000.com), ognuno con la sua licenza.
+  - Ampli NAM: "Importa modelli NAM" copia file `.nam` o archivi `.zip` nella libreria, uguale per tutti i progetti; un clic li suona. Se il file dice che la cassa è già compresa il cabinet si spegne da solo; i pedali catturati vanno prima dell'ampli. Ondaria non contiene modelli.
+  - TONE3000: "Sfoglia TONE3000" apre il catalogo di [TONE3000](https://www.tone3000.com) nel browser. Si sceglie lì un ampli, un pedale o una cassa, e Ondaria lo scarica e lo mette nella catena, con immagine, creatore, licenza e gli altri modelli dello stesso suono. Dopo il primo accesso si trovano qui anche i preferiti, gli scaricati e le novità. Serve un account TONE3000, e ogni suono ha la licenza di chi l'ha fatto. Powered by TONE3000.
   - Suoni: sette di partenza allo stesso volume, più i tuoi (tutta la catena, IR compresa) in file `.ondasuono` da scambiare tra progetti.
   - Primo avvio in tre passi: ingresso, livello, suono. Ricorda le scelte per i progetti nuovi e si rivede dal menu del suono.
   - Registrazione: solo la chitarra pulita (DI), solo il suono finito, o entrambi su due tracce allineate; la presa finita non raddoppia la DI. Rifare una presa silenzia quella di prima, senza cancellarla.
@@ -148,7 +149,8 @@ cd ondaria
 ```bash
 sudo apt install ninja-build libasound2-dev libjack-jackd2-dev ladspa-sdk libfreetype-dev \
   libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
-  libxrandr-dev libxrender-dev libxi-dev libglu1-mesa-dev mesa-common-dev libgl-dev
+  libxrandr-dev libxrender-dev libxi-dev libglu1-mesa-dev mesa-common-dev libgl-dev \
+  libcurl4-openssl-dev
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./build/Sonora_artefacts/Release/Ondaria
