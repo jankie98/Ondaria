@@ -8,6 +8,7 @@
 */
 
 #include "Session.h"
+#include "Recording.h"
 #include "Racks.h"
 #include "Warp.h"
 
@@ -161,6 +162,49 @@ void ensureGrid (te::Edit& e, int minScenes)
 
         ++i;
     }
+}
+
+std::optional<int> getReturnBus (te::AudioTrack& t)
+{
+    if (auto p = t.pluginList.findFirstPluginOfType<te::AuxReturnPlugin>())
+        return p->busNumber.get();
+
+    return {};
+}
+
+juce::String busName (int bus)
+{
+    return juce::String::charToString ((juce::juce_wchar) ('A' + juce::jlimit (0, 25, bus)));
+}
+
+TrackKind getTrackKind (te::AudioTrack& t)
+{
+    if (getReturnBus (t))
+        return TrackKind::returns;
+
+    bool audio = false;
+    const auto look = [&audio] (te::Clip* c)
+    {
+        audio = audio || (c != nullptr && ! c->isMidi());
+        return c != nullptr && c->isMidi();
+    };
+
+    for (auto c : t.getClips())
+        if (look (c))
+            return TrackKind::midi;
+
+    for (auto slot : t.getClipSlotList().getClipSlots())
+        if (look (slot->getClip()))
+            return TrackKind::midi;
+
+    if (audio)
+        return TrackKind::audio;
+
+    for (auto p : t.pluginList)
+        if (p->isSynth())
+            return TrackKind::midi;
+
+    return recording::getInput (t) == recording::midiInputID ? TrackKind::midi : TrackKind::audio;
 }
 
 te::AudioTrack* addTrack (te::Edit& e)

@@ -53,6 +53,27 @@ struct SessionTests final : public juce::UnitTest
         auto& t1 = *tracks[0];
         auto& t2 = *tracks[1];
 
+        beginTest ("Tipo della traccia da quello che c'e' dentro");
+        {
+            auto t = session::addTrack (*edit);
+            expect (session::getTrackKind (*t) == session::TrackKind::midi);
+
+            t->insertWaveClip ("Audio", juce::File(), { { te::TimePosition(), te::TimeDuration::fromSeconds (1.0) }, {} }, false);
+            expect (session::getTrackKind (*t) == session::TrackKind::audio);
+
+            session::createMidiClip (*session::getSlot (*t, 0), 1);
+            expect (session::getTrackKind (*t) == session::TrackKind::midi);
+            expect (! session::getReturnBus (*t));
+
+            auto bus = edit->getPluginCache().createNewPlugin (te::AuxReturnPlugin::xmlTypeName, {});
+            t->pluginList.insertPlugin (bus, 0, nullptr);
+            dynamic_cast<te::AuxReturnPlugin&> (*bus).busNumber = 1;
+            expect (session::getTrackKind (*t) == session::TrackKind::returns);
+            expectEquals (session::busName (*session::getReturnBus (*t)), juce::String ("B"));
+            bus = nullptr;
+            session::deleteTrack (*t);
+        }
+
         beginTest ("Clip MIDI: creazione, lunghezza in battute e loop");
         {
             auto slot = session::getSlot (t1, 0);

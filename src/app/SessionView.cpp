@@ -8,6 +8,7 @@
 #include "Animation.h"
 #include "FreezeUI.h"
 #include "RecordingUI.h"
+#include "TrackUI.h"
 #include "Theme.h"
 #include "Widgets.h"
 #include "session/Session.h"
@@ -27,11 +28,7 @@ namespace
     constexpr int padding = 14;
     constexpr int launchZone = 22;
 
-    juce::Colour trackColour (te::Track& t)
-    {
-        auto c = t.getColour();
-        return c.isTransparent() ? colours::accent : c;
-    }
+    juce::Colour trackColour (te::Track& t)     { return trackui::colourOf (t); }
 
     juce::Colour clipColour (te::Clip& c)
     {
@@ -49,27 +46,7 @@ namespace
         return n.isNotEmpty() ? n : "Scena " + juce::String (index + 1);
     }
 
-    juce::PopupMenu colourMenu (std::function<void (juce::Colour)> onPick)
-    {
-        juce::PopupMenu m;
-
-        for (int i = 0; i < 16; ++i)
-        {
-            auto c = session::colourForIndex (i);
-            juce::PopupMenu::Item item ("   ");
-            item.colour = c;
-            item.action = [onPick, c] { onPick (c); };
-
-            juce::Image swatch (juce::Image::ARGB, 28, 14, true);
-            juce::Graphics g (swatch);
-            g.setColour (c);
-            g.fillRoundedRectangle (0.0f, 0.0f, 28.0f, 14.0f, 3.0f);
-            item.image = std::make_unique<juce::DrawableImage> (swatch);
-            m.addItem (std::move (item));
-        }
-
-        return m;
-    }
+    using trackui::colourMenu;
 }
 
 //==============================================================================
