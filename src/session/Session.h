@@ -30,6 +30,14 @@ juce::Colour colourForIndex (int index);
 /** Allinea la griglia: almeno minScenes scene e uno slot per scena su ogni traccia. */
 void ensureGrid (tracktion::Edit&, int minScenes = defaultNumScenes);
 
+/** Che cosa suona una traccia: si capisce da quello che c'e' dentro. */
+enum class TrackKind { midi, audio, returns };
+TrackKind getTrackKind (tracktion::AudioTrack&);
+
+/** Il bus di un ritorno (0 = A), o niente se la traccia non lo e'. */
+std::optional<int> getReturnBus (tracktion::AudioTrack&);
+juce::String busName (int bus);
+
 /** Aggiunge una traccia audio/MIDI in fondo, con colore e slot. */
 tracktion::AudioTrack* addTrack (tracktion::Edit&);
 

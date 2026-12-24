@@ -9,7 +9,9 @@
 #include "Animation.h"
 #include "FreezeUI.h"
 #include "RecordingUI.h"
+#include "TrackUI.h"
 #include "session/Automation.h"
+#include "session/Session.h"
 
 namespace te = tracktion;
 using namespace tracktion::literals;
@@ -21,7 +23,8 @@ namespace
 {
     constexpr int toolbarHeight = 40;
     constexpr int rulerHeight = 24;
-    constexpr int headerWidth = 170;
+    constexpr int headerWidth = 228;
+    constexpr int masterHeight = 40;
     constexpr int laneGap = 4;
     constexpr int resizeEdge = 6;
     constexpr int clipTitleHeight = 16;
@@ -160,7 +163,16 @@ ArrangementView::ArrangementView()
     fitButton.setTooltip ("Mostra tutto il brano");
     fitButton.onClick = [this] { fitToContent(); };
 
-    for (auto* b : { &backButton, &snapButton, &fitButton })
+    addTrackButton.setBaseColour (colours::panel);
+    addTrackButton.setTooltip ("Aggiungi una traccia (Ctrl+T)");
+    addTrackButton.onClick = [this]
+    {
+        if (edit != nullptr)
+            if (auto t = session::addTrack (*edit); t != nullptr && onTrackSelected)
+                onTrackSelected (t);
+    };
+
+    for (auto* b : { &backButton, &snapButton, &fitButton, &addTrackButton })
         addAndMakeVisible (b);
 
     for (auto c : { Command::split, Command::copy, Command::paste, Command::duplicate, Command::join, Command::mute })
@@ -236,7 +248,8 @@ juce::Rectangle<int> ArrangementView::rulerArea() const
 
 juce::Rectangle<int> ArrangementView::lanesArea() const
 {
-    return getLocalBounds().reduced (padding, 0).withTrimmedTop (toolbarHeight + rulerHeight + 6).withTrimmedBottom (padding)
+    return getLocalBounds().reduced (padding, 0).withTrimmedTop (toolbarHeight + rulerHeight + 6)
+                           .withTrimmedBottom (padding + masterHeight + 6)
                            .withTrimmedLeft (headerWidth + 6);
 }
 
@@ -265,7 +278,7 @@ int ArrangementView::laneTop (int index) const
 
 te::AudioTrack* ArrangementView::trackAtY (int y) const
 {
-    if (edit == nullptr)
+    if (edit == nullptr || y < lanesArea().getY() || y >= lanesArea().getBottom())
         return nullptr;
 
     auto tracks = te::getAudioTracks (*edit);
@@ -405,9 +418,179 @@ juce::Rectangle<int> ArrangementView::hideButtonArea (const AutomationLane& l) c
     return { l.header.getRight() - 24, l.header.getY() + 6, 16, 16 };
 }
 
-juce::Rectangle<int> ArrangementView::automationButtonArea (int laneIndex) const
+juce::Rectangle<int> ArrangementView::masterRow() const
 {
-    return { padding + headerWidth - 56, laneTop (laneIndex) + 8, 22, 22 };
+    return getLocalBounds().reduced (padding, 0).withTrimmedBottom (padding).removeFromBottom (masterHeight);
+}
+
+ArrangementView::HeaderParts ArrangementView::headerParts (int laneIndex) const
+{
+    HeaderParts p;
+    p.all = { padding, laneTop (laneIndex), headerWidth, laneHeight };
+    auto r = p.all.withTrimmedLeft (12).withTrimmedRight (8);
+    auto top = r.removeFromTop (r.getHeight() / 2).withTrimmedTop (4);
+    p.automation = top.removeFromRight (22).withSizeKeepingCentre (22, 22);
+    p.name = top;
+
+    auto controls = r.withTrimmedBottom (7).withSizeKeepingCentre (r.getWidth(), 20);
+    p.mute = controls.removeFromLeft (22);
+    controls.removeFromLeft (4);
+    p.solo = controls.removeFromLeft (22);
+    controls.removeFromLeft (4);
+    p.arm = controls.removeFromLeft (22);
+    controls.removeFromLeft (10);
+    p.db = controls.removeFromRight (40);
+    p.volume = controls.withTrimmedRight (6);
+    return p;
+}
+
+ArrangementView::HeaderParts ArrangementView::masterParts() const
+{
+    // Il fader del master sta sotto quelli delle tracce, incolonnato
+    HeaderParts p;
+    p.all = masterRow().withWidth (headerWidth);
+    const auto track = headerParts (0);
+    p.name = p.all.withLeft (p.all.getX() + 12).withRight (track.volume.getX() - 8);
+    p.volume = track.volume.withY (p.all.getCentreY() - 10);
+    p.db = track.db.withY (p.all.getCentreY() - 10);
+    return p;
+}
+
+void ArrangementView::drawVolume (juce::Graphics& g, const HeaderParts& p, te::VolumeAndPanPlugin* fader, juce::Colour colour)
+{
+    if (fader == nullptr)
+        return;
+
+    const double db = fader->getVolumeDb();
+    const auto area = p.volume.toFloat();
+    const auto bar = area.withSizeKeepingCentre (area.getWidth(), 6.0f);
+    const float x = bar.getX() + bar.getWidth() * (float) trackui::positionForDb (db);
+    const bool active = (drag == Drag::volume && dragVolume.get() == fader) || (isMouseOver() && p.volume.contains (getMouseXYRelative()));
+
+    g.setColour (colours::background.withAlpha (0.8f));
+    g.fillRoundedRectangle (bar, 3.0f);
+    g.setColour (colour);
+    g.fillRoundedRectangle (bar.withRight (juce::jmax (bar.getX() + 3.0f, x)), 3.0f);
+    g.setColour (active ? colours::text : colours::textMid);
+    g.fillRoundedRectangle (juce::Rectangle<float> (5.0f, 14.0f).withCentre ({ juce::jlimit (bar.getX() + 2.5f, bar.getRight() - 2.5f, x), bar.getCentreY() }), 2.0f);
+
+    g.setColour (colours::textMid);
+    g.setFont (fonts::mono (11.0f));
+    g.drawText (trackui::dbText (db), p.db, juce::Justification::centredRight, false);
+}
+
+void ArrangementView::setVolumeFromMouse (int x)
+{
+    if (dragVolume != nullptr && ! dragVolumeArea.isEmpty())
+        dragVolume->setVolumeDb ((float) trackui::dbForPosition ((x - dragVolumeArea.getX()) / (double) dragVolumeArea.getWidth()));
+}
+
+void ArrangementView::drawHeader (juce::Graphics& g, te::AudioTrack& t, int laneIndex, bool selected)
+{
+    const auto p = headerParts (laneIndex);
+    const auto header = p.all;
+    const auto colour = trackui::colourOf (t);
+    const auto mouse = getMouseXYRelative();
+    const auto over = [&] (juce::Rectangle<int> r) { return isMouseOver() && r.contains (mouse); };
+
+    g.setColour (selected ? colours::selection : colours::panel);
+    g.fillRoundedRectangle (header.toFloat(), metrics::radius);
+    g.setColour (colour.withAlpha (selected ? 0.2f : 0.1f));
+    g.fillRoundedRectangle (header.toFloat(), metrics::radius);
+
+    // Fascia verticale col colore della traccia
+    {
+        juce::Graphics::ScopedSaveState s (g);
+        g.reduceClipRegion (header.withWidth (4));
+        g.setColour (colour);
+        g.fillRoundedRectangle (header.toFloat(), metrics::radius);
+    }
+
+    if (selected)
+    {
+        g.setColour (colour.brighter (0.3f));
+        g.drawRoundedRectangle (header.toFloat().reduced (0.5f), metrics::radius, 1.0f);
+    }
+
+    // Il nome ha la precedenza: ingresso o tipo prendono lo spazio che resta
+    auto name = p.name;
+
+    if (freeze::isFrozen (t))
+        freezeui::drawSnowflake (g, name.removeFromRight (22).withSizeKeepingCentre (13, 13).toFloat(), freezeui::iceColour());
+
+    const auto nameFont = fonts::ui (12.5f, fonts::Weight::medium), kindFont = fonts::ui (11.0f);
+    const auto kind = t.playSlotClips.get() ? juce::String ("session") : trackui::describe (t);
+    const int nameWidth = juce::GlyphArrangement::getStringWidthInt (nameFont, t.getName()) + 4;
+    const int kindWidth = juce::GlyphArrangement::getStringWidthInt (kindFont, kind) + 4;
+
+    if (nameWidth + 8 + juce::jmin (kindWidth, 44) <= name.getWidth())
+    {
+        g.setColour (t.playSlotClips.get() ? colours::warning : colours::textDim);
+        g.setFont (kindFont);
+        g.drawText (kind, name.withTrimmedLeft (nameWidth + 8).withTrimmedRight (6), juce::Justification::centredRight, true);
+    }
+
+    g.setColour (colours::text);
+    g.setFont (nameFont);
+    g.drawText (t.getName(), name, juce::Justification::centredLeft, true);
+
+    const auto toggle = [&] (juce::Rectangle<int> r, const juce::String& text, bool on, juce::Colour onColour)
+    {
+        g.setColour (on ? onColour : over (r) ? colours::hover : colours::panelLight);
+        g.fillRoundedRectangle (r.toFloat(), 4.0f);
+        g.setColour (on ? colours::ink : colours::textMid);
+        g.setFont (fonts::ui (11.0f, fonts::Weight::semibold));
+        g.drawText (text, r, juce::Justification::centred, false);
+    };
+
+    toggle (p.mute, "M", t.isMuted (false), colours::warning);
+    toggle (p.solo, "S", t.isSolo (false), colours::accent);
+
+    // Un ritorno non si registra
+    if (recorder != nullptr && ! session::getReturnBus (t))
+    {
+        const bool armed = recorder->isArmed (t);
+        recordingui::drawArmButton (g, p.arm.toFloat(), armed, armed && ! recording::isExplicitlyArmed (t), over (p.arm));
+    }
+
+    drawVolume (g, p, t.getVolumePlugin(), colour);
+
+    // Pulsante delle corsie di automazione: acceso se la traccia ne mostra o ne ha
+    const auto area = p.automation.toFloat();
+    const bool lit = ! au::getShownLanes (t).isEmpty();
+
+    if (over (p.automation) || lit)
+    {
+        g.setColour (lit ? colour.withAlpha (0.25f) : colours::hover);
+        g.fillRoundedRectangle (area, 5.0f);
+    }
+
+    icons::draw (g, icons::automation(), area.reduced (4.0f),
+                 lit ? colour.brighter (0.4f) : (au::hasAutomation (t) ? colours::textMid : colours::textDim));
+}
+
+/** Il master, sempre in fondo: volume e, sulla linea del tempo, dove finisce il brano. */
+void ArrangementView::drawMaster (juce::Graphics& g)
+{
+    const auto p = masterParts();
+    g.setColour (colours::panel);
+    g.fillRoundedRectangle (p.all.toFloat(), metrics::radius);
+    g.setColour (colours::text);
+    g.setFont (fonts::ui (12.5f, fonts::Weight::medium));
+    g.drawText ("Master", p.name, juce::Justification::centredLeft, true);
+    drawVolume (g, p, edit->getMasterVolumePlugin().get(), colours::textMid);
+
+    const auto lane = masterRow().withTrimmedLeft (headerWidth + 6);
+    g.setColour (colours::emptySlot.withAlpha (0.6f));
+    g.fillRoundedRectangle (lane.toFloat(), metrics::radius);
+
+    const int end = xForBeat (arrangement::getEndOfContent (*edit, 0).inBeats());
+
+    if (end > lane.getX())
+    {
+        g.setColour (colours::textDim.withAlpha (0.18f));
+        g.fillRoundedRectangle (lane.withRight (juce::jmin (end, lane.getRight())).reduced (0, 12).toFloat(), 4.0f);
+    }
 }
 
 void ArrangementView::drawAutomationLane (juce::Graphics& g, const AutomationLane& l, juce::Colour colour, bool selected)
@@ -781,71 +964,9 @@ void ArrangementView::paint (juce::Graphics& g)
         g.saveState();
         g.reduceClipRegion (getLocalBounds().withTop (lanes.getY()).withBottom (lanes.getBottom()));
 
-        auto header = juce::Rectangle<int> (padding, y, headerWidth, laneHeight);
         const bool selected = getSelectedTrack && getSelectedTrack() == t;
-        const auto colour = t->getColour().isTransparent() ? colours::accent : t->getColour();
-        g.setColour (selected ? colours::selection : colours::panel);
-        g.fillRoundedRectangle (header.toFloat(), metrics::radius);
-        g.setColour (colour.withAlpha (selected ? 0.2f : 0.1f));
-        g.fillRoundedRectangle (header.toFloat(), metrics::radius);
-
-        // Fascia verticale col colore della traccia
-        {
-            juce::Graphics::ScopedSaveState s (g);
-            g.reduceClipRegion (header.withWidth (4));
-            g.setColour (colour);
-            g.fillRoundedRectangle (header.toFloat(), metrics::radius);
-        }
-
-        if (selected)
-        {
-            g.setColour (colour.brighter (0.3f));
-            g.drawRoundedRectangle (header.toFloat().reduced (0.5f), metrics::radius, 1.0f);
-        }
-
-        const bool frozen = freeze::isFrozen (*t);
-        auto text = header.reduced (12, 0).withTrimmedRight (frozen ? 80 : 60).toFloat();
-        g.setColour (colours::text);
-        g.setFont (fonts::ui (12.5f, fonts::Weight::medium));
-        g.drawText (t->getName(), text, juce::Justification::centredLeft, true);
-
-        if (frozen)
-            freezeui::drawSnowflake (g, automationButtonArea (i).toFloat().translated (-22.0f, 0.0f).reduced (4.0f),
-                                     freezeui::iceColour());
-
-        if (recorder != nullptr)
-        {
-            const bool armed = recorder->isArmed (*t);
-            const bool hover = isMouseOver() && armArea (i).contains (getMouseXYRelative());
-            recordingui::drawArmButton (g, armArea (i).toFloat(), armed, armed && ! recording::isExplicitlyArmed (*t), hover);
-
-            g.setColour (colours::textDim);
-            g.setFont (fonts::ui (10.5f));
-            g.drawText (recording::getInputName (*t), header.reduced (10, 7), juce::Justification::bottomLeft, true);
-        }
-
-        // Pulsante delle corsie di automazione: acceso se la traccia ne mostra o ne ha
-        {
-            const auto area = automationButtonArea (i).toFloat();
-            const bool hover = isMouseOver() && area.contains (getMouseXYRelative().toFloat());
-            const bool lit = ! au::getShownLanes (*t).isEmpty();
-
-            if (hover || lit)
-            {
-                g.setColour (lit ? colour.withAlpha (0.25f) : colours::hover);
-                g.fillRoundedRectangle (area, 5.0f);
-            }
-
-            icons::draw (g, icons::automation(), area.reduced (4.0f),
-                         lit ? colour.brighter (0.4f) : (au::hasAutomation (*t) ? colours::textMid : colours::textDim));
-        }
-
-        if (t->playSlotClips.get())
-        {
-            g.setColour (colours::warning);
-            g.setFont (fonts::ui (10.0f));
-            g.drawText ("session", header.reduced (10, 6), juce::Justification::bottomRight);
-        }
+        const auto colour = trackui::colourOf (*t);
+        drawHeader (g, *t, i, selected);
 
         auto lane = juce::Rectangle<int> (lanes.getX(), y, lanes.getWidth(), laneHeight);
         g.setColour (colours::emptySlot.withAlpha (0.6f));
@@ -861,6 +982,13 @@ void ArrangementView::paint (juce::Graphics& g)
 
             if (r.getRight() >= lanes.getX() && r.getX() <= lanes.getRight())
                 drawClip (g, *c, r);
+        }
+
+        // Quello che non si sente e' velato: muta, o un'altra traccia in solo
+        if (t->isMuted (true) || ! t->shouldBePlayed())
+        {
+            g.setColour (colours::background.withAlpha (0.5f));
+            g.fillRect (lane);
         }
 
         // Registrazione in corso: dall'inizio alla testina
@@ -906,6 +1034,8 @@ void ArrangementView::paint (juce::Graphics& g)
             drawAutomationLane (g, l, colour, selected);
         }
     }
+
+    drawMaster (g);
 
     if (drag == Drag::marquee && dragMoved)
     {
@@ -1185,7 +1315,7 @@ void ArrangementView::updateCommandBar()
 void ArrangementView::resized()
 {
     auto bar = getLocalBounds().reduced (padding, 0).removeFromTop (toolbarHeight).reduced (0, 6);
-    bar.removeFromLeft (headerWidth + 6);
+    addTrackButton.setBounds (bar.removeFromLeft (headerWidth + 6).withWidth (90));
     snapButton.setBounds (bar.removeFromLeft (110));
     bar.removeFromLeft (6);
     fitButton.setBounds (bar.removeFromLeft (70));
@@ -1520,15 +1650,35 @@ void ArrangementView::finishMarquee (bool add)
     setSelection (clips);
 }
 
-juce::Rectangle<int> ArrangementView::armArea (int laneIndex) const
+void ArrangementView::renameTrack (te::AudioTrack& t)
 {
-    return { padding + headerWidth - 30, laneTop (laneIndex) + 8, 22, 22 };
+    if (onTrackSelected)
+        onTrackSelected (&t);
+
+    const auto p = headerParts (te::getAudioTracks (*edit).indexOf (&t));
+    showRenameBox (*this, p.name.withSizeKeepingCentre (p.name.getWidth(), 24), t.getName(), [track = te::AudioTrack::Ptr (&t)] (const juce::String& n)
+    {
+        track->edit.getUndoManager().beginNewTransaction ("Rinomina traccia");
+        track->setName (n);
+    });
 }
 
 void ArrangementView::showHeaderMenu (te::AudioTrack& track)
 {
     juce::PopupMenu m;
     te::AudioTrack::Ptr t (&track);
+
+    m.addItem ("Rinomina", [t, safe = juce::Component::SafePointer<ArrangementView> (this)]
+    {
+        if (safe != nullptr && safe->edit != nullptr)
+            safe->renameTrack (*t);
+    });
+    m.addSubMenu ("Colore", trackui::colourMenu ([t] (juce::Colour c)
+    {
+        t->edit.getUndoManager().beginNewTransaction ("Colore traccia");
+        t->setColour (c);
+    }));
+    m.addSeparator();
 
     if (recorder != nullptr)
     {
@@ -1554,7 +1704,9 @@ void ArrangementView::showHeaderMenu (te::AudioTrack& track)
                 safe->onStatus (s);
         }
     });
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
+    m.addSeparator();
+    m.addItem ("Elimina traccia", [t] { session::deleteTrack (*t); });
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
 }
 
 void ArrangementView::mouseDown (const juce::MouseEvent& e)
@@ -1564,6 +1716,7 @@ void ArrangementView::mouseDown (const juce::MouseEvent& e)
 
     grabKeyboardFocus();
     drag = Drag::none;
+    dragMoved = false;
     const auto pos = e.getPosition();
     auto& ts = edit->tempoSequence;
 
@@ -1649,24 +1802,57 @@ void ArrangementView::mouseDown (const juce::MouseEvent& e)
         return;
     }
 
-    // Intestazioni: selezionano la traccia, il cerchio la arma
+    if (masterRow().contains (pos))
+    {
+        const auto parts = masterParts();
+
+        if (parts.volume.expanded (3, 2).contains (pos))
+        {
+            edit->getUndoManager().beginNewTransaction ("Volume master");
+            dragVolume = edit->getMasterVolumePlugin();
+            dragVolumeArea = parts.volume;
+            drag = Drag::volume;
+        }
+
+        return;
+    }
+
+    // Intestazioni: selezionano la traccia, i pulsanti fanno il loro
     if (pos.x < lanesArea().getX())
     {
         if (auto t = trackAtY (pos.y))
         {
-            const int index = te::getAudioTracks (*edit).indexOf (t);
+            const auto parts = headerParts (te::getAudioTracks (*edit).indexOf (t));
 
-            if (recorder != nullptr && armArea (index).expanded (4).contains (pos) && ! e.mods.isPopupMenu())
+            if (recorder != nullptr && ! session::getReturnBus (*t) && parts.arm.expanded (2).contains (pos) && ! e.mods.isPopupMenu())
             {
                 recorder->setArmed (*t, ! recording::isExplicitlyArmed (*t));
             }
-            else if (automationButtonArea (index).expanded (2).contains (pos) && ! e.mods.isPopupMenu())
+            else if (parts.mute.expanded (2).contains (pos) && ! e.mods.isPopupMenu())
+            {
+                t->setMute (! t->isMuted (false));
+            }
+            else if (parts.solo.expanded (2).contains (pos) && ! e.mods.isPopupMenu())
+            {
+                t->setSolo (! t->isSolo (false));
+            }
+            else if (parts.volume.expanded (3, 2).contains (pos) && ! e.mods.isPopupMenu())
+            {
+                if (onTrackSelected)
+                    onTrackSelected (t);
+
+                edit->getUndoManager().beginNewTransaction ("Volume");
+                dragVolume = t->getVolumePlugin();
+                dragVolumeArea = parts.volume;
+                drag = Drag::volume;
+            }
+            else if (parts.automation.expanded (2).contains (pos) && ! e.mods.isPopupMenu())
             {
                 if (onTrackSelected)
                     onTrackSelected (t);
 
                 automationMenu (*t).showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (
-                    localAreaToGlobal (automationButtonArea (index))));
+                    localAreaToGlobal (parts.automation)));
             }
             else
             {
@@ -1787,6 +1973,19 @@ void ArrangementView::mouseDrag (const juce::MouseEvent& e)
         return;
     }
 
+    if (drag == Drag::volume)
+    {
+        // Il primo clic non sposta il fader: si parte quando si trascina
+        if (e.getDistanceFromDragStart() >= 2 || dragMoved)
+        {
+            dragMoved = true;
+            setVolumeFromMouse (e.x);
+            repaint();
+        }
+
+        return;
+    }
+
     if (drag == Drag::point && dragParam != nullptr)
     {
         dragPoint = au::movePoint (*dragParam, dragPoint, timeForX (e.x, ! e.mods.isCommandDown()), valueForY (dragLane, e.y));
@@ -1886,6 +2085,7 @@ void ArrangementView::mouseUp (const juce::MouseEvent& e)
 
     drag = Drag::none;
     dragParam = nullptr;
+    dragVolume = nullptr;
     dragClip = nullptr;
     dragged.clear();
     repaint();
@@ -1901,6 +2101,34 @@ void ArrangementView::mouseDoubleClick (const juce::MouseEvent& e)
             edit->getUndoManager().beginNewTransaction ("Elimina punto");
             au::removePoint (*l->param, index);
             repaint();
+        }
+
+        return;
+    }
+
+    // Doppio clic: volume a 0 dB, o nome della traccia
+    if (edit != nullptr && e.x < lanesArea().getX())
+    {
+        const auto reset = [this] (te::VolumeAndPanPlugin::Ptr fader, const juce::String& name)
+        {
+            edit->getUndoManager().beginNewTransaction (name);
+
+            if (fader != nullptr)
+                fader->setVolumeDb (0.0f);
+
+            repaint();
+        };
+
+        if (masterParts().volume.expanded (3, 2).contains (e.getPosition()))
+            reset (edit->getMasterVolumePlugin(), "Volume master");
+        else if (auto t = lanesArea().getBottom() > e.y ? trackAtY (e.y) : nullptr)
+        {
+            const auto parts = headerParts (te::getAudioTracks (*edit).indexOf (t));
+
+            if (parts.volume.expanded (3, 2).contains (e.getPosition()))
+                reset (t->getVolumePlugin(), "Volume");
+            else if (parts.name.contains (e.getPosition()))
+                renameTrack (*t);
         }
 
         return;
@@ -2136,15 +2364,24 @@ juce::String ArrangementView::getHintAt (juce::Point<int> pos)
     {
         if (auto t = trackAtY (pos.y))
         {
-            const int index = te::getAudioTracks (*edit).indexOf (t);
+            const auto parts = headerParts (te::getAudioTracks (*edit).indexOf (t));
 
-            if (recorder != nullptr && armArea (index).expanded (4).contains (pos))
+            if (recorder != nullptr && ! session::getReturnBus (*t) && parts.arm.expanded (2).contains (pos))
                 return recordingui::armTooltip (*recorder, *t);
 
-            if (automationButtonArea (index).expanded (2).contains (pos))
+            if (parts.automation.expanded (2).contains (pos))
                 return "Corsie di automazione della traccia";
 
-            return juce::String::fromUTF8 ("Traccia: clic per selezionarla \xc2\xb7 clic destro per ingresso, automazioni, congela");
+            if (parts.mute.contains (pos))
+                return "Silenzia la traccia";
+
+            if (parts.solo.contains (pos))
+                return "Ascolta solo questa traccia";
+
+            if (parts.volume.contains (pos))
+                return juce::String::fromUTF8 ("Volume: trascina \xc2\xb7 doppio clic per 0 dB");
+
+            return t->getName() + juce::String::fromUTF8 (": doppio clic per rinominarla \xc2\xb7 clic destro per colore, ingresso, automazioni, congela");
         }
 
         return {};
