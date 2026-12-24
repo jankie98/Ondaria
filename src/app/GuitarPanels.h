@@ -18,7 +18,7 @@ namespace sonora
 struct GuitarPreferences
 {
     juce::String input, sound;
-    bool headphones = false;    ///< niente casse accese: l'ascolto puo' partire da solo
+    bool headphones = false;    ///< niente casse accese: l'ascolto parte a volume pieno, e riparte con il progetto
     bool ready = false;         ///< i tre passi sono gia' stati fatti
 
     static GuitarPreferences load (tracktion::Engine&);
@@ -85,7 +85,7 @@ private:
 };
 
 //==============================================================================
-/** I tre passi del primo avvio: ingresso, livello, suono. Non tocca il progetto finche' non
+/** I passi del primo avvio: ingresso, livello, suono, cuffie o casse. Non tocca il progetto finche' non
     si preme Suona. */
 class GuitarSetup final : public juce::Component
 {
@@ -113,6 +113,7 @@ private:
 
     void updateInputs();
     void choose (const juce::String& inputID, bool byHand);
+    void chooseListening (bool withHeadphones);
 
     tracktion::Engine& engine;
     tracktion::Edit* edit = nullptr;
@@ -124,11 +125,12 @@ private:
     juce::Component rowHolder;
     std::vector<std::unique_ptr<InputRow>> rows;
     std::vector<std::unique_ptr<SoundCard>> sounds;
+    std::unique_ptr<SoundCard> headphones, speakers;
     InputLevel level;
     float peak = -100.0f;
     KnobSlider trim;
-    FlatButton settingsButton { "Impostazioni audio...", 12.0f }, headphonesButton { "Uso le cuffie", 13.0f }, playButton { "Suona", 14.0f };
-    juce::Rectangle<int> heading, inputCard, levelCard, soundCard, warningArea, barArea, trimLabel, adviceArea;
+    FlatButton settingsButton { "Impostazioni audio...", 12.0f }, playButton { "Suona", 14.0f };
+    juce::Rectangle<int> heading, inputCard, levelCard, soundCard, listenCard, messageArea, barArea, trimLabel, adviceArea;
 };
 
 //==============================================================================

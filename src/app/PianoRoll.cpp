@@ -99,7 +99,7 @@ public:
     void reset()
     {
         selection.clear();
-        viewStart = 0.0;
+        viewStart = owner.clip != nullptr ? notes::getClipStart (*owner.clip).inBeats() : 0.0;
         fitWidth();
         fitNotes();
         repaint();
@@ -109,7 +109,7 @@ public:
     {
         if (auto c = owner.clip)
         {
-            const double length = juce::jmax (1.0, notes::getClipLength (*c).inBeats());
+            const double length = juce::jmax (1.0, notes::getClipLength (*c).inBeats() - notes::getClipStart (*c).inBeats());
             pixelsPerBeat = juce::jmax (4.0, (double) noteArea().getWidth() / length);
         }
     }
@@ -181,6 +181,13 @@ public:
         {
             g.setColour (colours::background.withAlpha (0.6f));
             g.fillRect (juce::Rectangle<int>::leftTopRightBottom (juce::jmax (endX, area.getX()), area.getY(), area.getRight(), area.getBottom()));
+        }
+
+        // Accorciata da sinistra: quello che c'e' prima non suona
+        if (const int startX = juce::jmin (xForBeat (notes::getClipStart (*c).inBeats()), area.getRight()); startX > area.getX())
+        {
+            g.setColour (colours::background.withAlpha (0.6f));
+            g.fillRect (juce::Rectangle<int>::leftTopRightBottom (area.getX(), area.getY(), startX, area.getBottom()));
         }
 
         // Linee verticali: battute, beat e griglia
@@ -692,7 +699,7 @@ void PianoRoll::updateToolbar()
 
     auto& ts = clip->edit.tempoSequence;
     const int beatsPerBar = ts.getTimeSigAt (0_tp).numerator.get();
-    const int bars = juce::roundToInt (notes::getClipLength (*clip).inBeats() / beatsPerBar);
+    const int bars = juce::jmax (1, juce::roundToInt ((notes::getClipLength (*clip).inBeats() - notes::getClipStart (*clip).inBeats()) / beatsPerBar));
     const auto text = juce::String (bars) + (bars == 1 ? " battuta" : " battute");
 
     // La lunghezza puo' cambiare anche da fuori (per esempio allungando la clip nell'arrangement)

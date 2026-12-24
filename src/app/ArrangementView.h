@@ -9,6 +9,7 @@
 #include <tracktion_engine/tracktion_engine.h>
 
 #include "Widgets.h"
+#include "session/Arrangement.h"
 
 namespace sonora::recording { class Recorder; }
 namespace sonora::anim { class PlayheadOverlay; }
@@ -20,8 +21,12 @@ namespace sonora
 
     - Righello: clic per spostare la testina, Shift+trascina per il loop.
     - Doppio clic su una corsia vuota: nuova clip MIDI di una battuta.
-    - Trascina una clip per spostarla (anche su un'altra traccia), dal bordo
-      destro per allungarla. Ctrl+D duplica, Canc elimina.
+    - Trascina una clip per spostarla (anche su un'altra traccia), da un bordo per
+      accorciarla, dagli angoli in alto per le dissolvenze (audio). Ctrl+trascina copia.
+    - Piu' clip insieme: trascina un riquadro nel vuoto, oppure Shift o Ctrl+clic.
+    - Clic nel vuoto: sposta la testina, che e' anche il punto dove si incolla e si divide.
+    - Taglia, copia, incolla, duplica, dividi, unisci, silenzia: tasti, barra in alto,
+      menu e palette passano tutti da perform().
     - Trascina file audio o MIDI su una corsia per importarli.
     - Rotella: scorre le tracce. Shift+rotella: scorre il tempo. Ctrl+rotella: zoom.
     - Corsie di automazione sotto le tracce: clic per aggiungere un punto e trascinarlo,
@@ -50,6 +55,15 @@ public:
     std::function<void (const juce::String&)> onStatus;
     std::function<void()> onManageInputs;       ///< dal menu Ingresso di una traccia
 
+    /** Le operazioni sulle clip selezionate. */
+    enum class Command { split, copy, cut, paste, duplicate, join, mute, remove, selectAll };
+
+    void perform (Command);
+
+    /** "Dividi", "Ctrl+E"... */
+    static juce::String commandName (Command);
+    static juce::String commandShortcut (Command);
+
     juce::String getHintAt (juce::Point<int>) override;
 
     void paint (juce::Graphics&) override;
@@ -69,7 +83,7 @@ public:
     void itemDropped (const SourceDetails&) override;
 
 private:
-    enum class Drag { none, move, resize, ruler, loop, point, curve };
+    enum class Drag { none, move, trimStart, resize, fadeIn, fadeOut, marquee, ruler, loop, point, curve };
 
     /** Una corsia di automazione visibile sotto una traccia. */
     struct AutomationLane
@@ -80,9 +94,38 @@ private:
         juce::Rectangle<int> header, lane;
     };
 
+    class CommandButton;
+
+    /** Dove prende il mouse su una clip. */
+    enum class Zone { body, startEdge, endEdge, fadeIn, fadeOut };
+    Zone zoneAt (tracktion::Clip&, juce::Point<int>) const;
+    juce::Rectangle<int> fadeHandle (tracktion::AudioClipBase&, arrangement::FadeEdge) const;
+
+    /** Una clip del gruppo che si sta spostando, com'era all'inizio del gesto. */
+    struct Dragged
+    {
+        tracktion::Clip::Ptr clip;
+        tracktion::BeatPosition start;
+        int track = 0;
+    };
+
+    void beginMove();
+    void moveSelection (double beat, int y);
+    void finishMarquee (bool add);
+    bool isSelected (const tracktion::Clip&) const;
+    void setSelection (const juce::Array<tracktion::Clip*>&);
+    void toggleSelected (tracktion::Clip&);
+    juce::Array<tracktion::Clip*> selectedClips() const;
+    juce::Array<tracktion::Clip*> editableClips();
+    void splitAt (const juce::Array<tracktion::Clip*>&, tracktion::BeatPosition);
+    void updateCommandBar();
+    void say (const juce::String&);
+
     void timerCallback() override;
     void showSnapMenu();
-    void showClipMenu (tracktion::Clip&);
+    void showClipMenu (tracktion::Clip&, juce::Point<int>);
+    void showLaneAreaMenu (juce::Point<int>);
+    void drawFades (juce::Graphics&, tracktion::AudioClipBase&, juce::Rectangle<float> body);
     void dropFile (const juce::File&, juce::Point<int>);
     void selectClip (tracktion::Clip*);
     void fitToContent();
@@ -115,7 +158,9 @@ private:
     void showLaneMenu (const AutomationLane&, int pointIndex);
 
     tracktion::Edit* edit = nullptr;
-    tracktion::Clip::Ptr selectedClip;
+    tracktion::Clip::Ptr selectedClip;              ///< quella aperta nel pannello dettaglio
+    std::vector<tracktion::Clip::Ptr> selection;    ///< tutte, selectedClip compresa
+    arrangement::Clipboard clipboard;
     std::map<tracktion::EditItemID, std::unique_ptr<tracktion::SmartThumbnail>> thumbnails;
 
     juce::Rectangle<int> armArea (int laneIndex) const;
@@ -137,6 +182,12 @@ private:
     tracktion::BeatPosition dragClipStart;
     tracktion::BeatDuration dragClipLength;
     double dragStartBeat = 0.0;
+    tracktion::Clip::Ptr dragClip;                  ///< quella presa col mouse
+    std::vector<Dragged> dragged;
+    juce::Point<int> dragStart;
+    juce::Rectangle<int> marquee;
+    bool dragMoved = false, dragCopies = false;
+    int dragTrack = 0;
 
     tracktion::AutomatableParameter::Ptr dragParam;
     juce::Rectangle<int> dragLane;
@@ -145,6 +196,9 @@ private:
 
     FlatButton backButton { "Torna all'arrangement", 12.0f }, snapButton { "Griglia: auto", 12.0f },
                fitButton { "Adatta", 12.0f };
+    std::vector<std::unique_ptr<CommandButton>> commandButtons;
+    juce::Rectangle<int> commandLabel;
+    juce::String commandText;
 };
 
 } // namespace sonora
