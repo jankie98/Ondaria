@@ -396,7 +396,9 @@ void MainComponent::save()
         });
 
     autosaver->clear();
-    status ("Salvato " + te::EditFileOperations (*edit).getEditFile().getFileName());
+    status (recorder != nullptr && recorder->isRecording()
+                ? "Progetto salvato senza la registrazione in corso"
+                : "Salvato " + te::EditFileOperations (*edit).getEditFile().getFileName());
 }
 
 void MainComponent::saveThen (const juce::String& discardText, std::function<void()> next)
@@ -404,6 +406,17 @@ void MainComponent::saveThen (const juce::String& discardText, std::function<voi
     // La domanda e' gia' sullo schermo (es. si chiude di nuovo la finestra)
     if (asking)
         return;
+
+    // La presa diventa una clip solo allo stop, anche se il progetto era pulito.
+    if (recorder != nullptr)
+    {
+        const bool recording = recorder->isRecording();
+        if (auto result = recorder->finishForProjectChange(); result.failed())
+            return ask ("Registrazione non completata", result.getErrorMessage(), { "OK" }, {});
+
+        if (recording)
+            status ("Registrazione fermata. Presa nel progetto corrente.");
+    }
 
     if (edit == nullptr || ! projectfile::isModified (*edit))
         return next();
@@ -469,6 +482,13 @@ void MainComponent::saveAs (const juce::File& f, std::function<void()> next)
 
     const bool sameFile = f == te::EditFileOperations (*edit).getEditFile();
 
+    // Il selettore e la conferma sono asincroni: nel frattempo puo' iniziare una presa.
+    if ((! sameFile || next) && recorder != nullptr)
+    {
+        if (auto result = recorder->finishForProjectChange(); result.failed())
+            return ask ("Registrazione non completata", result.getErrorMessage(), { "OK" }, {});
+    }
+
     if (auto result = sameFile ? projectfile::save (*edit) : projectfile::saveCopy (*edit, f); result.failed())
         return ask ("Progetto non salvato", result.getErrorMessage(), { "Riprova", "Scegli un altro nome...", "Annulla" },
                     [this, f, next] (int choice)
@@ -483,7 +503,9 @@ void MainComponent::saveAs (const juce::File& f, std::function<void()> next)
         return next();
 
     if (sameFile)
-        return status ("Salvato " + f.getFileName());
+        return status (recorder != nullptr && recorder->isRecording()
+                           ? "Progetto salvato senza la registrazione in corso"
+                           : "Salvato " + f.getFileName());
 
     openProject (f);
 }

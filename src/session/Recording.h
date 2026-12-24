@@ -137,7 +137,11 @@ public:
     SlotRecordState getSlotRecordState (tracktion::ClipSlot&) const;
 
     /** Ferma subito le registrazioni negli slot (da chiamare prima di fermare il trasporto). */
-    void stopAllSlotRecordings();
+    juce::Result stopAllSlotRecordings();
+
+    /** Sul thread dei messaggi, prima di controllare le modifiche o salvare per
+        cambiare progetto. In caso di errore il progetto deve restare aperto. */
+    juce::Result finishForProjectChange();
 
     /** True se si sta registrando nell'arrangement o in uno slot. */
     bool isRecording() const;
@@ -180,6 +184,7 @@ private:
     tracktion::EditItemID selectedTrackID;
     std::vector<PendingAlign> pendingAligns;
     int ticksUntilSync = 0;
+    int pendingArrangementStarts = 0;
     tracktion::EditItemID silentTrackID;                             ///< vedi startSilentTake
     std::optional<std::set<tracktion::EditItemID>> clipsBeforeTake;  ///< c'e' una presa nell'arrangement da chiudere
     std::map<tracktion::EditItemID, LiveTake> liveTakes;
