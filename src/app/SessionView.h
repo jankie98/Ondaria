@@ -22,6 +22,8 @@ namespace sonora
     - Triangolo di una clip: la lancia. Clic sul resto: la seleziona.
     - Doppio clic su uno slot vuoto: crea una clip MIDI.
     - Trascina un file audio o MIDI su uno slot per creare una clip.
+    - Trascina un device su una traccia per aggiungerlo, o accanto alle tracce per farne una.
+    - "+ Ritorno" crea un effetto condiviso: ogni traccia ha la sua mandata nel mixer.
     - Invio lancia la clip selezionata, Canc la elimina, frecce per muoversi.
 */
 class SessionView final : public juce::Component,
@@ -81,6 +83,10 @@ private:
     void updateSceneScroll();
     void showSelection();
     int mixerHeight() const;
+    int sendsHeight() const;        ///< spazio delle mandate in cima al mixer, 0 se non ci stanno
+    bool showsPan() const;
+    juce::PopupMenu returnMenu();
+    int numReturns = 0;
     int slotsTop() const;           ///< dalla cima di una colonna
     int slotsHeight() const;
 

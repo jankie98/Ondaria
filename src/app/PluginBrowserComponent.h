@@ -17,7 +17,8 @@ namespace sonora
 
     - Device: strumenti ed effetti integrati e tutti i plugin trovati dalla
       scansione (CLAP, VST3, LV2, ...). Doppio clic o Invio inseriscono il
-      device nella traccia selezionata.
+      device nella traccia selezionata; trascinandolo va su una traccia o in un
+      punto preciso della catena.
     - Campioni: file audio e MIDI di una cartella, da trascinare sugli slot.
 */
 class PluginBrowserComponent final : public juce::Component,

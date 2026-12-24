@@ -5,6 +5,7 @@
 */
 
 #include "Freeze.h"
+#include "Chain.h"
 
 namespace te = tracktion;
 
@@ -13,13 +14,6 @@ namespace sonora::freeze
 
 namespace
 {
-    bool isMixerPlugin (te::Plugin* p)
-    {
-        return dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr
-            || dynamic_cast<te::LevelMeterPlugin*> (p) != nullptr
-            || dynamic_cast<te::FreezePointPlugin*> (p) != nullptr;
-    }
-
     juce::File flattenFolder (te::Edit& e)
     {
         auto editFile = te::EditFileOperations (e).getEditFile();
@@ -149,7 +143,7 @@ juce::Result flatten (te::AudioTrack& t, te::Clip** flatClip)
     unfreeze (t);
     t.removeFreezePoint();
 
-    // Via clip e device prima del fader (il fader, il pan e il meter restano)
+    // Via clip e device prima del fader (fader, pan, meter e mandate restano)
     // Copie delle liste: togliendo gli elementi quelle della traccia cambiano sotto i piedi
     const juce::Array<te::Clip*> clips (t.getClips());
 
@@ -159,7 +153,7 @@ juce::Result flatten (te::AudioTrack& t, te::Clip** flatClip)
     const auto plugins = t.pluginList.getPlugins();
 
     for (auto p : plugins)
-        if (! isMixerPlugin (p))
+        if (! chain::isMixerPlugin (p))
             p->deleteFromParent();
 
     auto clip = te::insertWaveClip (t, t.getName(), dest,

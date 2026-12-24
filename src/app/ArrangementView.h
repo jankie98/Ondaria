@@ -17,6 +17,8 @@ namespace sonora::anim { class PlayheadOverlay; }
 namespace sonora
 {
 
+struct DeviceDrag;
+
 /** Arrangement: le tracce sulla linea del tempo.
 
     - Righello: clic per spostare la testina, Shift+trascina per il loop.
@@ -129,6 +131,13 @@ private:
     void showLaneAreaMenu (juce::Point<int>);
     void drawFades (juce::Graphics&, tracktion::AudioClipBase&, juce::Rectangle<float> body);
     void dropFile (const juce::File&, juce::Point<int>);
+    void dropDevice (const DeviceDrag&, juce::Point<int>);
+    void itemDragEnter (const SourceDetails& d) override    { itemDragMove (d); }
+    void itemDragMove (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override;
+    void paintOverChildren (juce::Graphics&) override;
+    int trackIndexAtY (int y) const;            ///< comprese le corsie di automazione, -1 se nessuna
+    int deviceDropTrack = -1;                   ///< traccia su cui sta per cadere un device
     void selectClip (tracktion::Clip*);
     void fitToContent();
 
