@@ -38,7 +38,12 @@ te::BeatDuration getClipLength (te::MidiClip& c)
     if (c.isLooping())
         return c.getLoopLengthBeats();
 
-    return c.getLengthInBeats();
+    return te::toDuration (getClipStart (c)) + c.getLengthInBeats();
+}
+
+te::BeatPosition getClipStart (te::MidiClip& c)
+{
+    return c.isLooping() ? 0_bp : te::toPosition (c.getOffsetInBeats());
 }
 
 void setClipLengthInBars (te::MidiClip& c, int bars)
@@ -49,6 +54,11 @@ void setClipLengthInBars (te::MidiClip& c, int bars)
 
     const auto startBeat = c.getStartBeat();
     c.setEnd (ts.toTime (startBeat + length), true);
+
+    // Accorciata da sinistra: un loop da zero farebbe tornare le note nascoste
+    if (getClipStart (c) > 0_bp)
+        return;
+
     c.setLoopRangeBeats ({ 0_bp, length });
 }
 

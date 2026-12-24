@@ -27,9 +27,12 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Triangolo della clip: la lancia. Doppio clic su uno slot vuoto: nuova clip MIDI. Trascina un file audio o MIDI su uno slot per importarlo.
   - Invio lancia, Canc elimina, frecce per muoversi; clic destro per rinominare, cambiare colore, inserire o eliminare.
 - **Arrangement:** la linea del tempo con una corsia per traccia, separata dalla session view come in un flusso a due viste.
-  - Doppio clic su una corsia vuota: nuova clip MIDI di una battuta. Trascina una clip per spostarla (anche su un'altra traccia), trascina il bordo destro per allungarla; tutto segue la griglia scelta.
-  - Ctrl+D duplica, Canc elimina, clic destro per il menu. Trascina file audio o MIDI dal browser o dal sistema per importarli nel punto giusto.
-  - Clic sul righello per spostare la testina, Shift+trascina per impostare il loop. Ctrl+rotella per lo zoom, "Adatta" per vedere tutto il brano.
+  - Doppio clic su una corsia vuota: nuova clip MIDI di una battuta. Trascina una clip per spostarla (anche su un'altra traccia), trascina un bordo per accorciarla o allungarla; tutto segue la griglia scelta. Ctrl+trascina ne sposta una copia.
+  - Più clip insieme: trascina un riquadro nel vuoto, oppure Shift+clic o Ctrl+clic. Poi si spostano, copiano, dividono, uniscono e silenziano tutte insieme, dai tasti, dalla barra in alto, dal menu o dalla palette.
+  - Dissolvenze: sulle clip audio trascina gli angoli in alto.
+  - "Unisci" mette insieme le clip vicine di una traccia. Con l'audio scrive un file nuovo nella cartella `Unite` accanto al progetto e lascia intatti quelli di partenza.
+  - Incolla e dividi lavorano alla testina; gli appunti valgono anche in un altro progetto. Trascina file audio o MIDI dal browser o dal sistema per importarli nel punto giusto.
+  - Clic sul righello o nel vuoto di una corsia per spostare la testina, Shift+trascina per impostare il loop. Ctrl+rotella per lo zoom, "Adatta" per vedere tutto il brano.
   - Se una traccia sta suonando le clip della session, il pulsante "Torna all'arrangement" la riporta alla linea del tempo.
 - **Registrazione:**
   - Ogni traccia ha un ingresso (tutti gli ingressi MIDI, un ingresso audio o nessuno), scelto dal menu della traccia, e un pulsante di armamento accanto a M e S.
@@ -66,12 +69,12 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Catena a schede: clic per aprire un modulo in grande, clic sul punto per accenderlo o spegnerlo, trascina per cambiare l'ordine. Il microfono davanti alla cassa si trascina.
   - Ampli NAM: "Importa modelli NAM" copia file `.nam` o archivi `.zip` nella libreria, uguale per tutti i progetti; un clic li suona. Se il file dice che la cassa è già compresa il cabinet si spegne da solo; i pedali catturati vanno prima dell'ampli. Ondaria non contiene modelli: si trovano per esempio su [TONE3000](https://www.tone3000.com), ognuno con la sua licenza.
   - Suoni: sette di partenza allo stesso volume, più i tuoi (tutta la catena, IR compresa) in file `.ondasuono` da scambiare tra progetti.
-  - Primo avvio in tre passi: ingresso, livello, suono. Ricorda le scelte per i progetti nuovi e si rivede dal menu del suono.
+  - Primo avvio in quattro scelte: ingresso, livello, suono, cuffie o casse. "Suona" accende sempre l'ascolto: con le casse parte basso (-24 dB), per evitare i fischi. Ricorda le scelte per i progetti nuovi e si rivede dal menu del suono.
   - Registrazione: solo la chitarra pulita (DI), solo il suono finito, o entrambi su due tracce allineate; la presa finita non raddoppia la DI. Rifare una presa silenzia quella di prima, senza cancellarla.
   - Modalità live (F11 nella vista chitarra): suoni in pulsanti grandi (tasti 1-8 e frecce), effetti da accendere al volo, volume, accordatore leggibile da lontano, registrazione. Esc per uscire.
   - Finestra compatta: suono, accordatore, quattro manopole, registrazione e ascolto; resta sopra alle altre finestre mentre Ondaria è ridotta a icona.
   - Un clic sull'accordatore zittisce la chitarra e lo lascia acceso.
-  - L'ascolto resta spento finché non lo accendi, a meno di aver detto che usi le cuffie. Provato solo con una chitarra simulata: il timbro va ancora giudicato con uno strumento vero.
+  - Riaprendo un progetto l'ascolto resta spento finché non lo accendi, a meno di aver scelto le cuffie. Provato solo con una chitarra simulata: il timbro va ancora giudicato con uno strumento vero.
 - **Manopole uguali per tutti i device e i plugin:** Maiusc per la regolazione fine, doppio clic per il valore iniziale (segnato da un puntino), rotella, clic sul numero per scriverlo. Ctrl+Z annulla anche i movimenti delle manopole.
 - **Preset dei device:** la cartella nell'intestazione del device (o il clic destro) salva le impostazioni con un nome e le richiama in qualsiasi progetto. "Valori iniziali" riporta tutto com'era all'inizio, e Ctrl+Z annulla in un colpo solo. Valgono per i device di Ondaria e per quelli integrati; i plugin esterni usano i loro. Ogni preset è un piccolo file, quindi si copia e si condivide.
 - **Device che si vedono:** l'EQ mostra la sua curva con un punto per banda da trascinare (rotella per la larghezza, doppio clic per azzerare), il filtro la curva con la frequenza di taglio, il compressore la curva ingresso/uscita con la soglia da trascinare. Delay, riverbero, chorus, phaser e synth mostrano ripetizioni, coda, LFO in movimento e inviluppo.
@@ -125,7 +128,12 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 | F11 | Modalità performance (Esc per uscire) |
 | Ctrl+Shift+C | Cattura quello che hai appena suonato |
 | Ctrl+Shift+R | Esporta audio (mix o stem) |
-| Ctrl+D | Duplica la clip (arrangement) |
+| Ctrl+C, Ctrl+X, Ctrl+V | Copia, taglia, incolla le clip alla testina (arrangement) |
+| Ctrl+D | Duplica le clip (arrangement) |
+| Ctrl+E | Dividi le clip alla testina (arrangement) |
+| Ctrl+J | Unisci le clip (arrangement) |
+| Ctrl+A | Seleziona tutte le clip (arrangement) |
+| 0 | Silenzia o riattiva le clip (arrangement) |
 | Canc | Elimina la clip o le note selezionate |
 
 ## Scaricare una versione pronta
