@@ -171,7 +171,7 @@ public:
         // Forma d'onda, tratto per tratto tra i marker
         const auto markers = warp::getMarkers (*c);
         const double len = warp::sourceLength (*c);
-        g.setColour (colour.brighter (0.25f));
+        g.setColour (theme::line (colour, 0.25f));
 
         if (markers.size() >= 2)
         {

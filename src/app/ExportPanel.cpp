@@ -99,7 +99,7 @@ void Switch::paint (juce::Graphics& g)
 
     const float knob = 14.0f;
     const float x = on ? track.getRight() - knob - 2.0f : track.getX() + 2.0f;
-    g.setColour (on ? colours::ink : colours::textMid);
+    g.setColour (on ? theme::textOn (colours::accent) : colours::textMid);
     g.fillEllipse (x, track.getCentreY() - knob / 2.0f, knob, knob);
 
     r.removeFromLeft (10.0f);

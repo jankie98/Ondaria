@@ -90,13 +90,13 @@ public:
 
         auto r = getLocalBounds().reduced (22, 14);
         g.setFont (fonts::mono (13.0f));
-        g.setColour (on ? colours::ink.withAlpha (0.6f) : colours::textDim);
+        g.setColour (on ? theme::textOn (colour).withAlpha (0.7f) : colours::textDim);
         g.drawText (juce::String (number), r, juce::Justification::topRight);
         auto words = r.withSizeKeepingCentre (r.getWidth(), 92);
-        g.setColour (on ? colours::ink : colours::text);
+        g.setColour (on ? theme::textOn (colour) : colours::text);
         g.setFont (fonts::ui (24.0f, fonts::Weight::semibold));
         g.drawFittedText (name, words.removeFromTop (62), juce::Justification::bottomLeft, 2, 0.9f);
-        g.setColour (on ? colours::ink.withAlpha (0.75f) : colours::textMid);
+        g.setColour (on ? theme::textOn (colour).withAlpha (0.8f) : colours::textMid);
         g.setFont (fonts::ui (15.0f));
         g.drawText (character, words, juce::Justification::centredLeft, true);
     }

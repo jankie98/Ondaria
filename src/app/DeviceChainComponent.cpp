@@ -272,12 +272,12 @@ public:
         header.removeFromLeft (26);
         header.removeFromRight (26 + (openButton.isVisible() ? 50 + 6 : 4) + (presetButton.isVisible() ? 24 : 0));
 
-        auto badgeWidth = (int) juce::GlyphArrangement::getStringWidth (fonts::mono (10.0f), format) + 12;
+        auto badgeWidth = (int) juce::GlyphArrangement::getStringWidth (fonts::mono (10.5f), format) + 12;
         auto badge = header.removeFromRight (badgeWidth).withSizeKeepingCentre (badgeWidth, 18);
         g.setColour (colours::panelLight);
         g.fillRoundedRectangle (badge.toFloat(), 4.0f);
         g.setColour (colours::textDim);
-        g.setFont (fonts::mono (10.0f));
+        g.setFont (fonts::mono (10.5f));
         g.drawText (format, badge, juce::Justification::centred);
 
         // Gira in un processo suo: un punto accanto al formato (rosso se e' morto)
@@ -393,7 +393,7 @@ public:
         }
 
         g.setColour (colours::textDim);
-        g.setFont (fonts::ui (10.5f));
+        g.setFont (fonts::ui (11.0f));
         g.drawText ("Macro a 0", getWidth() - 12 - 24 - 2 * 74, 28, 70, 14, juce::Justification::centred);
         g.drawText ("Macro a 1", getWidth() - 12 - 24 - 74, 28, 70, 14, juce::Justification::centred);
     }
@@ -600,7 +600,7 @@ public:
         g.setColour (colour.withAlpha (0.18f));
         g.fillRoundedRectangle (badge.toFloat(), 4.0f);
         g.setColour (colour.brighter (0.3f));
-        g.setFont (fonts::mono (10.0f));
+        g.setFont (fonts::mono (10.5f));
         g.drawText ("RACK", badge, juce::Justification::centred);
 
         g.setColour (instance->isEnabled() ? colours::text : colours::textDim);
@@ -609,7 +609,7 @@ public:
 
         auto body = bodyArea();
         g.setColour (colours::textDim);
-        g.setFont (fonts::ui (10.5f));
+        g.setFont (fonts::ui (11.0f));
         g.drawText ("CATENE", body.getX(), body.getY(), 80, 14, juce::Justification::centredLeft);
         g.drawText ("MACRO", body.getX() + chainListWidth + 14, body.getY(), 80, 14, juce::Justification::centredLeft);
 
@@ -662,7 +662,7 @@ private:
             };
 
             solo.setTooltip ("Solo: si sentono solo le catene in solo");
-            solo.setOnColours (colours::accent, juce::Colours::black);
+            solo.setOnColours (colours::accent, colours::ink);
             solo.onClick = [this]
             {
                 undoable (owner.rack->edit, "Solo catena", [this]
@@ -827,13 +827,13 @@ private:
             if (showValue)
             {
                 g.setColour (colours::text);
-                g.setFont (fonts::mono (10.0f));
+                g.setFont (fonts::mono (10.5f));
                 g.drawText (valueText, r, juce::Justification::centred, true);
                 return;
             }
 
             g.setColour (count > 0 ? colours::text : colours::textDim);
-            g.setFont (fonts::ui (10.5f));
+            g.setFont (fonts::ui (11.0f));
             g.drawText (name, r, juce::Justification::centred, true);
         }
 

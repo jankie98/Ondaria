@@ -164,13 +164,16 @@ public:
 
             // Tastiera a sinistra
             auto key = juce::Rectangle<int> (0, y, keysWidth, rowHeight);
-            g.setColour (isBlackKey (p) ? colours::panelLight : colours::textMid.withAlpha (0.9f));
+            // Tasti bianchi chiari e neri scuri in tutti e due i temi
+            const bool light = theme::current() == theme::Kind::light;
+            g.setColour (isBlackKey (p) ? (light ? colours::textMid : colours::panelLight)
+                                        : (light ? colours::panel : colours::textMid.withAlpha (0.9f)));
             g.fillRect (key.reduced (0, 0).withTrimmedBottom (1));
 
             if (p % 12 == 0)
             {
                 g.setColour (colours::ink);
-                g.setFont (fonts::mono (9.5f));
+                g.setFont (fonts::mono (10.5f));
                 g.drawText (notes::noteName (p), key.withTrimmedRight (4), juce::Justification::centredRight);
             }
         }
@@ -217,7 +220,7 @@ public:
             if (bar)
             {
                 g.setColour (colours::textDim);
-                g.setFont (fonts::mono (10.0f));
+                g.setFont (fonts::mono (10.5f));
                 g.drawText (juce::String ((int) std::round (b) / beatsPerBar + 1), x + 4, 0, 40, rulerHeight,
                             juce::Justification::centredLeft);
             }
@@ -275,7 +278,7 @@ public:
         g.setColour (colours::panel);
         g.fillRect (vel);
         g.setColour (colours::textDim);
-        g.setFont (fonts::ui (10.0f));
+        g.setFont (fonts::ui (11.0f));
         g.drawText ("Velocity", juce::Rectangle<int> (0, vel.getY(), keysWidth - 4, vel.getHeight()), juce::Justification::centredRight);
 
         g.saveState();
