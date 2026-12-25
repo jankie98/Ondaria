@@ -137,7 +137,7 @@ TopBar::TopBar (te::Engine& e)
                      &loopButton, &metronomeButton, &moreButton, &paletteButton })
         b->setIconSize (15.0f);
 
-    // In rilievo solo il trasporto: il resto si accende sotto il mouse
+    // Un fondo solo al trasporto: il resto si accende sotto il mouse
     for (auto* b : { &playButton, &stopButton })
         b->setDrawsBackground (true);
 

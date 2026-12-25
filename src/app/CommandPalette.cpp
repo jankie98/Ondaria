@@ -5,6 +5,7 @@
 */
 
 #include "CommandPalette.h"
+#include "Surface.h"
 #include "Animation.h"
 #include "Theme.h"
 #include "Widgets.h"
@@ -32,9 +33,9 @@ CommandPalette::CommandPalette()
 
 void CommandPalette::lookAndFeelChanged()
 {
-    input.setColour (juce::TextEditor::backgroundColourId, colours::panelLight);
+    input.setColour (juce::TextEditor::backgroundColourId, colours::background);
     input.setTextToShowWhenEmpty ("Scrivi un comando o il nome di un device", colours::textDim);
-    list.setColour (juce::ListBox::backgroundColourId, colours::panelLight);
+    list.setColour (juce::ListBox::backgroundColourId, colours::background);
 }
 
 void CommandPalette::show (std::vector<Command> c)
@@ -130,14 +131,12 @@ juce::Rectangle<int> CommandPalette::panelArea() const
 
 void CommandPalette::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colours::black.withAlpha (0.35f));
+    surface::veil (g);
 
-    auto panel = panelArea().toFloat();
-    juce::DropShadow (juce::Colours::black.withAlpha (0.5f), 24, { 0, 8 }).drawForRectangle (g, panel.toNearestInt());
-    g.setColour (colours::panelLight);
-    g.fillRoundedRectangle (panel, 12.0f);
+    const auto panel = panelArea().toFloat();
+    surface::sheet (g, panel);
 
-    g.setColour (colours::outline);
+    g.setColour (colours::divider);
     g.fillRect (panel.getX(), (float) input.getBottom() + 4.0f, panel.getWidth(), 1.0f);
 }
 

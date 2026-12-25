@@ -45,25 +45,12 @@ namespace
         static const auto onDark = make (juce::Colours::white), onLight = make (juce::Colours::black);
         return isLight() ? onLight : onDark;
     }
-
-    void vertical (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour top, juce::Colour bottom)
-    {
-        g.setGradientFill (juce::ColourGradient::vertical (top, r.getY(), bottom, r.getBottom()));
-    }
-
-    /** Luce sul bordo alto e ombra su quello basso di un oggetto con gli angoli tondi. */
-    void bevel (juce::Graphics& g, juce::Rectangle<float> r, float radius, float light, float dark)
-    {
-        juce::Graphics::ScopedSaveState s (g);
-        vertical (g, r, juce::Colours::white.withAlpha (light), juce::Colours::black.withAlpha (dark));
-        g.drawRoundedRectangle (r.reduced (0.75f), radius, 1.5f);
-    }
 }
 
 //==============================================================================
 void gear::covering (juce::Graphics& g, juce::Rectangle<float> r, float radius)
 {
-    g.setColour (colours::panelTop);
+    g.setColour (colours::card);
     g.fillRoundedRectangle (r.withTrimmedBottom (4.0f), radius);
 }
 
@@ -132,7 +119,7 @@ void gear::footswitch (juce::Graphics& g, juce::Rectangle<float> r, bool down)
 {
     g.setColour (colours::outline.withAlpha (0.55f));
     g.drawEllipse (r.reduced (0.75f), 1.5f);
-    g.setColour (down ? colours::hover : colours::raisedTop);
+    g.setColour (down ? colours::hover : colours::raised);
     g.fillEllipse (r.reduced (r.getWidth() * 0.13f));
 }
 

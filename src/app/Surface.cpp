@@ -13,7 +13,7 @@ void surface::raised (juce::Graphics& g, juce::Rectangle<float> r, float radius,
 {
     fill = theme::fill (fill);
     r = r.withTrimmedBottom (1.5f).reduced (0.5f, 0.0f);
-    auto c = fill.isTransparent() ? colours::raisedTop : fill;
+    auto c = fill.isTransparent() ? colours::raised : fill;
     const bool light = theme::current() == theme::Kind::light;
 
     if (down)
@@ -27,8 +27,22 @@ void surface::raised (juce::Graphics& g, juce::Rectangle<float> r, float radius,
 
 void surface::panel (juce::Graphics& g, juce::Rectangle<float> r, float radius)
 {
-    g.setColour (colours::panelTop);
+    g.setColour (colours::card);
     g.fillRoundedRectangle (r.withTrimmedBottom (4.0f).reduced (1.5f, 0.0f), radius + 2.0f);
+}
+
+void surface::veil (juce::Graphics& g)
+{
+    g.fillAll (juce::Colours::black.withAlpha (theme::current() == theme::Kind::light ? 0.28f : 0.5f));
+}
+
+void surface::sheet (juce::Graphics& g, juce::Rectangle<float> r, float radius)
+{
+    juce::Path shape;
+    shape.addRoundedRectangle (r, radius);
+    juce::DropShadow (juce::Colours::black.withAlpha (0.35f), 36, { 0, 12 }).drawForPath (g, shape);
+    g.setColour (colours::background);
+    g.fillPath (shape);
 }
 
 void surface::well (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce::Colour fill)
@@ -96,7 +110,7 @@ void surface::dial (juce::Graphics& g, juce::Rectangle<float> r, float startAngl
         arc (juce::jmin (from, to), juce::jmax (from, to), hot ? c.brighter (0.15f) : c);
 
     const auto disc = juce::Rectangle<float> (cap * 2.0f, cap * 2.0f).withCentre (centre);
-    g.setColour (hot ? colours::knobTop.brighter (0.1f) : colours::knobTop);
+    g.setColour (hot ? colours::knob.brighter (0.1f) : colours::knob);
     g.fillEllipse (disc);
 
     const float angle = angleFor (to);
@@ -201,9 +215,9 @@ void surface::rail (juce::Graphics& g, juce::Rectangle<float> r, float position,
 void surface::faderCap (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour line, bool vertical, bool hot)
 {
     // Un filo dello sfondo intorno lo stacca dalla guida, senza ombre
-    g.setColour (colours::panelTop);
+    g.setColour (colours::card);
     g.fillRoundedRectangle (r.expanded (1.5f), 6.0f);
-    g.setColour (hot ? colours::knobTop.brighter (0.12f) : colours::knobTop);
+    g.setColour (hot ? colours::knob.brighter (0.12f) : colours::knob);
     g.fillRoundedRectangle (r, 4.5f);
 
     g.setColour (line);

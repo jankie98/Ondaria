@@ -628,7 +628,7 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 
     if (drawsBackground)
     {
-        // Acceso e' pieno del suo colore, spento e' grigio in rilievo, disabilitato e' solo un contorno
+        // Acceso prende una tinta del suo colore, spento e' grigio, disabilitato e' solo un contorno
         if (isEnabled())
         {
             surface::raised (g, r, radius, highlighted, down, on ? colours::background.interpolatedWith (theme::fill (active), 0.24f) : juce::Colour());
@@ -669,7 +669,7 @@ void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     auto r = getLocalBounds().toFloat();
     const auto bg = getToggleState() ? theme::follow (onBackground) : theme::follow (baseColour);
 
-    // I grigi sono materiale (rilievo), i colori dicono uno stato: acceso, in registrazione...
+    // I grigi sono materiale, i colori dicono uno stato: acceso, in registrazione...
     if (! bg.isTransparent())
     {
         // Disabilitato non sembra piu' una cosa da premere: resta solo il contorno

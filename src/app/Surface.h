@@ -13,9 +13,9 @@
 namespace sonora
 {
 
-/** Le superfici dell'interfaccia: quello che si preme e' in rilievo, quello che contiene
-    e' incavato, quello che la macchina mostra sta su un display. Un solo punto per
-    luci e ombre, cosi' ogni vista ha lo stesso materiale. */
+/** Le superfici dell'interfaccia, tutte piatte: tre livelli di grigio (sfondo, scheda, comando)
+    e il display per quello che la macchina mostra. L'ombra c'e' solo sotto cio' che galleggia
+    sopra l'app (sheet). Un solo punto, cosi' ogni vista ha lo stesso materiale. */
 namespace surface
 {
     /** Pulsante o tasto. Con fill si colora: un pulsante acceso. */
@@ -25,19 +25,25 @@ namespace surface
     /** Pannello, scheda, intestazione. */
     void panel (juce::Graphics&, juce::Rectangle<float>, float radius = 8.0f);
 
-    /** Incavo: contenitore di schede, campo di testo, slot vuoto. */
+    /** Velo sull'app quando si apre un pannello sopra. */
+    void veil (juce::Graphics&);
+
+    /** Pannello che galleggia sopra l'app: l'unico con l'ombra. */
+    void sheet (juce::Graphics&, juce::Rectangle<float>, float radius = 16.0f);
+
+    /** Fondo: contenitore di schede, campo di testo, slot vuoto. */
     void well (juce::Graphics&, juce::Rectangle<float>, float radius = metrics::radius, juce::Colour fill = {});
 
     /** Display: quello che la macchina mostra. Sopra si disegna con colours::displayText e theme::lit. */
     void display (juce::Graphics&, juce::Rectangle<float>, float radius = metrics::radius);
 
-    /** Contorno acceso, con un alone: cio' che e' selezionato o suona. */
+    /** Contorno sottile: cio' che e' selezionato o suona. */
     void ring (juce::Graphics&, juce::Rectangle<float>, float radius, juce::Colour, float thickness = 1.5f);
 
     /** Spia rotonda: piena se accesa, un anello vuoto se spenta. */
     void led (juce::Graphics&, juce::Point<float> centre, float diameter, juce::Colour, bool on);
 
-    /** Manopola: cappuccio con la lancetta, tacche a punti e un arco che si colora da from a to (0..1).
+    /** Manopola: cappuccio con la lancetta, un arco che si colora da from a to (0..1).
         E' l'unica di tutta l'app, come faderCap e rail per i fader. */
     void dial (juce::Graphics&, juce::Rectangle<float>, float startAngle, float endAngle, float from, float to, juce::Colour, bool hot);
 

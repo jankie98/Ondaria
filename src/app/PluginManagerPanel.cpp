@@ -252,12 +252,10 @@ juce::Rectangle<int> PluginManagerPanel::panelArea() const
 
 void PluginManagerPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colours::black.withAlpha (0.45f));
+    surface::veil (g);
 
     const auto area = panelArea();
-    juce::DropShadow (juce::Colours::black.withAlpha (0.5f), 28, { 0, 10 }).drawForRectangle (g, area);
-    g.setColour (colours::panelLight);
-    g.fillRoundedRectangle (area.toFloat(), 14.0f);
+    surface::sheet (g, area.toFloat());
 
     auto header = area.reduced (24, 0).removeFromTop (headerHeight).reduced (0, 14);
     const int num = known.getNumTypes();

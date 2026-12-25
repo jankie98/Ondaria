@@ -17,42 +17,37 @@ namespace sonora
     disegnare, non copiarli in membri. */
 namespace colours
 {
-    inline juce::Colour background   { 0xff1c1d20 };
-    inline juce::Colour sidebar      { 0xff212226 };
-    inline juce::Colour panel        { 0xff2b2c31 };
-    inline juce::Colour panelLight   { 0xff36383e };
-    inline juce::Colour hover        { 0xff3f4148 };
-    inline juce::Colour divider      { 0xff303237 };
-    inline juce::Colour outline      { 0xff4b4e57 };
-    inline juce::Colour emptySlot    { 0xff141518 };
-    inline juce::Colour text         { 0xffececee };
-    inline juce::Colour textMid      { 0xffc8cad0 };
-    inline juce::Colour textDim      { 0xffaeb1b9 };
-    inline juce::Colour accent       { 0xff86a6ff };
-    inline juce::Colour play         { 0xff52dc8b };
-    inline juce::Colour record       { 0xffff7d80 };
-    inline juce::Colour warning      { 0xfff5b34a };
-    inline juce::Colour selection    { 0xff3c3f48 };
+    inline juce::Colour background   { 0xff1d1e22 };
+    inline juce::Colour sidebar      { 0xff1d1e23 };
+    inline juce::Colour panel        { 0xff282a2f };
+    inline juce::Colour panelLight   { 0xff33353b };
+    inline juce::Colour hover        { 0xff3c3f46 };
+    inline juce::Colour divider      { 0xff2b2d32 };
+    inline juce::Colour outline      { 0xff4a4d56 };
+    inline juce::Colour emptySlot    { 0xff222328 };
+    inline juce::Colour text         { 0xfff2f2f4 };
+    inline juce::Colour textMid      { 0xffb9bcc4 };
+    inline juce::Colour textDim      { 0xffa2a5ae };
+    inline juce::Colour accent       { 0xffff9352 };
+    inline juce::Colour play         { 0xff4fd890 };
+    inline juce::Colour record       { 0xffff6767 };
+    inline juce::Colour warning      { 0xfff5c451 };
+    inline juce::Colour selection    { 0xff3f424a };
 
-    // Rilievo: ogni superficie sfuma da un tono all'altro. Le disegna surface::
-    inline juce::Colour raisedTop    { 0xff3e4046 };
-    inline juce::Colour raisedBottom { 0xff313338 };
-    inline juce::Colour panelTop     { 0xff303136 };
-    inline juce::Colour panelBottom  { 0xff292a2e };
-    inline juce::Colour knobTop      { 0xff4b4d55 };
-    inline juce::Colour knobBottom   { 0xff303137 };
-    inline juce::Colour slot         { 0xff0c0d0f };        ///< guida dei fader
-    inline juce::Colour ledOff       { 0xff5c5f69 };        ///< spia spenta, puntini spenti dei livelli
-    inline juce::Colour edge         { 0x14ffffff };        ///< filo di luce sul bordo alto
-    inline juce::Colour shadow       { 0x70000000 };
+    // Le superfici, che disegna surface::
+    inline juce::Colour raised       { 0xff35373e };
+    inline juce::Colour card         { 0xff282a30 };
+    inline juce::Colour knob         { 0xff52555f };
+    inline juce::Colour slot         { 0xff0e0f11 };        ///< guida dei fader
+    inline juce::Colour ledOff       { 0xff585b65 };        ///< spia spenta, puntini spenti dei livelli
 
     // I display sono vetro scuro: nero nel tema scuro, grigio in quello chiaro. Per i colori li' sopra usa theme::lit
-    inline juce::Colour display      { 0xff101114 };
-    inline juce::Colour displayText  { 0xffeeeff2 };
-    inline juce::Colour displayDim   { 0xffaeb1b9 };
-    inline juce::Colour dotOff       { 0xff26282d };        ///< puntini spenti di un display
-    inline juce::Colour displayGrid  { 0xff34363d };        ///< righe di un grafico
-    inline juce::Colour displayWarm  { 0xffffbf6b };        ///< le cifre e le scritte a puntini, arancioni
+    inline juce::Colour display      { 0xff0f1012 };
+    inline juce::Colour displayText  { 0xffeeeff3 };
+    inline juce::Colour displayDim   { 0xffa3a6af };
+    inline juce::Colour dotOff       { 0xff25272c };        ///< puntini spenti di un display
+    inline juce::Colour displayGrid  { 0xff2c2e34 };        ///< righe di un grafico
+    inline juce::Colour displayWarm  { 0xffff8a3c };        ///< le cifre e le scritte a puntini, arancioni
 
     /** Testo e icone sopra il colore pieno di una traccia o di una clip: scuro in tutti i temi.
         Sopra i colori della palette, che nel tema chiaro sono piu' scuri, usa theme::textOn. */
@@ -169,7 +164,10 @@ public:
                         bool isMouseOver, bool isMouseDown) override;
     int getDefaultScrollbarWidth() override     { return 8; }
 
-    void drawPopupMenuBackground (juce::Graphics&, int width, int height) override;
+    /** Nella finestra principale i menu stanno dentro l'app: cosi' hanno angoli tondi e ombra su ogni sistema. */
+    juce::Component* getParentComponentForMenuOptions (const juce::PopupMenu::Options&) override;
+    void preparePopupMenuWindow (juce::Component&) override;
+    void drawPopupMenuBackgroundWithOptions (juce::Graphics&, int width, int height, const juce::PopupMenu::Options&) override;
     juce::Font getPopupMenuFont() override;
     int getPopupMenuBorderSize() override                       { return 5; }
     void getIdealPopupMenuItemSize (const juce::String& text, bool isSeparator, int standardHeight, int& width, int& height) override;

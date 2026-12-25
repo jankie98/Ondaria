@@ -83,7 +83,7 @@ inline void drawHeader (juce::Graphics& g, juce::Rectangle<float> r, juce::Colou
         return;
 
     const auto card = r.withTrimmedBottom (4.0f).reduced (1.5f, 0.0f);
-    g.setColour (colours::raisedTop);
+    g.setColour (colours::raised);
     g.fillRoundedRectangle (card, metrics::radius + 2.0f);
     g.setColour (theme::fill (colour));
     g.drawRoundedRectangle (card.reduced (0.75f), metrics::radius + 2.0f, 1.5f);
