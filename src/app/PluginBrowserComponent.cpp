@@ -777,10 +777,11 @@ void PluginBrowserComponent::paintListBoxItem (int row, juce::Graphics& g, int w
         const bool canClose = item.group.isNotEmpty();
         const bool hot = canClose && row == hoverRow;
 
-        // L'icona sta su un tassello scuro, nel colore della categoria
+        // L'icona sta su un tassello del colore della categoria, come le tracce e gli effetti
         const auto tile = juce::Rectangle<float> (24.0f, 24.0f).withCentre ({ 14.0f, (float) height * 0.5f });
-        surface::display (g, tile);
-        icons::draw (g, item.icon, tile.withSizeKeepingCentre (13.0f, 13.0f), item.colour);
+        g.setColour (theme::fill (item.colour));
+        g.fillRoundedRectangle (tile, 7.0f);
+        icons::draw (g, item.icon, tile.withSizeKeepingCentre (14.0f, 14.0f), theme::textOn (item.colour));
         g.setColour (colours::text);
         g.setFont (fonts::ui (12.5f, fonts::Weight::semibold));
         auto right = r.removeFromRight (canClose ? 48 : starWidth);

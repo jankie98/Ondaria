@@ -31,7 +31,8 @@ static constexpr int detailNameWidth = 150;     // nome della traccia, prima del
 
 // Limiti dei pannelli: sotto questi le viste non si usano piu'
 static constexpr int minBrowserWidth = 200, maxBrowserWidth = 440, minViewWidth = 640;
-static constexpr int minDetailHeight = metrics::detailHeight, minViewHeight = 300;
+static constexpr int minDetailHeight = 204, minViewHeight = 300;
+static constexpr int smallWindowHeight = 800;   // sotto, il pannello in basso parte ridotto: prima le scene
 
 //==============================================================================
 MainComponent::MainComponent (te::Engine& e)
@@ -85,6 +86,7 @@ MainComponent::MainComponent (te::Engine& e)
     topBar.onShowMenu = [this] { showMainMenu(); };
     topBar.onShowCommandPalette = [this] { showCommandPalette(); };
     topBar.getRecordTarget = [this] { return recordTarget(); };
+    topBar.getRecordHint = [this] { return recordHint(); };
     statusBar.onShowDiagnostics = [this] { showDiagnostics(); };
     topBar.onTogglePlay = [this] { togglePlay(); };
     topBar.onStop = [this] { stopTransport (true); };
@@ -157,7 +159,8 @@ MainComponent::MainComponent (te::Engine& e)
         openDetail (detail == Detail::keyboard && ! detailCollapsed ? Detail::devices : Detail::keyboard);
     };
 
-    collapseButton.onClick = [this] { setDetailCollapsed (! detailCollapsed); };
+    collapseButton.setBaseColour (colours::panelLight);
+    collapseButton.onClick = [this] { chooseDetailCollapsed (! detailCollapsed); };
     loadPanelSizes();
     setUpHandles();
 
@@ -666,6 +669,8 @@ void MainComponent::paint (juce::Graphics& g)
 
 void MainComponent::resized()
 {
+    updateAutomaticDetail();
+
     auto r = getLocalBounds();
     palette.setBounds (r);
     guitarView.getLiveView().setBounds (r);
@@ -681,7 +686,8 @@ void MainComponent::resized()
     auto detailArea = r.removeFromBottom (getDetailHeight());
     const auto detailTop = detailArea.getY();
     auto header = detailArea.removeFromTop (detailHeaderHeight).reduced (14, 6);
-    collapseButton.setBounds (header.removeFromRight (30));
+    const bool wide = header.getWidth() > 620;
+    collapseButton.setBounds (header.removeFromRight (wide ? 92 : 34));
     header.removeFromRight (6);
     keyboardButton.setBounds (header.removeFromRight (30));
     header.removeFromRight (6);
@@ -766,7 +772,7 @@ int MainComponent::targetDetailHeight() const
     // Il piano roll ha bisogno di piu' spazio della catena di device: due altezze distinte.
     const bool clip = detail == Detail::clip;
     const int chosen = clip ? chosenClipHeight : chosenDeviceHeight;
-    const int usual = metrics::detailHeight + (clip ? juce::jmax (0, getHeight() / 5) : 0);
+    const int usual = (getHeight() < smallWindowHeight ? minDetailHeight : metrics::detailHeight) + (clip ? juce::jmax (0, getHeight() / 5) : 0);
     const int most = juce::jmax (minDetailHeight, getHeight() - metrics::topBarHeight - statusBarHeight - minViewHeight);
     return juce::jlimit (minDetailHeight, most, chosen > 0 ? chosen : usual);
 }
@@ -779,6 +785,7 @@ void MainComponent::loadPanelSizes()
         chosenBrowserWidth = settings->getIntValue ("larghezzaBrowser");
         chosenDeviceHeight = settings->getIntValue ("altezzaPannelloDevice");
         chosenClipHeight = settings->getIntValue ("altezzaPannelloClip");
+        detailChosen = settings->containsKey ("pannelloRidotto");
         detailCollapsed = settings->getBoolValue ("pannelloRidotto");
         browserCollapsed = settings->getBoolValue ("libreriaChiusa");
     }
@@ -806,7 +813,10 @@ void MainComponent::savePanelSizes()
         settings->setValue ("larghezzaBrowser", chosenBrowserWidth);
         settings->setValue ("altezzaPannelloDevice", chosenDeviceHeight);
         settings->setValue ("altezzaPannelloClip", chosenClipHeight);
-        settings->setValue ("pannelloRidotto", detailCollapsed);
+
+        if (detailChosen)
+            settings->setValue ("pannelloRidotto", detailCollapsed);
+
         settings->setValue ("libreriaChiusa", browserCollapsed);
         settings->saveIfNeeded();
     }
@@ -840,7 +850,23 @@ void MainComponent::setUpHandles()
 void MainComponent::updateCollapseButton()
 {
     collapseButton.setIcon (detailCollapsed ? icons::chevronUp() : icons::chevron (0));
-    collapseButton.setTooltip (detailCollapsed ? "Riapri il pannello in basso" : "Riduci il pannello in basso");
+    collapseButton.setButtonText (detailCollapsed ? "Apri" : "Riduci");
+    collapseButton.setTooltip (detailCollapsed ? "Riapre device e clip della traccia" : juce::String::fromUTF8 ("Riduce il pannello e lascia pi\xc3\xb9 spazio alla vista"));
+}
+
+void MainComponent::updateAutomaticDetail()
+{
+    // Finche' non si sceglie a mano decide l'altezza della finestra; quello che si apre resta aperto
+    if (detailChosen || detailTouched || ! isShowing())
+        return;
+
+    if (const bool small = getHeight() < smallWindowHeight; small != detailCollapsed)
+    {
+        detailCollapsed = small;
+        detailAnimating = false;
+        updateCollapseButton();
+        setDetail (detail);
+    }
 }
 
 void MainComponent::setDetailCollapsed (bool shouldCollapse)
@@ -850,9 +876,17 @@ void MainComponent::setDetailCollapsed (bool shouldCollapse)
 
     startDetailAnimation();
     detailCollapsed = shouldCollapse;
+    detailTouched = true;
     updateCollapseButton();
     savePanelSizes();
     setDetail (detail);
+}
+
+void MainComponent::chooseDetailCollapsed (bool shouldCollapse)
+{
+    // Il pulsante e' una preferenza, da ricordare; aprire una clip o i device no
+    detailChosen = true;
+    setDetailCollapsed (shouldCollapse);
 }
 
 void MainComponent::openDetail (Detail d)
@@ -943,9 +977,36 @@ void MainComponent::stopTransport (bool returnToStartIfStopped)
 juce::String MainComponent::recordTarget() const
 {
     if (recorder != nullptr && edit != nullptr && recorder->isRecording() && ! edit->getTransport().isRecording())
-        return "Clip";
+        return "Slot";
 
     return view == TopBar::View::guitar ? "Chitarra" : "Arrangement";
+}
+
+juce::String MainComponent::armedTracks() const
+{
+    juce::StringArray names;
+
+    for (auto t : te::getAudioTracks (*edit))
+        if (recorder->isArmed (*t))
+            names.add (t->getName());
+
+    return names.size() > 3 ? juce::String (names.size()) + " tracce" : names.joinIntoString (", ");
+}
+
+juce::String MainComponent::recordHint() const
+{
+    if (recorder == nullptr || edit == nullptr)
+        return {};
+
+    if (recorder->isRecording())
+        return edit->getTransport().isRecording() ? "Ferma la registrazione (F9)" : "Ferma la registrazione negli slot (F9)";
+
+    if (view == TopBar::View::guitar)
+        return "Registra la chitarra, nel modo scelto nella barra in basso (F9)";
+
+    const auto names = armedTracks();
+    return names.isEmpty() ? juce::String ("Nessuna traccia armata: premi il cerchio accanto a M e S, poi REC")
+                           : "Registra sulla linea del tempo: " + names + " (F9). Per registrare in uno slot usa il suo cerchio";
 }
 
 void MainComponent::toggleRecord()
@@ -975,7 +1036,7 @@ void MainComponent::toggleRecord()
     if (auto res = recorder->toggleArrangementRecording(); res.failed())
         problem (res.getErrorMessage());
     else if (! wasRecording)
-        status ("Registrazione nell'arrangement");
+        status ("Registro in Arrangement: " + armedTracks() + ". REC o F9 per fermare");
 }
 
 void MainComponent::captureNow()
@@ -1022,6 +1083,7 @@ void MainComponent::focusSearch()
 
 void MainComponent::timerCallback()
 {
+    updateAutomaticDetail();
     statusBar.tick();
 
     if (edit != nullptr)
@@ -1359,7 +1421,7 @@ void MainComponent::showCommandPalette()
     add ("Mostra o nascondi la tastiera", {}, [this] { keyboardButton.triggerClick(); });
     add ("Mostra la catena di device", {}, [this] { openDetail (Detail::devices); });
     add ("Mostra il piano roll della clip", {}, [this] { openDetail (Detail::clip); });
-    add ("Riduci o riapri il pannello in basso", {}, [this] { setDetailCollapsed (! detailCollapsed); });
+    add ("Riduci o riapri il pannello in basso", {}, [this] { chooseDetailCollapsed (! detailCollapsed); });
     add ("Nuovo progetto", "Ctrl+N", [this] { newProject(); });
     add ("Apri progetto", "Ctrl+O", [this] { openProject(); });
     add ("Salva", "Ctrl+S", [this] { save(); });

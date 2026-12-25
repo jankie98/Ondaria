@@ -8,6 +8,7 @@
 
 #include "Surface.h"
 #include "Theme.h"
+#include "Widgets.h"
 #include "session/AudioInputs.h"
 #include "session/Recording.h"
 
@@ -91,21 +92,55 @@ inline juce::PopupMenu inputMenu (recording::Recorder& recorder, tracktion::Audi
     return m;
 }
 
-/** Cerchio di armamento: pieno se la traccia e' armata, piu' tenue se lo e' in automatico. */
-inline void drawArmButton (juce::Graphics& g, juce::Rectangle<float> area, bool armed, bool autoArmed, bool hover)
-{
-    auto circle = area.withSizeKeepingCentre (12.0f, 12.0f);
+/** A che punto e' una traccia rispetto alla registrazione. */
+enum class ArmState { off, automatic, armed, recording };
 
-    if (armed)
+inline ArmState armStateOf (const recording::Recorder& recorder, const tracktion::AudioTrack& t)
+{
+    return recorder.getLiveTake (t) != nullptr       ? ArmState::recording
+         : ! recorder.isArmed (t)                    ? ArmState::off
+         : ! recording::isExplicitlyArmed (t)        ? ArmState::automatic : ArmState::armed;
+}
+
+/** Acceso e spento ogni mezzo secondo, uguale in tutte le viste. */
+inline bool blinkOn()       { return (juce::Time::getMillisecondCounter() / 500) % 2 == 0; }
+
+/** Cerchio di armamento. Ogni stato ha una forma sua, non solo un colore: anello vuoto se spenta,
+    anello col punto se armata perche' selezionata, disco pieno se armata, pulsante pieno mentre registra. */
+inline void drawArmButton (juce::Graphics& g, juce::Rectangle<float> area, ArmState state, bool hover)
+{
+    const auto circle = area.withSizeKeepingCentre (12.0f, 12.0f);
+    const auto red = theme::readable (colours::record);
+
+    if (state == ArmState::recording)
     {
-        g.setColour (colours::record.withAlpha (autoArmed ? 0.55f : 1.0f));
+        g.setColour (theme::fill (colours::record));
+        g.fillRoundedRectangle (area.withTrimmedBottom (1.5f).reduced (0.5f, 0.0f), metrics::radius);
+        g.setColour (theme::textOn (colours::record).withAlpha (blinkOn() ? 1.0f : 0.35f));
         g.fillEllipse (circle);
+        return;
     }
-    else
+
+    if (state == ArmState::armed)
     {
-        g.setColour (hover ? colours::record : colours::textDim);
-        g.drawEllipse (circle.reduced (0.75f), 1.5f);
+        g.setColour (colours::record.withAlpha (0.22f));
+        g.fillRoundedRectangle (area.withTrimmedBottom (1.5f).reduced (0.5f, 0.0f), metrics::radius);
+        g.setColour (red);
+        g.fillEllipse (circle);
+        return;
     }
+
+    g.setColour (state == ArmState::automatic || hover ? red : colours::textMid);
+    g.drawEllipse (circle.reduced (0.75f), 1.5f);
+
+    if (state == ArmState::automatic)
+        g.fillEllipse (circle.reduced (4.0f));
+}
+
+/** Cuffie accanto al nome: l'ingresso di questa traccia si sta sentendo. */
+inline void drawMonitoring (juce::Graphics& g, juce::Rectangle<float> area)
+{
+    icons::draw (g, icons::headphones(), area.withSizeKeepingCentre (13.0f, 13.0f), colours::text);
 }
 
 /** Anteprima di una registrazione in corso: forma d'onda dell'audio o note MIDI,
@@ -160,9 +195,12 @@ inline void drawLiveTake (juce::Graphics& g, const recording::LiveTake& take, ju
 
 inline juce::String armTooltip (recording::Recorder& recorder, tracktion::AudioTrack& t)
 {
+    if (recorder.getLiveTake (t) != nullptr)
+        return "Sta registrando da " + recording::getInputName (t);
+
     juce::String s = recorder.isAutoArmed (t) && ! recording::isExplicitlyArmed (t)
-                        ? "Armata perche' selezionata"
-                        : (recorder.isArmed (t) ? "Disarma" : "Arma per la registrazione");
+                        ? juce::String::fromUTF8 ("Pronta perch\xc3\xa9 selezionata: un clic la arma e la tiene armata")
+                        : juce::String (recorder.isArmed (t) ? "Armata: un clic la disarma" : "Arma per la registrazione");
     return s + " (ingresso: " + recording::getInputName (t) + ")";
 }
 
@@ -172,14 +210,22 @@ class ArmButton final : public juce::Button
 public:
     ArmButton() : juce::Button ("Arma") {}
 
-    bool autoArmed = false;
+    void setState (ArmState next)
+    {
+        // Mentre registra lampeggia
+        if (std::exchange (state, next) != next || next == ArmState::recording)
+            repaint();
+    }
 
     void paintButton (juce::Graphics& g, bool highlighted, bool) override
     {
         auto r = getLocalBounds().toFloat();
         surface::raised (g, r, metrics::radius, highlighted);
-        drawArmButton (g, r, getToggleState(), autoArmed, highlighted);
+        drawArmButton (g, r, state, highlighted);
     }
+
+private:
+    ArmState state = ArmState::off;
 };
 
 } // namespace sonora::recordingui

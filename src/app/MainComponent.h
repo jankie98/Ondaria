@@ -95,6 +95,8 @@ private:
     void setDetail (Detail);
     void openDetail (Detail);                   ///< come setDetail, e riapre il pannello se e' ridotto
     void setDetailCollapsed (bool);
+    void chooseDetailCollapsed (bool);
+    void updateAutomaticDetail();
     void startDetailAnimation();
     void updateCollapseButton();
     void loadPanelSizes();
@@ -124,6 +126,8 @@ private:
     void problem (const juce::String&);
     void focusSearch();
     juce::String recordTarget() const;
+    juce::String recordHint() const;         ///< cosa fa REC adesso
+    juce::String armedTracks() const;
 
     tracktion::Engine& engine;
     std::unique_ptr<capture::Capturer> capturer;      // ascolta sempre, anche cambiando progetto
@@ -158,7 +162,7 @@ private:
     AudioSettingsPanel audioSettings { engine };
 
     IconButton keyboardButton { "Tastiera MIDI su schermo", icons::keyboard() };
-    IconButton collapseButton { "Riduci il pannello", icons::chevron (0) };
+    FlatButton collapseButton { "Riduci", 12.0f };
     ResizeHandle browserHandle { ResizeHandle::Edge::right }, detailHandle { ResizeHandle::Edge::top };
     FlatButton addDeviceButton { "+ Aggiungi device", 12.0f };
     juce::MidiKeyboardState keyboardState;
@@ -170,7 +174,7 @@ private:
 
     // Misure scelte trascinando i bordi: 0 = quella di partenza
     int chosenBrowserWidth = 0, chosenDeviceHeight = 0, chosenClipHeight = 0;
-    bool detailCollapsed = false;
+    bool detailCollapsed = false, detailChosen = false, detailTouched = false;     // chosen: scelto col pulsante, e ricordato
     bool browserCollapsed = false;         ///< resta la striscia con le sezioni
     juce::String detailTitleShown;
 
