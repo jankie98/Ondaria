@@ -5,6 +5,7 @@
 */
 
 #include "GuitarBrowser.h"
+#include "Surface.h"
 #include "devices/AmpDevices.h"
 #include "session/ParameterEdit.h"
 #include "session/Presets.h"
@@ -13,6 +14,55 @@ namespace te = tracktion;
 
 namespace sonora
 {
+
+/** Linguetta con l'icona sopra il nome. */
+class GuitarBrowser::Tab final : public juce::Button
+{
+public:
+    Tab (const juce::String& label, Icon i) : juce::Button (label), icon (std::move (i)) {}
+
+    void paintButton (juce::Graphics& g, bool over, bool) override
+    {
+        const bool on = getToggleState();
+
+        if (on || over)
+            surface::raised (g, getLocalBounds().toFloat(), metrics::radius + 1.0f, false, false);
+
+        auto r = getLocalBounds().withSizeKeepingCentre (getWidth(), 34);
+        icons::draw (g, icon, r.removeFromTop (18).withSizeKeepingCentre (15, 15).toFloat(), on ? theme::readable (colours::warning) : colours::textMid);
+        g.setColour (on ? colours::text : colours::textMid);
+        g.setFont (fonts::ui (11.0f, on ? fonts::Weight::semibold : fonts::Weight::regular));
+        g.drawText (getName(), r, juce::Justification::centred, false);
+    }
+
+private:
+    Icon icon;
+};
+
+namespace
+{
+    /** Il colore di un preset dal suo carattere: freddo da pulito, caldo quando satura. */
+    juce::Colour characterColour (const juce::String& character)
+    {
+        return character == "Pulito" ? juce::Colour (0xff22d3ee) : character == "Crunch" ? colours::warning : character == "Alto gain" ? colours::record : colours::textDim;
+    }
+}
+
+const std::vector<GuitarBrowser::PedalType>& GuitarBrowser::getPedalTypes()
+{
+    static const std::vector<PedalType> types
+    {
+        { "Noise Gate", devices::NoiseGateDevice::xmlTypeName, "Dinamica" },  { "Compressore", te::CompressorPlugin::xmlTypeName, "Dinamica" },
+        { "Gain", devices::GainDevice::xmlTypeName, "Livello" },              { "Overdrive", devices::OverdriveDevice::xmlTypeName, "Distorsione" },
+        { "EQ", te::EqualiserPlugin::xmlTypeName, "Tono" },                   { "Phaser", te::PhaserPlugin::xmlTypeName, "Modulazione" },
+        { "Chorus", devices::ChorusDevice::xmlTypeName, "Modulazione" },      { "Delay", devices::EchoDevice::xmlTypeName, "Ambiente" },
+        { "Riverbero", te::ReverbPlugin::xmlTypeName, "Ambiente" },           { "Ampli", devices::AmpDevice::xmlTypeName, "Ampli" },
+        { "Cabinet", devices::CabinetDevice::xmlTypeName, "Ampli" }
+    };
+    return types;
+}
+
+GuitarBrowser::~GuitarBrowser() = default;
 
 GuitarBrowser::GuitarBrowser (te::Engine& e) : engine (e)
 {
@@ -28,14 +78,12 @@ GuitarBrowser::GuitarBrowser (te::Engine& e) : engine (e)
     search.onEscapeKey = [this] { search.clear(); rebuildRows(); };
     addAndMakeVisible (search);
 
-    const std::pair<const char*, Page> pages[] = { { "Suoni", Page::sounds }, { "Ampli", Page::amps },
-                                                   { "Cabinet", Page::cabinets }, { "Pedali", Page::pedals } };
+    const std::tuple<const char*, Icon, Page> pages[] = { { "Preset", icons::star(), Page::sounds }, { "Ampli", icons::amp(), Page::amps },
+                                                          { "Cabinet", icons::space(), Page::cabinets }, { "Pedali", icons::knob(), Page::pedals } };
 
-    for (auto [label, p] : pages)
+    for (auto& [label, icon, p] : pages)
     {
-        auto* chip = chips.add (new FlatButton (label, 11.5f));
-        chip->setBaseColour (colours::panelLight);
-        chip->setOnColours (colours::accent, colours::ink);
+        auto* chip = chips.add (new Tab (label, icon));
         chip->onClick = [this, p = p] { setPage (p); };
         addAndMakeVisible (chip);
     }
@@ -43,7 +91,7 @@ GuitarBrowser::GuitarBrowser (te::Engine& e) : engine (e)
     importButton.setBaseColour (colours::panel);
     importButton.onClick = [this]
     {
-        if (auto& f = page == Page::amps || page == Page::pedals ? onImportModels : onImportCabinet)
+        if (auto& f = page == Page::sounds ? onSetup : page == Page::amps || page == Page::pedals ? onImportModels : onImportCabinet)
             f();
     };
     addAndMakeVisible (importButton);
@@ -59,7 +107,7 @@ GuitarBrowser::GuitarBrowser (te::Engine& e) : engine (e)
     addChildComponent (waiting);
 
     list.setModel (this);
-    list.setRowHeight (32);
+    list.setRowHeight (42);
     addAndMakeVisible (list);
     lookAndFeelChanged();
     setPage (Page::sounds);
@@ -68,7 +116,7 @@ GuitarBrowser::GuitarBrowser (te::Engine& e) : engine (e)
 void GuitarBrowser::lookAndFeelChanged()
 {
     list.setColour (juce::ListBox::backgroundColourId, colours::sidebar);
-    search.setTextToShowWhenEmpty ("Cerca un suono", colours::textDim);
+    search.setTextToShowWhenEmpty ("Cerca", colours::textDim);
 }
 
 void GuitarBrowser::setTrack (te::AudioTrack* t)
@@ -94,9 +142,9 @@ void GuitarBrowser::setPage (Page p)
         chips[i]->setToggleState (i == (int) p, juce::dontSendNotification);
 
     const bool models = page == Page::amps || page == Page::pedals;
-    importButton.setButtonText (models ? "Importa modelli NAM" : "Importa un cabinet (IR)");
+    importButton.setButtonText (page == Page::sounds ? "Configura la chitarra..." : models ? "Importa modelli NAM" : "Importa un cabinet (IR)");
     tonesButton.setVisible (tonesAvailable && page != Page::sounds);
-    importButton.setTooltip (models ? "Aggiunge alla libreria ampli e pedali veri catturati con Neural Amp Modeler (file .nam o .zip)"
+    importButton.setTooltip (page == Page::sounds ? "Rivedi ingresso, livello e ascolto" : models ? "Aggiunge alla libreria ampli e pedali veri catturati con Neural Amp Modeler (file .nam o .zip)"
                                     : "Mette nel cabinet la risposta di una cassa vera (WAV, AIFF o FLAC)");
 
     resized();
@@ -203,7 +251,7 @@ void GuitarBrowser::rebuildRows()
             if (std::none_of (sounds.begin(), sounds.end(), [factory] (const guitar::Sound& s) { return s.isFactory() == factory; }))
                 continue;
 
-            rows.push_back ({ factory ? "Di partenza" : "I miei suoni", {}, true });
+            rows.push_back ({ factory ? "Di partenza" : "I miei preset", {}, true });
 
             for (int i = 0; i < (int) sounds.size(); ++i)
                 if (auto& s = sounds[(size_t) i]; s.isFactory() == factory)
@@ -282,18 +330,8 @@ void GuitarBrowser::rebuildRows()
     {
         rows.push_back ({ "Aggiungi alla catena", {}, true });
 
-        const std::tuple<const char*, const char*, const char*> pedals[] =
-        {
-            { "Noise Gate", devices::NoiseGateDevice::xmlTypeName, "Dinamica" },  { "Compressore", te::CompressorPlugin::xmlTypeName, "Dinamica" },
-            { "Gain", devices::GainDevice::xmlTypeName, "Livello" },              { "Overdrive", devices::OverdriveDevice::xmlTypeName, "Distorsione" },
-            { "EQ", te::EqualiserPlugin::xmlTypeName, "Tono" },                   { "Phaser", te::PhaserPlugin::xmlTypeName, "Modulazione" },
-            { "Chorus", devices::ChorusDevice::xmlTypeName, "Modulazione" },      { "Delay", devices::EchoDevice::xmlTypeName, "Ambiente" },
-            { "Riverbero", te::ReverbPlugin::xmlTypeName, "Ambiente" },           { "Ampli", devices::AmpDevice::xmlTypeName, "Ampli" },
-            { "Cabinet", devices::CabinetDevice::xmlTypeName, "Ampli" }
-        };
-
-        for (auto& [name, type, kind] : pedals)
-            rows.push_back ({ name, kind, false, -1, [this, type = juce::String (type)] { if (onAddModule) onAddModule (type); } });
+        for (auto& p : getPedalTypes())
+            rows.push_back ({ p.name, p.kind, false, -1, [this, type = juce::String (p.type)] { if (onAddModule) onAddModule (type); } });
 
         addModelRows (true);
     }
@@ -383,27 +421,48 @@ void GuitarBrowser::paintListBoxItem (int row, juce::Graphics& g, int width, int
         return;
 
     const auto& item = rows[(size_t) row];
-    auto r = juce::Rectangle<int> (0, 0, width, height).reduced (10, 0);
+    auto r = juce::Rectangle<int> (0, 0, width, height).reduced (9, 0);
 
     if (item.isHeader)
     {
         g.setColour (colours::textDim);
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
-        g.drawText (item.name, r.withTrimmedTop (8), juce::Justification::centredLeft);
+        g.drawText (item.name, r.removeFromBottom (24), juce::Justification::centredLeft);
         return;
     }
 
     const bool current = item.isCurrent != nullptr && item.isCurrent();
+    const auto area = juce::Rectangle<int> (0, 0, width, height).toFloat().reduced (0.0f, 1.0f);
 
-    if (current || list.getRowContainingPosition (list.getMouseXYRelative().x, list.getMouseXYRelative().y) == row)
+    if (current)
     {
-        g.setColour (current ? colours::selection : colours::panel);
-        g.fillRoundedRectangle (juce::Rectangle<int> (0, 0, width, height).toFloat().reduced (0.0f, 1.0f), 7.0f);
+        surface::raised (g, area, 8.0f);
+    }
+    else if (list.getRowContainingPosition (list.getMouseXYRelative().x, list.getMouseXYRelative().y) == row)
+    {
+        g.setColour (colours::panel);
+        g.fillRoundedRectangle (area, 8.0f);
     }
 
-    g.setColour (current ? (track != nullptr ? track->getColour() : colours::accent) : colours::outline);
-    g.fillEllipse (r.removeFromLeft (6).withSizeKeepingCentre (6, 6).toFloat());
+    const auto picture = r.removeFromLeft (26).withSizeKeepingCentre (26, 22).toFloat();
     r.removeFromLeft (10);
+
+    if (page == Page::sounds)
+    {
+        // Una testata in miniatura, del colore del carattere
+        const auto c = theme::lit (characterColour (item.detail));
+        surface::display (g, picture, 4.0f);
+        g.setColour (c);
+        g.drawRoundedRectangle (picture.reduced (0.75f), 4.0f, 1.5f);
+        g.fillRoundedRectangle (picture.reduced (4.5f).removeFromBottom (4.0f), 1.0f);
+    }
+    else
+    {
+        const auto icon = page == Page::amps ? icons::amp() : page == Page::cabinets ? icons::space() : item.detail == "Dinamica" ? icons::dynamics()
+                            : item.detail == "Distorsione" ? icons::distortion() : item.detail == "Tono" ? icons::equaliser() : item.detail == "Modulazione" ? icons::modulation()
+                            : item.detail == "Ambiente" ? icons::space() : item.detail == "Ampli" ? icons::amp() : icons::knob();
+        icons::draw (g, icon, picture.withSizeKeepingCentre (17.0f, 17.0f), current ? theme::readable (colours::warning) : colours::textMid);
+    }
 
     if (item.fromTone3000)
     {
@@ -411,15 +470,13 @@ void GuitarBrowser::paintListBoxItem (int row, juce::Graphics& g, int width, int
         r.removeFromRight (6);
     }
 
-    g.setColour (colours::textDim);
-    g.setFont (fonts::ui (11.0f));
-    const int w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (fonts::ui (11.0f), item.fromTone3000 ? juce::String() : item.detail)) + 2;
-    g.drawText (item.fromTone3000 ? juce::String() : item.detail, r.removeFromRight (w), juce::Justification::centredRight);
-    r.removeFromRight (6);
-
+    auto text = r.withSizeKeepingCentre (r.getWidth(), item.detail.isEmpty() ? 18 : 33);
     g.setColour (track != nullptr ? colours::text : colours::textDim);
-    g.setFont (fonts::ui (13.0f, current ? fonts::Weight::medium : fonts::Weight::regular));
-    g.drawText (item.name, r, juce::Justification::centredLeft, true);
+    g.setFont (fonts::ui (13.0f, current ? fonts::Weight::semibold : fonts::Weight::medium));
+    g.drawText (item.name, text.removeFromTop (18), juce::Justification::centredLeft, true);
+    g.setColour (colours::textMid);
+    g.setFont (fonts::ui (11.0f));
+    g.drawText (item.detail, text, juce::Justification::centredLeft, true);
 }
 
 void GuitarBrowser::paint (juce::Graphics& g)
@@ -427,6 +484,7 @@ void GuitarBrowser::paint (juce::Graphics& g)
     g.fillAll (colours::sidebar);
     g.setColour (colours::divider);
     g.fillRect (getLocalBounds().removeFromRight (1));
+    surface::well (g, tabsArea.toFloat(), 10.0f);
 }
 
 void GuitarBrowser::paintOverChildren (juce::Graphics& g)
@@ -439,14 +497,13 @@ void GuitarBrowser::resized()
     auto r = getLocalBounds().reduced (12, 12);
     search.setBounds (r.removeFromTop (32));
     r.removeFromTop (10);
-    auto line = r.removeFromTop (28);
+    tabsArea = r.removeFromTop (52);
+    auto line = tabsArea.reduced (3);
 
-    for (auto* chip : chips)
-    {
-        chip->setBounds (line.removeFromLeft ((int) juce::GlyphArrangement::getStringWidth (fonts::ui (11.5f), chip->getButtonText()) + 18));
-        line.removeFromLeft (5);
-    }
+    for (int i = 0; i < chips.size(); ++i)
+        chips[i]->setBounds (line.removeFromLeft (line.getWidth() / (chips.size() - i)));
 
+    r.removeFromTop (6);
     importButton.setBounds (r.removeFromBottom (36));
     r.removeFromBottom (8);
 

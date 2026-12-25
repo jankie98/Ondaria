@@ -5,6 +5,8 @@
 */
 
 #include "GuitarPanels.h"
+#include "Dots.h"
+#include "Surface.h"
 #include "AudioClipEditor.h"
 #include "RecordingUI.h"
 #include "Settings.h"
@@ -16,13 +18,16 @@ namespace sonora
 
 namespace
 {
-    void drawCard (juce::Graphics& g, juce::Rectangle<int> r, juce::Colour c, float radius = 12.0f)
-    {
-        g.setColour (c);
-        g.fillRoundedRectangle (r.toFloat(), radius);
-    }
-
     const juce::Colour guitarColour (0xfff2a04a);
+
+    /** Una scelta della configurazione: si preme, e quella presa ha il contorno acceso. */
+    void drawChoice (juce::Graphics& g, juce::Rectangle<int> r, bool over, bool down, bool on)
+    {
+        surface::raised (g, r.toFloat(), 10.0f, over, down);
+
+        if (on)
+            surface::ring (g, r.toFloat().withTrimmedBottom (1.5f), 10.0f, theme::readable (guitarColour));
+    }
 }
 
 //==============================================================================
@@ -92,14 +97,58 @@ float InputLevel::update()
 }
 
 //==============================================================================
-namespace
+PresetDisplay::PresetDisplay() : juce::Button ("Preset")
 {
-    float centsToX (juce::Rectangle<float> r, float cents)
-    {
-        return juce::jmap (juce::jlimit (-50.0f, 50.0f, cents), -50.0f, 50.0f, r.getX(), r.getRight());
-    }
+    setTooltip ("Il preset in uso. Clic per sceglierne un altro");
 }
 
+void PresetDisplay::set (const juce::String& newName, bool newModified)
+{
+    if (name == newName && modified == newModified)
+        return;
+
+    name = newName;
+    modified = newModified;
+    setTooltip (juce::String ("Il preset in uso") + (modified ? ", modificato" : "") + ". Clic per sceglierne un altro");
+    repaint();
+}
+
+void PresetDisplay::paintButton (juce::Graphics& g, bool over, bool)
+{
+    auto r = getLocalBounds();
+    surface::display (g, r.toFloat(), 8.0f);
+
+    if (over)
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.05f));
+        g.fillRoundedRectangle (r.toFloat(), 8.0f);
+    }
+
+    r.reduce (12, 0);
+    icons::draw (g, icons::chevron (0), r.removeFromRight (11).withSizeKeepingCentre (11, 11).toFloat(), colours::displayDim);
+    r.removeFromRight (8);
+
+    const auto shown = name.isEmpty() ? juce::String ("Senza nome") : name;
+    const auto small = fonts::ui (11.0f);
+
+    if (modified && (float) (r.getWidth() - 78) < dots::textWidth (shown, 2.0f))
+    {
+        // Il nome conta di piu': se non c'e' posto per la parola resta la spia
+        surface::led (g, r.removeFromRight (8).toFloat().getCentre(), 7.0f, theme::lit (colours::warning), true);
+        r.removeFromRight (6);
+    }
+    else if (modified)
+    {
+        g.setFont (small);
+        g.setColour (theme::lit (colours::warning));
+        g.drawText ("modificato", r.removeFromRight ((int) juce::GlyphArrangement::getStringWidth (small, "modificato") + 2), juce::Justification::centredRight);
+        r.removeFromRight (8);
+    }
+
+    dots::text (g, dots::fit (shown, 2.0f, (float) r.getWidth()), r.toFloat(), 2.0f, juce::Colour (0xffffb765), juce::Justification::centredLeft, false);
+}
+
+//==============================================================================
 TunerStrip::TunerStrip()
 {
     setTooltip ("Accordatore: suona una corda alla volta. Verde entro 5 cent. Clic: muto e accorda");
@@ -134,73 +183,70 @@ void TunerStrip::mouseUp (const juce::MouseEvent& e)
 
 void TunerStrip::paint (juce::Graphics& g)
 {
-    g.setColour (colours::panel);
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
-    auto r = getLocalBounds().reduced (14, 0);
+    const auto bounds = getLocalBounds().toFloat();
+    surface::display (g, bounds, large ? 12.0f : 9.0f);
+    auto r = getLocalBounds().reduced (large ? 20 : 13, 0);
 
     if (muted)
     {
-        g.setColour (colours::warning);
-        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.75f), 10.0f, 1.5f);
-        g.setFont (fonts::ui (large ? 16.0f : 11.5f, fonts::Weight::semibold));
-        g.drawText ("Muto", r.removeFromRight (large ? 58 : 38), juce::Justification::centredRight);
+        const auto c = theme::lit (colours::warning);
+        surface::ring (g, bounds, large ? 12.0f : 9.0f, c);
+        const auto font = fonts::ui (large ? 16.0f : 11.5f, fonts::Weight::semibold);
+        g.setColour (c);
+        g.setFont (font);
+        g.drawText ("Muto", r.removeFromRight (large ? 50 : 32), juce::Justification::centredRight);
+        r.removeFromRight (8);
     }
 
     const auto& note = reading.note;
     const bool inTune = note && std::abs (note->cents) <= 5.0f;
-    const auto main = (! note ? colours::textDim : inTune ? colours::play : colours::warning).withAlpha (reading.faded ? 0.5f : 1.0f);
-
-    auto name = r.removeFromLeft (large ? 116 : 46);
-    const float noteSize = large ? 56.0f : 22.0f;
-    g.setColour (main);
-
-    if (note)
-    {
-        const auto font = fonts::ui (noteSize, fonts::Weight::semibold);
-        const auto text = TunerReading::nameOf (*note);
-        const int w = (int) juce::GlyphArrangement::getStringWidth (font, text) + 2;
-        g.setFont (font);
-        g.drawText (text, name.removeFromLeft (w), juce::Justification::centredLeft, false);
-        g.setFont (fonts::ui (large ? 22.0f : 12.0f, fonts::Weight::semibold));
-        g.drawText (juce::String (TunerReading::octaveOf (*note)), name.withTrimmedTop (large ? 26 : 8), juce::Justification::centredLeft, false);
-    }
-    else
-    {
-        g.setFont (fonts::ui (noteSize, fonts::Weight::semibold));
-        g.drawText ("-", name, juce::Justification::centredLeft);
-    }
-
-    g.setFont (fonts::mono (large ? 14.0f : 11.0f));
-    g.setColour (colours::textMid);
-    auto cents = r.removeFromRight (large ? 84 : 62);
-
-    if (note)
-    {
-        const int c = juce::roundToInt (note->cents);
-        g.drawText ((c > 0 ? "+" : "") + juce::String (c) + " cent", cents, juce::Justification::centredRight);
-    }
+    const auto main = theme::lit (! note ? colours::textDim : inTune ? colours::play : colours::warning).withAlpha (reading.faded ? 0.5f : 1.0f);
+    const float pitch = large ? 7.0f : 3.0f;
 
     if (! reading.running)
     {
-        g.setColour (colours::textDim);
-        g.setFont (fonts::ui (large ? 15.0f : 11.5f));
-        g.drawText ("Accendi Ascolto per accordare", r.getUnion (cents), juce::Justification::centred);
+        g.setColour (colours::displayDim);
+        g.setFont (fonts::ui (large ? 16.0f : 12.0f));
+        g.drawText (juce::String::fromUTF8 ("Accendi Ascolto per accordare"), r, juce::Justification::centred);
         return;
     }
 
-    const auto scale = r.reduced (6, 0).toFloat();
+    // Nota e ottava: due caratteri, tre con il diesis
+    const auto name = r.removeFromLeft (juce::roundToInt (pitch * 18.0f)).toFloat();
+    dots::text (g, note ? TunerReading::nameOf (*note) + juce::String (TunerReading::octaveOf (*note)) : juce::String ("--"), name, pitch, main,
+                juce::Justification::centredLeft, false);
 
-    for (int c = -50; c <= 50; c += 5)
-    {
-        const float h = (c % 25 == 0 ? 18.0f : 12.0f) * (large ? 2.6f : 1.0f);
-        g.setColour (std::abs (c) <= 5 ? colours::play.withAlpha (0.7f) : colours::outline);
-        g.fillRect (centsToX (scale, (float) c) - 0.75f, scale.getCentreY() - h / 2.0f, 1.5f, h);
-    }
+    const int c = note ? juce::roundToInt (note->cents) : 0;
+    const float small = large ? 4.0f : 2.0f;
+    dots::text (g, note ? (c > 0 ? "+" : "") + juce::String (c) : juce::String(), r.removeFromRight (juce::roundToInt (small * 19.0f)).toFloat(), small,
+                colours::displayText, juce::Justification::centredRight, false);
+
+    // Da -50 a +50 cent: tre file di puntini, piu' alte a meta' e agli estremi
+    const auto scale = r.toFloat().reduced (large ? 14.0f : 8.0f, large ? 12.0f : 5.0f);
+    dots::Grid grid (g, scale, large ? 9.0f : 5.0f, 0.66f);
+    const int last = grid.columns % 2 == 0 ? grid.columns - 2 : grid.columns - 1, centre = last / 2, middle = grid.rows / 2;
+
+    if (last < 8 || grid.rows < 3)
+        return;
+
+    const auto tall = [&] (int column, int half) { grid.add (column, juce::jmax (0, middle - half), 1, juce::jmin (grid.rows, half * 2 + 1)); };
+
+    for (int i = 0; i <= last; ++i)
+        tall (i, i == centre ? middle : i % juce::jmax (1, centre / 2) == 0 ? juce::jmin (2, middle) : 1);
+
+    grid.fill (colours::dotOff.brighter (0.15f));
+    tall (centre, middle);
+    grid.fill (theme::lit (colours::play).withAlpha (0.5f));
 
     if (note)
     {
-        g.setColour (main);
-        g.fillRoundedRectangle (juce::Rectangle<float> (large ? 5.0f : 3.5f, large ? 58.0f : 24.0f).withCentre ({ centsToX (scale, note->cents), scale.getCentreY() }), 1.5f);
+        const int at = juce::jlimit (0, last, juce::roundToInt (juce::jmap (juce::jlimit (-50.0f, 50.0f, note->cents), -50.0f, 50.0f, 0.0f, (float) last)));
+        tall (at, middle);
+
+        if (at != centre)
+            tall (at + (at < centre ? 1 : -1), 1);
+
+        grid.fill (main);
     }
 }
 
@@ -221,37 +267,33 @@ public:
         repaint();
     }
 
-    void paintButton (juce::Graphics& g, bool over, bool) override
+    void paintButton (juce::Graphics& g, bool over, bool down) override
     {
         auto r = getLocalBounds();
         const bool on = getToggleState();
-        drawCard (g, r, on || over ? colours::panelLight : colours::background, 10.0f);
-
-        if (on)
-        {
-            g.setColour (guitarColour);
-            g.drawRoundedRectangle (r.toFloat().reduced (0.75f), 10.0f, 1.5f);
-        }
+        drawChoice (g, r, over, down, on);
 
         r.reduce (16, 0);
         auto dot = r.removeFromLeft (16).withSizeKeepingCentre (15, 15).toFloat();
-        g.setColour (on ? guitarColour : colours::textDim);
+        g.setColour (on ? theme::readable (guitarColour) : colours::textDim);
         g.drawEllipse (dot.reduced (1.0f), on ? 4.0f : 1.5f);
         r.removeFromLeft (14);
 
         auto state = r.removeFromRight (100);
         const bool found = level.getHighest() > guitarlevel::low;
-        g.setColour (found ? colours::play : colours::textDim);
+        g.setColour (found ? theme::readable (colours::play) : colours::textMid);
         g.setFont (fonts::ui (12.0f));
         g.drawText (found ? "Segnale trovato" : level.getHighest() > guitarlevel::silent ? "Appena udibile" : "Silenzio",
                     state, juce::Justification::centredRight);
         r.removeFromRight (12);
 
-        auto bar = r.removeFromRight (juce::jmin (150, r.getWidth() * 2 / 5)).withSizeKeepingCentre (juce::jmin (150, r.getWidth() * 2 / 5), 6).toFloat();
-        g.setColour (colours::outline);
-        g.fillRoundedRectangle (bar, 3.0f);
-        g.setColour (colours::play);
-        g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.0f, 1.0f, (level.getLevel() + 60.0f) / 60.0f)), 3.0f);
+        const int barWidth = juce::jmin (150, r.getWidth() * 2 / 5);
+        dots::Grid bar (g, r.removeFromRight (barWidth).withSizeKeepingCentre (barWidth, 10).toFloat(), 5.0f);
+        const int lit = juce::roundToInt ((float) bar.columns * juce::jlimit (0.0f, 1.0f, (level.getLevel() + 60.0f) / 60.0f));
+        bar.addAll();
+        bar.fill (colours::ledOff);
+        bar.add (0, 0, lit, bar.rows);
+        bar.fill (theme::readable (colours::play));
         r.removeFromRight (12);
 
         g.setColour (colours::text);
@@ -269,17 +311,11 @@ class GuitarSetup::SoundCard final : public juce::Button
 public:
     SoundCard (const juce::String& soundName, const juce::String& soundDescription) : juce::Button (soundName), description (soundDescription) {}
 
-    void paintButton (juce::Graphics& g, bool over, bool) override
+    void paintButton (juce::Graphics& g, bool over, bool down) override
     {
         auto r = getLocalBounds();
         const bool on = getToggleState();
-        drawCard (g, r, on || over ? colours::panelLight : colours::background, 10.0f);
-
-        if (on)
-        {
-            g.setColour (guitarColour);
-            g.drawRoundedRectangle (r.toFloat().reduced (0.75f), 10.0f, 1.5f);
-        }
+        drawChoice (g, r, over, down, on);
 
         const int lines = r.getHeight() >= 78 ? 2 : 1;
         r = r.reduced (16, 0).withSizeKeepingCentre (r.getWidth() - 32, lines == 2 ? 58 : 42);
@@ -492,11 +528,10 @@ void GuitarSetup::paint (juce::Graphics& g)
 
     const auto step = [&g] (juce::Rectangle<int> card, int number, const juce::String& text)
     {
-        drawCard (g, card, colours::panel);
+        surface::panel (g, card.toFloat(), 12.0f);
         auto t = card.reduced (20, 18).removeFromTop (28);
         auto circle = t.removeFromLeft (26).withSizeKeepingCentre (26, 26);
-        g.setColour (colours::panelLight);
-        g.fillEllipse (circle.toFloat());
+        surface::well (g, circle.toFloat(), 13.0f);
         g.setColour (colours::text);
         g.setFont (fonts::mono (12.0f));
         g.drawText (juce::String (number), circle, juce::Justification::centred);
@@ -517,32 +552,41 @@ void GuitarSetup::paint (juce::Graphics& g)
                           inputCard.reduced (20, 60), juce::Justification::topLeft, 3, 1.0f);
     }
 
-    // Barra del livello, con la zona giusta
-    const auto bar = barArea.toFloat();
-    const auto xFor = [bar] (float db) { return bar.getX() + bar.getWidth() * juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f); };
+    // Livello a puntini: le zone si vedono anche a corda ferma
+    const auto bar = barArea.toFloat().reduced (8.0f, 0.0f);
+    const auto proportionFor = [] (float db) { return juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f); };
+    const auto xFor = [bar, proportionFor] (float db) { return bar.getX() + bar.getWidth() * proportionFor (db); };
     const float good = -18.0f;
-    g.setColour (colours::background);
-    g.fillRoundedRectangle (bar, 6.0f);
-    g.setColour (colours::play.withAlpha (0.25f));
-    g.fillRect (juce::Rectangle<float>::leftTopRightBottom (xFor (good), bar.getY(), xFor (guitarlevel::high), bar.getBottom()));
-    g.setColour (colours::record.withAlpha (0.3f));
-    g.fillRect (juce::Rectangle<float>::leftTopRightBottom (xFor (guitarlevel::high), bar.getY(), bar.getRight(), bar.getBottom()));
-    g.setColour (level.getLevel() > guitarlevel::high ? colours::record : colours::play);
-    g.fillRect (juce::Rectangle<float>::leftTopRightBottom (bar.getX(), bar.getCentreY() - 5.0f, xFor (level.getLevel()), bar.getCentreY() + 5.0f));
+    surface::display (g, barArea.toFloat(), 6.0f);
+    dots::Grid grid (g, bar, 6.0f);
+    const auto columnFor = [&grid, proportionFor] (float db) { return juce::roundToInt ((float) grid.columns * proportionFor (db)); };
+    const std::pair<int, juce::Colour> zones[] = { { columnFor (good), colours::displayDim }, { columnFor (guitarlevel::high), theme::lit (colours::play) },
+                                                   { grid.columns, theme::lit (colours::record) } };
+    const int litColumns = columnFor (level.getLevel());
+    int from = 0;
+
+    for (auto& [to, colour] : zones)
+    {
+        grid.add (from, 0, to - from, grid.rows);
+        grid.fill (colour.withAlpha (0.28f));
+        grid.add (from, 0, juce::jmin (to, litColumns) - from, grid.rows);
+        grid.fill (colour);
+        from = to;
+    }
 
     if (peak > -59.0f)
     {
-        g.setColour (colours::text);
-        g.fillRect (xFor (peak) - 1.0f, bar.getY(), 2.0f, bar.getHeight());
+        grid.add (juce::jmin (columnFor (peak), grid.columns - 1), 0, 1, grid.rows);
+        grid.fill (colours::displayText);
     }
 
     g.setFont (fonts::ui (12.0f));
     const auto labels = barArea.translated (0, barArea.getHeight() + 4).withHeight (18);
     g.setColour (colours::textMid);
     g.drawText ("Basso", labels, juce::Justification::centredLeft);
-    g.setColour (colours::play);
+    g.setColour (theme::readable (colours::play));
     g.drawText ("Giusto", labels.withLeft ((int) xFor (good)), juce::Justification::centredLeft);
-    g.setColour (colours::record);
+    g.setColour (theme::readable (colours::record));
     g.drawText ("Troppo", labels.withLeft ((int) xFor (guitarlevel::high)).withWidth (60), juce::Justification::centredLeft);
 
     auto label = trimLabel;
@@ -640,14 +684,13 @@ public:
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
         const auto r = getLocalBounds();
-        g.setColour (over || down ? colours::record.brighter (0.12f) : colours::record);
-        g.fillRoundedRectangle (r.toFloat(), 11.0f);
+        surface::raised (g, r.toFloat(), (float) r.getHeight() * 0.5f, over, down, colours::record);
         g.setColour (theme::textOn (colours::record));
         const juce::String label = getToggleState() ? "Ferma" : "Registra";
-        const auto font = fonts::ui (15.0f, fonts::Weight::semibold);
+        const auto font = fonts::ui (13.0f, fonts::Weight::semibold);
         const int w = (int) juce::GlyphArrangement::getStringWidth (font, label) + 4;
-        auto c = r.withSizeKeepingCentre (w + 24, r.getHeight());
-        const auto symbol = c.removeFromLeft (14).withSizeKeepingCentre (13, 13).toFloat();
+        auto c = r.withSizeKeepingCentre (w + 19, r.getHeight());
+        const auto symbol = c.removeFromLeft (11).withSizeKeepingCentre (10, 10).toFloat();
 
         if (getToggleState())
             g.fillRoundedRectangle (symbol, 2.5f);
@@ -655,28 +698,17 @@ public:
             g.fillEllipse (symbol);
 
         g.setFont (font);
-        g.drawText (label, c.withTrimmedLeft (10), juce::Justification::centredLeft, false);
+        g.drawText (label, c.withTrimmedLeft (8), juce::Justification::centredLeft, false);
     }
 };
 
-/** Una scritta che si puo' cliccare. */
-class GuitarRecordBar::TextButton final : public juce::Button
+/** L'onda di una traccia: la presa in corso, o quella scelta. Un clic porta li' la testina. */
+class GuitarRecordBar::Lane final : public juce::Component,
+                                    public juce::SettableTooltipClient
 {
 public:
-    TextButton() : juce::Button ({}) {}
+    Lane()          { setTooltip ("Clic per ripartire da quel punto"); }
 
-    void paintButton (juce::Graphics& g, bool over, bool) override
-    {
-        g.setColour (over ? colours::text : colours::textDim);
-        g.setFont (fonts::ui (11.5f));
-        g.drawText (getButtonText(), getLocalBounds(), juce::Justification::centredLeft, true);
-    }
-};
-
-/** L'onda di una traccia: la presa in corso, o l'ultima fatta. */
-class GuitarRecordBar::Lane final : public juce::Component
-{
-public:
     void set (te::AudioTrack* t, recording::Recorder* r)
     {
         track = t;
@@ -695,27 +727,24 @@ public:
             repaint();
     }
 
-    void refresh()
+    void refresh (te::EditItemID wanted)
     {
         const bool live = track != nullptr && recorder != nullptr && recorder->getLiveTake (*track) != nullptr;
-        te::WaveAudioClip* last = nullptr;
 
-        if (track != nullptr && ! live)
-            for (auto c : track->getClips())
-                if (auto w = dynamic_cast<te::WaveAudioClip*> (c); w != nullptr && (last == nullptr || w->itemID.getRawID() > last->itemID.getRawID()))
-                    last = w;
+        if (live)
+            wanted = {};
 
-        const auto id = last != nullptr ? last->itemID : te::EditItemID();
-
-        if (id != clip)
+        if (wanted != clip)
         {
-            clip = id;
-            thumbnail = last != nullptr ? std::make_unique<te::SmartThumbnail> (last->edit.engine, te::AudioFile (last->edit.engine, last->getOriginalFile()), *this, &last->edit)
-                                        : nullptr;
+            clip = wanted;
+            auto w = getClip();
+            thumbnail = w != nullptr ? std::make_unique<te::SmartThumbnail> (w->edit.engine, te::AudioFile (w->edit.engine, w->getOriginalFile()), *this, &w->edit) : nullptr;
             repaint();
         }
 
-        if (live || std::exchange (wasLive, live) != live)
+        const int column = playedColumn();
+
+        if (live || std::exchange (wasLive, live) != live || std::exchange (shownColumn, column) != column)
             repaint();
 
         wasLive = live;
@@ -724,52 +753,139 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto area = getLocalBounds().toFloat();
-        g.setColour (colours::background.withMultipliedAlpha (used ? 1.0f : 0.5f));
-        g.fillRoundedRectangle (area, 6.0f);
+        surface::display (g, area, 5.0f);
+        const auto wave = area.reduced (5.0f, 3.0f);
+        const auto colour = track != nullptr ? theme::lit (track->getColour()).withMultipliedAlpha (used ? 1.0f : 0.4f) : colours::dotOff;
 
-        if (track == nullptr)
-            return;
-
-        const auto colour = track->getColour();
-        auto wave = area.reduced (4.0f, 3.0f);
-
-        if (auto take = recorder != nullptr ? recorder->getLiveTake (*track) : nullptr)
+        if (auto take = track != nullptr && recorder != nullptr ? recorder->getLiveTake (*track) : nullptr; take != nullptr && take->audio != nullptr)
         {
             // La finestra raddoppia ogni volta che la presa la riempie
-            const auto now = juce::jmax (take->start, track->edit.getTransport().getPosition());
-            const double length = (now - take->start).inSeconds();
+            const double length = juce::jmax (0.0, (track->edit.getTransport().getPosition() - take->start).inSeconds());
             double window = 10.0;
 
             while (length > window)
                 window *= 2.0;
 
-            const auto filled = wave.withWidth (wave.getWidth() * (float) (length / window));
-            recordingui::drawLiveTake (g, *take, filled, now, [] (te::TimePosition) { return 0.0f; }, colour);
-            g.setColour (colours::record);
-            g.fillRect (filled.getRight(), area.getY(), 1.5f, area.getHeight());
+            dots::wave (g, wave, pitch, colour, [&] (float x0, float x1)
+            {
+                return (double) x0 * window < length ? peakOf (*take->audio->thumb, (double) x0 * window, juce::jmin (length, (double) x1 * window)) : 0.0f;
+            }, (float) (length / window));
+            g.setColour (theme::lit (colours::record));
+            g.fillRect (wave.getX() + wave.getWidth() * (float) (length / window), area.getY() + 2.0f, 1.5f, area.getHeight() - 4.0f);
+            return;
         }
-        else if (auto c = thumbnail != nullptr ? dynamic_cast<te::AudioClipBase*> (te::findClipForID (track->edit, clip)) : nullptr)
+
+        auto c = thumbnail != nullptr ? getClip() : nullptr;
+
+        if (c == nullptr || thumbnail->getTotalLength() <= 0.0)
         {
-            drawWarpedWaveform (g, *thumbnail, *c, wave, colour.withAlpha (used ? 0.8f : 0.35f));
+            dots::background (g, wave, pitch);
+
+            if (used)
+            {
+                g.setColour (colours::displayDim);
+                g.setFont (fonts::ui (11.5f));
+                g.drawText (emptyText, wave, juce::Justification::centred, true);
+            }
+
+            return;
+        }
+
+        const double length = c->getPosition().getLength().inSeconds(), ratio = c->getSpeedRatio(), offset = c->getPosition().getOffset().inSeconds();
+        const auto level = [&] (double x0, double x1) { return peakOf (*thumbnail, (offset + x0 * length) * ratio, (offset + x1 * length) * ratio); };
+
+        // Una chitarra pulita e' piano: si riempie comunque il display
+        const float gain = 0.95f / juce::jmax (0.08f, level (0.0, 1.0));
+        const int column = playedColumn();
+        dots::wave (g, wave, pitch, colour, [&] (float x0, float x1) { return juce::jmin (1.0f, level (x0, x1) * gain); },
+                    column < 0 ? 1.0f : (float) column * pitch / wave.getWidth());
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (auto c = getClip(); c != nullptr && ! wasLive)
+        {
+            const auto wave = getLocalBounds().toFloat().reduced (5.0f, 3.0f);
+            const auto position = c->getPosition();
+            c->edit.getTransport().setPosition (position.getStart() + position.getLength() * juce::jlimit (0.0, 1.0, (double) ((e.position.x - wave.getX()) / wave.getWidth())));
         }
     }
 
+    juce::String emptyText;
+
 private:
+    static constexpr float pitch = 3.0f;
+
+    template <typename Thumbnail>
+    static float peakOf (Thumbnail& t, double from, double to)
+    {
+        float peak = 0.0f;
+
+        for (int channel = 0; channel < juce::jmin (2, t.getNumChannels()); ++channel)
+        {
+            float low = 0.0f, high = 0.0f;
+            t.getApproximateMinMax (from, to, channel, low, high);
+            peak = juce::jmax (peak, -low, high);
+        }
+
+        return peak;
+    }
+
+    te::WaveAudioClip* getClip() const
+    {
+        return track != nullptr && clip.isValid() ? dynamic_cast<te::WaveAudioClip*> (te::findClipForID (track->edit, clip)) : nullptr;
+    }
+
+    /** Fin dove si e' ascoltato, in colonne; -1 se non sta suonando questa presa. */
+    int playedColumn() const
+    {
+        auto c = getClip();
+
+        if (c == nullptr || ! c->edit.getTransport().isPlaying())
+            return -1;
+
+        const auto position = c->getPosition();
+        const double x = (c->edit.getTransport().getPosition() - position.getStart()).inSeconds() / juce::jmax (0.001, position.getLength().inSeconds());
+        return x < 0.0 || x > 1.0 ? -1 : (int) (x * (double) (getWidth() - 10) / pitch);
+    }
+
     te::AudioTrack* track = nullptr;
     recording::Recorder* recorder = nullptr;
     te::EditItemID clip;
     std::unique_ptr<te::SmartThumbnail> thumbnail;
     bool wasLive = false, used = true;
+    int shownColumn = -1;
 };
 
 //==============================================================================
 GuitarRecordBar::GuitarRecordBar (te::Engine& e)
-    : engine (e), button (std::make_unique<RecordButton>()), di (std::make_unique<Lane>()), sound (std::make_unique<Lane>()),
-      countInButton (std::make_unique<TextButton>())
+    : engine (e), button (std::make_unique<RecordButton>()), di (std::make_unique<Lane>()), sound (std::make_unique<Lane>())
 {
     button->onClick = [this] { toggle(); };
-    countInButton->onClick = [this] { showCountInMenu(); };
-    countInButton->setTooltip ("Battute contate dal metronomo prima di registrare");
+    di->emptyText = "Premi Registra: qui compare la chitarra pulita";
+    sound->emptyText = juce::String::fromUTF8 ("E qui il suono con ampli ed effetti");
+
+    countInButton.setBaseColour (colours::panelLight);
+    countInButton.setIcon (icons::metronome());
+    countInButton.setTooltip ("Battute contate dal metronomo prima di registrare");
+    countInButton.onClick = [this] { showCountInMenu(); };
+
+    replayButton.setBaseColour (colours::panelLight);
+    replayButton.setIcon (icons::play());
+    replayButton.setTooltip ("Riascolta questa presa dall'inizio");
+    replayButton.onClick = [this] { replay(); };
+
+    for (auto* b : { &previousTake, &nextTake })
+    {
+        b->setDrawsBackground (true);
+        b->onClick = [this, step = b == &previousTake ? -1 : 1]
+        {
+            chosen = juce::jlimit (0, juce::jmax (0, (int) takes.size() - 1), chosen + step);
+            refresh();
+            repaint();
+        };
+        addAndMakeVisible (b);
+    }
 
     const char* tips[] = { "Registra solo la chitarra pulita: il suono si potra' cambiare anche dopo",
                            "Registra la chitarra pulita e, su una traccia a parte, il suono di adesso",
@@ -778,7 +894,7 @@ GuitarRecordBar::GuitarRecordBar (te::Engine& e)
     for (int i = 0; i < 3; ++i)
     {
         modes[i].setTooltip (tips[i]);
-        modes[i].setOnColours (colours::outline, colours::text);
+        modes[i].setOnColours (colours::panelLight, colours::text);
         modes[i].onClick = [this, i]
         {
             if (track == nullptr || recorder == nullptr || recording)
@@ -790,7 +906,7 @@ GuitarRecordBar::GuitarRecordBar (te::Engine& e)
         addAndMakeVisible (modes[i]);
     }
 
-    for (auto c : std::initializer_list<juce::Component*> { button.get(), di.get(), sound.get(), countInButton.get() })
+    for (auto c : std::initializer_list<juce::Component*> { button.get(), di.get(), sound.get(), &countInButton, &replayButton })
         addAndMakeVisible (c);
 }
 
@@ -800,6 +916,8 @@ void GuitarRecordBar::setTrack (te::AudioTrack* t, recording::Recorder* r)
 {
     track = t;
     recorder = r;
+    takes.clear();
+    chosen = 0;
     di->set (t, r);
     sound->set (nullptr, r);
     refresh();
@@ -820,8 +938,77 @@ void GuitarRecordBar::toggle()
         else if (r.wasOk() && safe->onStatus != nullptr)
             safe->onStatus (safe->track != nullptr && safe->track->edit.getTransport().isRecording()
                                 ? juce::String ("Registrazione in corso")
-                                : juce::String ("Presa registrata: premi Play per riascoltarla"));
+                                : juce::String ("Presa registrata: premi Riascolta per sentirla"));
     });
+}
+
+void GuitarRecordBar::replay()
+{
+    if (track == nullptr || recording || ! juce::isPositiveAndBelow (chosen, (int) takes.size()))
+        return;
+
+    auto& transport = track->edit.getTransport();
+
+    if (std::exchange (replaying, false) && transport.isPlaying())
+        return transport.stop (false, false);
+
+    transport.setPosition (takes[(size_t) chosen].start);
+    transport.play (false);
+    replaying = true;
+}
+
+/** Il riascolto finisce con la presa: non prosegue nel resto del brano. */
+void GuitarRecordBar::updateReplay (const te::Clip* shown)
+{
+    auto& transport = track->edit.getTransport();
+
+    if (recording || shown == nullptr || ! transport.isPlaying())
+        replaying = false;
+    else if (replaying && transport.getPosition() >= shown->getPosition().getEnd())
+    {
+        replaying = false;
+        transport.stop (false, false);
+        transport.setPosition (shown->getPosition().getStart());
+    }
+
+    replayButton.setIcon (replaying ? icons::stop() : icons::play());
+    replayButton.setButtonText (replayButton.getWidth() < 60 ? "" : replaying ? "Ferma" : "Riascolta");
+}
+
+/** Una presa e' la clip pulita, quella col suono, o tutte e due se partono insieme. */
+void GuitarRecordBar::findTakes (te::AudioTrack* soundTrack)
+{
+    std::vector<Take> found;
+
+    for (auto c : track->getClips())
+        if (dynamic_cast<te::WaveAudioClip*> (c) != nullptr)
+            found.push_back ({ c->getPosition().getStart(), c->itemID, {} });
+
+    if (soundTrack != nullptr)
+        for (auto c : soundTrack->getClips())
+        {
+            if (dynamic_cast<te::WaveAudioClip*> (c) == nullptr)
+                continue;
+
+            const auto start = c->getPosition().getStart();
+            auto same = std::find_if (found.begin(), found.end(), [start] (const Take& t)
+            {
+                return ! t.sound.isValid() && std::abs ((t.start - start).inSeconds()) < 0.05;
+            });
+
+            if (same != found.end())
+                same->sound = c->itemID;
+            else
+                found.push_back ({ start, {}, c->itemID });
+        }
+
+    // Nell'ordine in cui sono state fatte
+    std::sort (found.begin(), found.end(), [] (const Take& a, const Take& b) { return a.order() < b.order(); });
+
+    if (found.size() != takes.size())
+        chosen = juce::jmax (0, found.size() > takes.size() ? (int) found.size() - 1 : juce::jmin (chosen, (int) found.size() - 1));
+
+    takes = std::move (found);
 }
 
 juce::String GuitarRecordBar::countInText() const
@@ -831,14 +1018,14 @@ juce::String GuitarRecordBar::countInText() const
 
     switch (track->edit.getCountInMode())
     {
-        case te::Edit::CountIn::oneBar:     return "Conto alla rovescia: 1 battuta";
-        case te::Edit::CountIn::twoBar:     return "Conto alla rovescia: 2 battute";
-        case te::Edit::CountIn::oneBeat:    return "Conto alla rovescia: 1 movimento";
-        case te::Edit::CountIn::twoBeat:    return "Conto alla rovescia: 2 movimenti";
+        case te::Edit::CountIn::oneBar:     return "Attacco: 1 battuta";
+        case te::Edit::CountIn::twoBar:     return "Attacco: 2 battute";
+        case te::Edit::CountIn::oneBeat:    return "Attacco: 1 movimento";
+        case te::Edit::CountIn::twoBeat:    return "Attacco: 2 movimenti";
         case te::Edit::CountIn::none:       break;
     }
 
-    return "Senza conto alla rovescia";
+    return "Attacco: subito";
 }
 
 void GuitarRecordBar::showCountInMenu()
@@ -848,7 +1035,7 @@ void GuitarRecordBar::showCountInMenu()
 
     juce::PopupMenu m;
 
-    for (auto [name, mode] : { std::pair { "Nessuno", te::Edit::CountIn::none }, { "1 battuta", te::Edit::CountIn::oneBar }, { "2 battute", te::Edit::CountIn::twoBar } })
+    for (auto [name, mode] : { std::pair { "Subito", te::Edit::CountIn::none }, { "Dopo 1 battuta", te::Edit::CountIn::oneBar }, { "Dopo 2 battute", te::Edit::CountIn::twoBar } })
         m.addItem (name, true, track->edit.getCountInMode() == mode, [safe = juce::Component::SafePointer (this), mode = mode]
         {
             if (safe != nullptr && safe->track != nullptr)
@@ -858,7 +1045,7 @@ void GuitarRecordBar::showCountInMenu()
             }
         });
 
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (countInButton.get()));
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (countInButton));
 }
 
 void GuitarRecordBar::refresh()
@@ -868,38 +1055,56 @@ void GuitarRecordBar::refresh()
 
     const auto mode = guitar::getRecordMode (*track);
     auto soundTrack = guitar::findSoundTrack (*track);
+    const bool now = track->edit.getTransport().isRecording();
+
+    if (! now)
+        findTakes (soundTrack);
+
+    const auto shownTake = juce::isPositiveAndBelow (chosen, (int) takes.size()) ? takes[(size_t) chosen] : Take();
     sound->set (soundTrack, recorder);
-    di->setUsed (mode != guitar::RecordMode::sound);
-    sound->setUsed (mode != guitar::RecordMode::di);
-    di->refresh();
-    sound->refresh();
+    di->setUsed (shownTake.di.isValid() || (takes.empty() && mode != guitar::RecordMode::sound) || now);
+    sound->setUsed (shownTake.sound.isValid() || (takes.empty() && mode != guitar::RecordMode::di) || now);
+    di->refresh (shownTake.di);
+    sound->refresh (shownTake.sound);
 
     for (int i = 0; i < 3; ++i)
         modes[i].setToggleState (i == (int) mode, juce::dontSendNotification);
 
-    const bool now = track->edit.getTransport().isRecording();
     button->setToggleState (now, juce::dontSendNotification);
 
     auto main = mode == guitar::RecordMode::sound ? soundTrack : track;
     auto take = main != nullptr ? recorder->getLiveTake (*main) : nullptr;
     double seconds = 0.0;
-    juce::String note;
+    juce::String note = takes.empty() ? juce::String ("Nessuna presa") : "Presa " + juce::String (chosen + 1) + " di " + juce::String (takes.size());
 
-    if (now && take != nullptr)
+    const auto shownClip = te::findClipForID (track->edit, shownTake.di.isValid() ? shownTake.di : shownTake.sound);
+    updateReplay (shownClip);
+
+    if (now)
     {
-        seconds = (track->edit.getTransport().getPosition() - take->start).inSeconds();
-        note = seconds < 0.0 ? juce::String ("Conto alla rovescia...") : "Presa " + juce::String (main->getClips().size() + 1) + " in corso";
+        if (take != nullptr)
+            seconds = (track->edit.getTransport().getPosition() - take->start).inSeconds();
+
+        note = seconds < 0.0 ? juce::String ("Conto alla rovescia...") : "Presa " + juce::String (takes.size() + 1) + " in corso";
         seconds = juce::jmax (0.0, seconds);
+    }
+    else if (shownClip != nullptr)
+    {
+        // Ferma, la durata della presa scelta
+        seconds = shownClip->getPosition().getLength().inSeconds();
     }
 
     const auto text = juce::String::formatted ("%02d:%04.1f", (int) (seconds / 60.0), std::floor (std::fmod (seconds, 60.0) * 10.0) / 10.0);
+    previousTake.setEnabled (! now && chosen > 0);
+    nextTake.setEnabled (! now && chosen + 1 < (int) takes.size());
+    replayButton.setEnabled (! now && ! takes.empty());
 
     if (text != timeText || note != noteText || now != recording)
     {
         timeText = text;
         noteText = note;
         recording = now;
-        countInButton->setVisible (! now);
+        countInButton.setEnabled (! now);
 
         for (auto& m : modes)
             m.setEnabled (! now);
@@ -907,80 +1112,69 @@ void GuitarRecordBar::refresh()
         repaint();
     }
 
-    countInButton->setButtonText (countInText());
+    countInButton.setButtonText (countInText());
 }
 
 void GuitarRecordBar::paint (juce::Graphics& g)
 {
-    drawCard (g, getLocalBounds(), colours::panel);
-    g.setColour (recording ? colours::record : colours::text);
-    g.setFont (fonts::mono (19.0f));
-    g.drawText (timeText, timeArea, juce::Justification::centredLeft);
-    g.setColour (colours::textDim);
-    g.setFont (fonts::ui (11.5f));
-
-    if (recording)
-        g.drawText (noteText, noteArea, juce::Justification::centredLeft);
+    surface::panel (g, getLocalBounds().toFloat(), 12.0f);
+    surface::display (g, timeArea.toFloat(), 7.0f);
+    dots::text (g, timeText, timeArea.toFloat(), 2.0f, recording ? theme::lit (colours::record) : colours::displayText, juce::Justification::centred);
+    g.setColour (recording ? theme::readable (colours::record) : takes.empty() ? colours::textDim : colours::text);
+    g.setFont (fonts::ui (12.0f, fonts::Weight::medium));
+    g.drawText (noteText, noteArea, juce::Justification::centred, true);
 
     if (track == nullptr)
         return;
 
-    const auto label = [&g] (juce::Rectangle<int> r, juce::Colour c, const juce::String& a, const juce::String& b, bool used)
+    const auto label = [&g] (juce::Rectangle<int> r, juce::Colour c, const juce::String& name, bool used)
     {
-        if (r.isEmpty())
-            return;
-
-        const float alpha = used ? 1.0f : 0.4f;
-        g.setColour (c.withMultipliedAlpha (alpha));
-        g.fillRoundedRectangle (r.removeFromLeft (8).withSizeKeepingCentre (8, 8).toFloat(), 2.0f);
-        r.removeFromLeft (8);
-        const auto font = fonts::ui (12.0f);
-        const int w = (int) juce::GlyphArrangement::getStringWidth (font, a) + 5;
-        g.setFont (font);
-        g.setColour (colours::text.withMultipliedAlpha (alpha));
-        g.drawText (a, r.removeFromLeft (w), juce::Justification::centredLeft, true);
-        g.setColour (colours::textDim.withMultipliedAlpha (alpha));
-        g.drawText (b, r, juce::Justification::centredLeft, true);
+        surface::led (g, r.removeFromLeft (8).toFloat().getCentre(), 7.0f, theme::readable (c), used);
+        g.setFont (fonts::ui (12.0f, fonts::Weight::semibold));
+        g.setColour (used ? colours::text : colours::textDim);
+        g.drawText (name, r.withTrimmedLeft (7), juce::Justification::centredLeft, true);
     };
 
+    // Le spie dicono cosa si registra adesso
     const auto mode = guitar::getRecordMode (*track);
-    label (diLabel, track->getColour(), "Chitarra", "DI", mode != guitar::RecordMode::sound);
-    label (soundLabel, colours::accent, "Chitarra", "suono", mode != guitar::RecordMode::di);
-
-    g.setColour (colours::textMid);
-    g.setFont (fonts::ui (12.0f));
-    g.drawText ("Cosa registrare", modeLabel, juce::Justification::centredLeft);
-    g.setColour (colours::panelLight);
-    g.fillRoundedRectangle (modeArea.toFloat(), 9.0f);
+    label (diLabel, track->getColour(), "DI", mode != guitar::RecordMode::sound);
+    label (soundLabel, colours::accent, "Suono", mode != guitar::RecordMode::di);
+    surface::well (g, modeArea.toFloat(), 8.0f);
 }
 
 void GuitarRecordBar::resized()
 {
-    auto r = getLocalBounds().reduced (16, 10);
-    button->setBounds (r.removeFromLeft (juce::jlimit (112, 150, r.getWidth() / 8)).withSizeKeepingCentre (juce::jlimit (112, 150, r.getWidth() / 8), juce::jmin (56, r.getHeight())));
-    r.removeFromLeft (18);
+    auto r = getLocalBounds().withTrimmedBottom (2).reduced (12, 9);
+    const bool wide = r.getWidth() >= 940;
+    auto top = r.removeFromTop (juce::jlimit (30, 34, r.getHeight() * 3 / 10));
+    r.removeFromTop (6);
 
-    auto time = r.removeFromLeft (172).withSizeKeepingCentre (172, 46);
-    timeArea = time.removeFromTop (25);
-    noteArea = time;
-    countInButton->setBounds (time);
-    r.removeFromLeft (14);
+    button->setBounds (top.removeFromLeft (112));
+    top.removeFromLeft (10);
+    timeArea = top.removeFromLeft (96);
+    top.removeFromLeft (10);
 
-    auto right = r.removeFromRight (250).withSizeKeepingCentre (250, 60);
-    modeLabel = right.removeFromTop (22);
-    right.removeFromTop (4);
-    modeArea = right;
+    const auto small = [&top] (int width) { return top.removeFromLeft (width).withSizeKeepingCentre (width, 28); };
+    previousTake.setBounds (small (28));
+    noteArea = top.removeFromLeft (wide ? 132 : 96);
+    nextTake.setBounds (small (28));
+    top.removeFromLeft (8);
+    replayButton.setBounds (small (wide ? 102 : 32));
+
+    countInButton.setBounds (top.removeFromRight (wide ? 158 : 146).withSizeKeepingCentre (wide ? 158 : 146, 28));
+    top.removeFromRight (10);
+    const int modesWidth = juce::jmin (246, top.getWidth() - 10);
+    modeArea = top.removeFromRight (modesWidth).withSizeKeepingCentre (modesWidth, 32);
     auto m = modeArea.reduced (3);
 
     for (int i = 0; i < 3; ++i)
-        modes[i].setBounds (m.removeFromLeft (i == 0 ? 70 : 87));
+        modes[i].setBounds (m.removeFromLeft (i == 0 ? m.getWidth() * 29 / 100 : m.getWidth() / (3 - i)));
 
-    r.removeFromRight (18);
-    auto top = r.removeFromTop ((r.getHeight() - 8) / 2);
-    r.removeFromTop (8);
-    diLabel = top.removeFromLeft (124);
-    soundLabel = r.removeFromLeft (124);
-    di->setBounds (top);
+    auto first = r.removeFromTop ((r.getHeight() - 5) / 2);
+    r.removeFromTop (5);
+    diLabel = first.removeFromLeft (62);
+    soundLabel = r.removeFromLeft (62);
+    di->setBounds (first);
     sound->setBounds (r);
 }
 

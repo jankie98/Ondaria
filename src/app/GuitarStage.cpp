@@ -5,6 +5,8 @@
 */
 
 #include "GuitarStage.h"
+#include "Dots.h"
+#include "Surface.h"
 #include "devices/AmpDevices.h"
 #include "session/ParameterEdit.h"
 
@@ -82,11 +84,11 @@ public:
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
         const bool on = getToggleState();
-        g.setColour (name.isEmpty() ? colours::panel.withAlpha (0.4f) : on ? colour : over || down ? colours::panelLight : colours::panel);
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 14.0f);
 
         if (name.isEmpty())
-            return;
+            return surface::well (g, getLocalBounds().toFloat(), 14.0f);
+
+        surface::raised (g, getLocalBounds().toFloat(), 14.0f, over, down, on ? colour : juce::Colour());
 
         auto r = getLocalBounds().reduced (22, 14);
         g.setFont (fonts::mono (13.0f));
@@ -113,17 +115,17 @@ class GuitarLive::EffectButton final : public juce::Button
 public:
     EffectButton (const juce::String& label, te::Plugin* p) : juce::Button (label), plugin (p) { setWantsKeyboardFocus (false); }
 
-    void paintButton (juce::Graphics& g, bool over, bool) override
+    void paintButton (juce::Graphics& g, bool over, bool down) override
     {
         const bool on = getToggleState();
-        const auto r = getLocalBounds().toFloat().reduced (1.0f);
-        g.setColour (on ? colour.withAlpha (0.16f) : over ? colours::panelLight : colours::background);
-        g.fillRoundedRectangle (r, 12.0f);
-        g.setColour (on ? colour : colours::outline);
-        g.drawRoundedRectangle (r, 12.0f, 2.0f);
+        const auto r = getLocalBounds().toFloat();
+        surface::raised (g, r, 12.0f, over, down);
+
+        if (on)
+            surface::ring (g, r.withTrimmedBottom (1.5f), 12.0f, theme::readable (colour), 2.0f);
+
         auto c = getLocalBounds().withSizeKeepingCentre (getWidth() - 12, 58);
-        g.setColour (on ? colour : colours::outline.brighter (0.2f));
-        g.fillEllipse (c.removeFromTop (18).withSizeKeepingCentre (16, 16).toFloat());
+        surface::led (g, c.removeFromTop (18).toFloat().getCentre(), 15.0f, theme::readable (colour), on);
         g.setColour (on ? colours::text : colours::textMid);
         g.setFont (fonts::ui (17.0f, fonts::Weight::medium));
         g.drawFittedText (getName(), c.withTrimmedTop (8), juce::Justification::centred, 1, 0.8f);
@@ -154,10 +156,13 @@ public:
         shown = param->getCurrentNormalisedValue();
         juce::Path clip;
         clip.addRoundedRectangle (getLocalBounds().toFloat(), 12.0f);
+        surface::well (g, getLocalBounds().toFloat(), 12.0f);
         g.reduceClipRegion (clip);
-        g.fillAll (colours::background);
-        g.setColour (colour);
-        g.fillRect (getLocalBounds().toFloat().withTop ((float) getHeight() * (1.0f - shown)));
+        const auto lit = getLocalBounds().toFloat().withTop ((float) getHeight() * (1.0f - shown));
+        g.setGradientFill (juce::ColourGradient::horizontal (colour.brighter (0.12f), 0.0f, colour.darker (0.12f), (float) getWidth()));
+        g.fillRect (lit);
+        g.setColour (juce::Colours::white.withAlpha (0.5f));
+        g.fillRect (lit.withHeight (2.0f));
     }
 
     void mouseDown (const juce::MouseEvent&) override
@@ -199,7 +204,7 @@ private:
 //==============================================================================
 GuitarLive::GuitarLive (GuitarRemote& r)
     : remote (r), closeButton (juce::String::fromUTF8 ("Esci dalla modalit\xc3\xa0 live (Esc)"), icons::close()),
-      previousPage ("Suoni precedenti", icons::chevron (-1)), nextPage ("Altri suoni", icons::chevron (1))
+      previousPage ("Preset precedenti", icons::chevron (-1)), nextPage ("Altri preset", icons::chevron (1))
 {
     setOpaque (true);
     setWantsKeyboardFocus (true);
@@ -338,7 +343,7 @@ void GuitarLive::refresh()
         page = index / padsPerPage;
 
     showPage (page);
-    const auto text = index >= 0 ? "Suono " + juce::String (index + 1) + " di " + juce::String (sounds.size()) : juce::String ("Suono non salvato");
+    const auto text = index >= 0 ? "Preset " + juce::String (index + 1) + " di " + juce::String (sounds.size()) : juce::String ("Preset non salvato");
 
     if (current != soundName || text != position)
     {
@@ -384,16 +389,21 @@ void GuitarLive::refresh()
 void GuitarLive::paint (juce::Graphics& g)
 {
     g.fillAll (colours::background);
-    auto r = titleArea;
-    g.setColour (message.isNotEmpty() ? colours::warning : colours::textMid);
-    g.setFont (fonts::ui (16.0f));
-    g.drawFittedText (message.isNotEmpty() ? message : position, r.removeFromTop (24), juce::Justification::centredLeft, 1, 0.7f);
-    g.setColour (colours::text);
-    g.setFont (fonts::ui (juce::jmin (52.0f, (float) r.getHeight() * 0.8f), fonts::Weight::semibold));
-    g.drawFittedText (soundName, r, juce::Justification::centredLeft, 1, 0.6f);
 
-    g.setColour (colours::panel);
-    g.fillRoundedRectangle (volumeArea.toFloat(), 14.0f);
+    // Il preset sul display grande: si legge da lontano, e i messaggi escono li' sotto
+    surface::display (g, titleArea.toFloat(), 12.0f);
+    auto r = titleArea.reduced (20, 10);
+    g.setColour (message.isNotEmpty() ? theme::lit (colours::warning) : colours::displayDim);
+    g.setFont (fonts::ui (15.0f));
+    g.drawFittedText (message.isNotEmpty() ? message : position, r.removeFromBottom (22), juce::Justification::centredLeft, 1, 0.7f);
+    float pitch = juce::jmin (6.0f, (float) r.getHeight() / 8.5f);
+
+    while (pitch > 2.5f && dots::textWidth (soundName, pitch) > (float) r.getWidth())
+        pitch -= 0.5f;
+
+    dots::text (g, dots::fit (soundName, pitch, (float) r.getWidth()), r.toFloat(), pitch, juce::Colour (0xffffb765), juce::Justification::centredLeft, false);
+
+    surface::panel (g, volumeArea.toFloat(), 14.0f);
     g.setColour (colours::text);
     g.setFont (fonts::ui (16.0f, fonts::Weight::medium));
     g.drawText ("Volume", volumeArea.withHeight (54), juce::Justification::centred);
@@ -497,7 +507,7 @@ std::unique_ptr<juce::DocumentWindow> GuitarCompact::createWindow (GuitarRemote&
 }
 
 GuitarCompact::GuitarCompact (GuitarRemote& r)
-    : remote (r), previousButton ("Suono precedente", icons::chevron (-1)), nextButton ("Suono successivo", icons::chevron (1)),
+    : remote (r), previousButton ("Preset precedente", icons::chevron (-1)), nextButton ("Preset successivo", icons::chevron (1)),
       pinButton ("Resta sopra alle altre finestre", icons::pin()), liveButton (juce::String::fromUTF8 ("Modalit\xc3\xa0 live a schermo intero"), icons::expand())
 {
     setOpaque (true);
@@ -508,7 +518,6 @@ GuitarCompact::GuitarCompact (GuitarRemote& r)
     previousButton.onClick = [this] { remote.stepSound (-1); };
     nextButton.onClick = [this] { remote.stepSound (1); };
 
-    soundButton.setBaseColour (colours::panel);
     soundButton.onClick = [this]
     {
         auto track = remote.getGuitar();
@@ -548,7 +557,7 @@ GuitarCompact::GuitarCompact (GuitarRemote& r)
     recordButton.onClick = [this] { remote.record(); };
 
     listenButton.setBaseColour (colours::panelLight);
-    listenButton.setOnColours (colours::accent, colours::ink);
+    listenButton.setOnColours (colours::warning, colours::ink);
     listenButton.setTooltip (juce::String::fromUTF8 ("Senti la chitarra attraverso la catena. Con le casse accese pu\xc3\xb2 fischiare"));
     listenButton.onClick = [this]
     {
@@ -670,7 +679,7 @@ void GuitarCompact::refresh()
         tuner.refresh (track);
 
     if (ticks % 8 == 0)
-        soundButton.setButtonText (guitar::getSoundName (*track) + (guitar::isSoundModified (*track) ? " (modificato)" : ""));
+        soundButton.set (guitar::getSoundName (*track), guitar::isSoundModified (*track));
 
     listenButton.setToggleState (guitar::isListening (*track), juce::dontSendNotification);
     muteButton.setToggleState (isMuted (remote), juce::dontSendNotification);
@@ -680,8 +689,7 @@ void GuitarCompact::refresh()
 void GuitarCompact::paint (juce::Graphics& g)
 {
     g.fillAll (colours::background);
-    g.setColour (colours::panel);
-    g.fillRoundedRectangle (panelArea.toFloat(), 10.0f);
+    surface::panel (g, panelArea.toFloat(), 10.0f);
 
     if (message.isNotEmpty())
     {
@@ -690,15 +698,17 @@ void GuitarCompact::paint (juce::Graphics& g)
         g.drawFittedText (message, panelArea.reduced (56, 10), juce::Justification::centred, 3);
     }
 
-    const auto bar = inputArea.toFloat();
-    g.setColour (colours::panelLight);
-    g.fillRoundedRectangle (bar, 3.0f);
+    // Livello d'ingresso, a puntini come quello d'uscita
+    dots::Grid grid (g, inputArea.toFloat(), 6.0f);
+    grid.addAll();
+    grid.fill (colours::ledOff.withMultipliedAlpha (0.6f));
 
     if (input != nullptr)
     {
         const float level = input->getLevel();
-        g.setColour (level > guitarlevel::high ? colours::record : colours::play);
-        g.fillRoundedRectangle (bar.withTop (bar.getBottom() - bar.getHeight() * juce::jlimit (0.0f, 1.0f, (level + 60.0f) / 66.0f)), 3.0f);
+        const int lit = juce::roundToInt ((float) grid.rows * juce::jlimit (0.0f, 1.0f, (level + 60.0f) / 66.0f));
+        grid.add (0, grid.rows - lit, grid.columns, lit);
+        grid.fill (theme::readable (level > guitarlevel::high ? colours::record : colours::play));
     }
 }
 

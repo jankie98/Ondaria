@@ -433,6 +433,29 @@ void SonoraLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
     const float size = juce::jmin (area.getWidth(), area.getHeight());
     const auto bounds = area.withSizeKeepingCentre (size, size);
 
+    if (const auto& ink = s.getProperties()[hardwareKnob]; ! ink.isVoid())
+    {
+        const float dot = size > 44.0f ? 2.6f : 2.0f;
+        g.setColour (juce::Colour ((juce::uint32) (juce::int64) ink));
+
+        for (int i = 0; i <= 10; ++i)
+            g.fillEllipse (juce::Rectangle<float> (dot, dot).withCentre (bounds.getCentre().getPointOnCircumference (size * 0.5f - dot * 0.6f, startAngle + (float) i * 0.1f * (endAngle - startAngle))));
+
+        const auto cap = bounds.reduced (size * 0.13f);
+        const bool hot = s.isMouseOverOrDragging();
+        g.setColour (juce::Colours::black.withAlpha (0.4f));
+        g.fillEllipse (cap.translated (0.0f, size * 0.06f));
+        g.setGradientFill (juce::ColourGradient::vertical (juce::Colour (hot ? 0xff50545f : 0xff3f434c), cap.getY(), juce::Colour (0xff15161a), cap.getBottom()));
+        g.fillEllipse (cap);
+        g.setGradientFill (juce::ColourGradient::vertical (juce::Colours::white.withAlpha (0.28f), cap.getY(), juce::Colours::transparentWhite, cap.getCentreY()));
+        g.drawEllipse (cap.reduced (0.5f), 1.0f);
+
+        const float angle = startAngle + proportion * (endAngle - startAngle), radius = cap.getWidth() * 0.5f;
+        g.setColour (juce::Colour (0xfff4f5f6));
+        g.drawLine ({ cap.getCentre().getPointOnCircumference (radius * 0.36f, angle), cap.getCentre().getPointOnCircumference (radius * 0.88f, angle) }, juce::jmax (2.0f, radius * 0.14f));
+        return;
+    }
+
     // Gli slider bipolari (es. pan) partono dal centro.
     const auto declared = s.getProperties()[bipolarKnob];
     const bool bipolar = declared.isVoid() ? s.getMinimum() < 0.0 && s.getMaximum() > 0.0 : (bool) declared;
