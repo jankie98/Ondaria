@@ -15,6 +15,7 @@
 #include "RecordingUI.h"
 #include "Surface.h"
 #include "TrackUI.h"
+#include "session/GuitarRig.h"
 #include "session/Automation.h"
 #include "session/Names.h"
 #include "session/Session.h"
@@ -527,7 +528,7 @@ ArrangementView::HeaderParts ArrangementView::headerParts (int laneIndex) const
     p.tile = top.removeFromLeft (20).withSizeKeepingCentre (20, 20);
     p.name = top.withTrimmedLeft (8);
 
-    auto controls = r.withTrimmedBottom (7).withSizeKeepingCentre (r.getWidth(), 20);
+    auto controls = r.withTrimmedBottom (10).withSizeKeepingCentre (r.getWidth(), 20);
     p.mute = controls.removeFromLeft (22);
     controls.removeFromLeft (4);
     p.solo = controls.removeFromLeft (22);
@@ -587,14 +588,7 @@ void ArrangementView::drawHeader (juce::Graphics& g, te::AudioTrack& t, int lane
     const auto mouse = getMouseXYRelative();
     const auto over = [&] (juce::Rectangle<int> r) { return isMouseOver() && r.contains (mouse); };
 
-    surface::panel (g, header.toFloat());
-
-    if (selected)
-    {
-        g.setColour (theme::line (colour));
-        g.drawRoundedRectangle (header.toFloat().reduced (0.5f), metrics::radius, 1.0f);
-    }
-
+    trackui::drawHeader (g, header.toFloat(), colour, selected);
     trackui::drawTile (g, p.tile.toFloat(), t);
 
     // Il nome ha la precedenza: ingresso o tipo prendono lo spazio che resta
@@ -603,6 +597,9 @@ void ArrangementView::drawHeader (juce::Graphics& g, te::AudioTrack& t, int lane
     if (freeze::isFrozen (t))
         freezeui::drawSnowflake (g, name.removeFromRight (22).withSizeKeepingCentre (13, 13).toFloat(), freezeui::iceColour());
 
+    if (guitar::isHeard (t))
+        recordingui::drawMonitoring (g, name.removeFromRight (20).toFloat());
+
     const auto nameFont = fonts::ui (12.5f, fonts::Weight::medium), kindFont = fonts::ui (11.0f);
     const auto kind = t.playSlotClips.get() ? juce::String ("session") : trackui::describe (t);
     const int nameWidth = juce::GlyphArrangement::getStringWidthInt (nameFont, t.getName()) + 4;
@@ -610,7 +607,7 @@ void ArrangementView::drawHeader (juce::Graphics& g, te::AudioTrack& t, int lane
 
     if (nameWidth + 8 + juce::jmin (kindWidth, 44) <= name.getWidth())
     {
-        g.setColour (t.playSlotClips.get() ? colours::warning : colours::textDim);
+        g.setColour (t.playSlotClips.get() ? theme::readable (colours::warning) : colours::textMid);
         g.setFont (kindFont);
         g.drawText (kind, name.withTrimmedLeft (nameWidth + 8).withTrimmedRight (6), juce::Justification::centredRight, true);
     }
@@ -633,8 +630,7 @@ void ArrangementView::drawHeader (juce::Graphics& g, te::AudioTrack& t, int lane
     // Un ritorno non si registra
     if (recorder != nullptr && ! session::getReturnBus (t))
     {
-        const bool armed = recorder->isArmed (t);
-        recordingui::drawArmButton (g, p.arm.toFloat(), armed, armed && ! recording::isExplicitlyArmed (t), over (p.arm));
+        recordingui::drawArmButton (g, p.arm.toFloat(), recordingui::armStateOf (*recorder, t), over (p.arm));
     }
 
     drawVolume (g, p, t.getVolumePlugin(), colour);
@@ -1530,6 +1526,20 @@ void ArrangementView::drawClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<
     {
         g.setColour (colours::background.withAlpha (0.6f));
         g.fillRoundedRectangle (clipRect (c).toFloat(), 5.0f);
+
+        // Il nome resta leggibile, e il simbolo dice perche' la clip e' spenta
+        if (title.getWidth() >= 54)
+        {
+            g.setColour (colours::background.interpolatedWith (colour, 0.4f));
+            g.fillRoundedRectangle (title.toFloat(), 5.0f);
+            g.fillRect (title.withTrimmedTop (8));
+            auto name = title.reduced (6, 0);
+            icons::draw (g, icons::mute(), name.removeFromLeft (12).withSizeKeepingCentre (12, 12).toFloat(), colours::text);
+            name.removeFromLeft (5);
+            g.setColour (colours::text);
+            g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
+            g.drawText (c.getName(), name, juce::Justification::centredLeft, true);
+        }
     }
 
     if (isOnFrozenTrack (c))

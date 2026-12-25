@@ -74,6 +74,21 @@ inline Icon iconOf (tracktion::AudioTrack& t)
     return icons::keyboard();
 }
 
+/** Intestazione di una traccia. Quella scelta si vede da lontano: sfondo e bordo del suo colore. */
+inline void drawHeader (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, bool selected)
+{
+    surface::panel (g, r, metrics::radius);
+
+    if (! selected)
+        return;
+
+    const auto card = r.withTrimmedBottom (4.0f).reduced (1.5f, 0.0f);
+    g.setColour (colour.withAlpha (theme::current() == theme::Kind::light ? 0.34f : 0.26f));
+    g.fillRoundedRectangle (card, metrics::radius);
+    g.setColour (theme::fill (colour));
+    g.drawRoundedRectangle (card.reduced (1.0f), metrics::radius, 2.0f);
+}
+
 /** Tassello del colore della traccia con la sua icona. */
 inline void drawTile (juce::Graphics& g, juce::Rectangle<float> r, tracktion::AudioTrack& t)
 {

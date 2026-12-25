@@ -88,6 +88,7 @@ private:
     void updateSceneScroll();
     void showSelection();
     int mixerHeight() const;
+    int slotHeight() const;
     int knobsHeight() const;        ///< mandate e pan in cima al mixer, 0 se non ci stanno
     int spaceBesidesMixer() const;  ///< altezza che slot e mixer si dividono
     juce::PopupMenu returnMenu();

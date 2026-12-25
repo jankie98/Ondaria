@@ -1437,6 +1437,11 @@ void GuitarRecordBar::refresh()
 void GuitarRecordBar::paint (juce::Graphics& g)
 {
     surface::panel (g, getLocalBounds().toFloat(), 12.0f);
+
+    // Mentre registra lo dice tutta la barra, non solo il pulsante
+    if (recording)
+        surface::ring (g, getLocalBounds().toFloat().withTrimmedBottom (4.0f).reduced (1.5f, 0.5f), 12.0f, theme::fill (colours::record), 2.0f);
+
     surface::display (g, timeArea.toFloat(), 7.0f);
     dots::text (g, timeText, timeArea.toFloat(), 2.0f, recording ? theme::lit (colours::record) : colours::displayText, juce::Justification::centred);
     g.setColour (recording ? theme::readable (colours::record) : takes.empty() ? colours::textDim : colours::text);

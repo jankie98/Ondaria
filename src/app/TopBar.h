@@ -39,7 +39,7 @@ public:
     std::function<bool()> isRecording, canCapture;
 
     /** Dove finisce la prossima registrazione, scritto sul pulsante REC. */
-    std::function<juce::String()> getRecordTarget;
+    std::function<juce::String()> getRecordTarget, getRecordHint;
 
     void paint (juce::Graphics&) override;
     void resized() override;

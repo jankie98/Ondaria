@@ -5,6 +5,7 @@
 */
 
 #include "TopBar.h"
+#include "RecordingUI.h"
 #include "Dots.h"
 #include "Surface.h"
 #include "session/Automation.h"
@@ -36,7 +37,6 @@ public:
             return;
 
         setTitle ("Registra: " + t);
-        setTooltip ("Registra (F9). Destinazione: " + t);
         repaint();
     }
 
@@ -56,8 +56,9 @@ public:
         const auto s = text (target);
         const float width = juce::GlyphArrangement::getStringWidth (font(), s);
         auto content = r.withTrimmedBottom (1.0f).withSizeKeepingCentre (17.0f + width, r.getHeight());
-        g.setColour (colour);
+        g.setColour (colour.withMultipliedAlpha (on && ! recordingui::blinkOn() ? 0.35f : 1.0f));
         g.fillEllipse (content.removeFromLeft (10.0f).withSizeKeepingCentre (10.0f, 10.0f));
+        g.setColour (colour);
         g.setFont (font());
         g.drawText (s, content.withTrimmedLeft (7.0f).expanded (2.0f, 0.0f), juce::Justification::centredLeft, false);
     }
@@ -230,6 +231,12 @@ void TopBar::timerCallback()
 
         if (getRecordTarget != nullptr)
             recordButton->setTarget (getRecordTarget());
+
+        if (getRecordHint != nullptr)
+            recordButton->setTooltip (getRecordHint());
+
+        if (recording)
+            recordButton->repaint();        // il punto lampeggia
 
         // Si accende quando c'e' qualcosa di appena suonato da catturare
         captureButton.setToggleState (canCapture != nullptr && canCapture(), juce::dontSendNotification);

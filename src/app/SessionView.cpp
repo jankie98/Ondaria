@@ -17,6 +17,7 @@
 #include "Surface.h"
 #include "Theme.h"
 #include "Widgets.h"
+#include "session/GuitarRig.h"
 #include "session/Arrangement.h"
 #include "session/Chain.h"
 #include "session/ParameterEdit.h"
@@ -36,10 +37,11 @@ namespace
     constexpr int baseMixerHeight = 176;        // livello, fader, volume e pulsanti, senza manopole
     constexpr int smallMixerHeight = 128;
     constexpr int maxMixerHeight = 370;         // quando le scene lasciano posto, il fader si allunga
+    constexpr int maxExtraSlotHeight = 18;
     constexpr int knobRowHeight = 50;
     constexpr int knobsPerRow = 3;
     constexpr int maxSends = 2 * knobsPerRow - 1;   // le altre restano nel menu della traccia
-    constexpr int minSlotsHeight = 108;
+    constexpr int minSlotsHeight = 146;         // quattro slot
     constexpr int padding = 14;
     constexpr int bottomPadding = 8;
     constexpr int scrollBarSize = 8;
@@ -356,9 +358,21 @@ public:
                 }, colours::record.brighter (0.2f).withAlpha (0.7f));
             }
 
+            // Contorno pieno e battuta: si distingue da uno slot solo pronto a registrare
+            surface::ring (g, getLocalBounds().toFloat().reduced (1.0f), metrics::radius, theme::fill (colours::record).withAlpha (on ? 1.0f : 0.5f), 2.0f);
             g.setColour (colours::text);
+
+            if (auto take = view.recorder->getLiveTake (track); take != nullptr && ! stopping)
+            {
+                auto& tempo = track.edit.tempoSequence;
+                const double beats = (tempo.toBeats (track.edit.getTransport().getPosition()) - tempo.toBeats (take->start)).inBeats();
+                g.setFont (fonts::mono (10.5f));
+                g.drawText (juce::String (1 + (int) (juce::jmax (0.0, beats) / juce::jmax (1.0, arrangement::barLength (track.edit).inBeats()))),
+                            r.removeFromRight (26.0f).withTrimmedRight (8.0f), juce::Justification::centredRight, false);
+            }
+
             g.setFont (fonts::ui (11.5f, fonts::Weight::medium));
-            g.drawText (stopping ? "Chiusura..." : "Registrazione", r.reduced (2.0f, 0.0f), juce::Justification::centredLeft, true);
+            g.drawText (stopping ? "Chiusura..." : "Registra", r.reduced (2.0f, 0.0f), juce::Justification::centredLeft, true);
         }
         else if (clip == nullptr)
         {
@@ -834,20 +848,11 @@ public:
 
         if (auto rec = view.recorder)
         {
-            const bool armed = rec->isArmed (*track);
-            const bool autoArmed = armed && ! recording::isExplicitlyArmed (*track);
-
-            if (armButton.getToggleState() != armed || armButton.autoArmed != autoArmed)
-            {
-                armButton.autoArmed = autoArmed;
-                armButton.setToggleState (armed, juce::dontSendNotification);
-                armButton.repaint();
-            }
-
+            armButton.setState (recordingui::armStateOf (*rec, *track));
             armButton.setTooltip (recordingui::armTooltip (*rec, *track));
         }
 
-        armButton.setVisible (view.recorder != nullptr);
+        armButton.setVisible (view.recorder != nullptr && ! session::getReturnBus (*track));      // un ritorno non si registra
         const auto colour = trackColour (*track);
         pan.slider.setColour (juce::Slider::rotarySliderFillColourId, colours::textMid);
         volume.setColour (juce::Slider::trackColourId, colour);
@@ -859,9 +864,10 @@ public:
         for (auto* s : slots)
             s->refresh();
 
+        monitored = guitar::isHeard (*track);
         juce::String now;
         now << track->getName() << (int) trackColour (*track).getARGB() << (view.getSelectedTrack() == track.get() ? "s" : "-")
-            << (freeze::isFrozen (*track) ? "f" : "-") << trackui::describe (*track) << (int) theme::current();
+            << (freeze::isFrozen (*track) ? "f" : "-") << (monitored ? "m" : "-") << trackui::describe (*track) << (int) theme::current();
 
         if (std::exchange (shownHeader, now) != now)
             repaint();
@@ -874,24 +880,22 @@ public:
 
         const auto colour = trackColour (*track);
 
-        surface::panel (g, header, metrics::radius);
+        trackui::drawHeader (g, header, colour, selected);
 
-        if (selected)
-        {
-            g.setColour (theme::line (colour));
-            g.drawRoundedRectangle (header.reduced (0.5f), metrics::radius, 1.0f);
-        }
-
-        auto text = header.reduced (7.0f, 0.0f);
+        auto text = header.withTrimmedBottom (4.0f).reduced (8.0f, 0.0f);
         trackui::drawTile (g, text.removeFromLeft (22.0f).withSizeKeepingCentre (22.0f, 22.0f), *track);
         text.removeFromLeft (7.0f);
-        surface::led (g, text.removeFromRight (7.0f).getCentre(), 6.0f, theme::readable (colour), sounding);
+        surface::led (g, text.removeFromRight (9.0f).getCentre(), 8.0f, colour, sounding);
+        text.removeFromRight (5.0f);
         g.setColour (colours::text);
         g.setFont (fonts::ui (12.5f, fonts::Weight::medium));
         if (freeze::isFrozen (*track))
         {
             freezeui::drawSnowflake (g, text.removeFromRight (20.0f).withSizeKeepingCentre (13.0f, 13.0f), freezeui::iceColour());
         }
+
+        if (monitored)
+            recordingui::drawMonitoring (g, text.removeFromRight (18.0f));
 
         g.drawText (track->getName(), text, juce::Justification::centredLeft, true);
 
@@ -941,11 +945,31 @@ public:
             sends[i]->setBounds (cell (i));
         }
 
-        pan.setVisible (rows > 0);
-        pan.setBounds (cell (rows * knobsPerRow - 1));
+        if (rows > 0)
+        {
+            pan.setBounds (cell (sends.isEmpty() ? 1 : rows * knobsPerRow - 1));     // da solo sta nel mezzo
+            mixer.removeFromTop (6);
+        }
+        else
+        {
+            // Mixer basso: fader a sinistra, manopole a destra. Niente sparisce del tutto, le altre mandate stanno nel menu della traccia
+            auto side = mixer.removeFromRight (mixer.getWidth() - 62);
+            const int sideRows = juce::jlimit (1, 2, side.getHeight() / (knobRowHeight - 4));
+            const int shown = juce::jmin (sends.size(), 2 * sideRows - 1);
+            const int usedRows = shown > 1 ? 2 : 1, height = juce::jmin (knobRowHeight - 2, side.getHeight() / usedRows);
+            side = side.withSizeKeepingCentre (side.getWidth(), usedRows * height);
 
-        mixer.removeFromTop (6);
-        auto faders = mixer.withSizeKeepingCentre (68, mixer.getHeight());
+            for (int i = 0; i < shown; ++i)
+            {
+                sends[i]->setVisible (true);
+                sends[i]->setBounds (side.getX() + (i % 2) * side.getWidth() / 2, side.getY() + (i / 2) * height, side.getWidth() / 2, height);
+            }
+
+            // Il pan chiude l'ultima riga, come sempre; da solo sta nel mezzo
+            pan.setBounds (shown == 0 ? side : side.removeFromBottom (height).removeFromRight (side.getWidth() / 2));
+        }
+
+        auto faders = mixer.withSizeKeepingCentre (juce::jmin (68, mixer.getWidth()), mixer.getHeight());
         meter.setBounds (faders.removeFromLeft (14));
         faders.removeFromLeft (16);
         volume.setBounds (faders);
@@ -1005,8 +1029,8 @@ public:
 
         for (auto* s : slots)
         {
-            s->setBounds (0, y, getWidth(), performance::slotHeight());
-            y += performance::slotHeight() + metrics::gap;
+            s->setBounds (0, y, getWidth(), view.slotHeight());
+            y += view.slotHeight() + metrics::gap;
         }
     }
 
@@ -1079,6 +1103,7 @@ private:
     juce::OwnedArray<SlotComponent> slots;
     juce::OwnedArray<SendKnob> sends;
     MixerKnob pan { "Pan" };
+    bool monitored = false;     ///< il suo ingresso si sta sentendo
     juce::String shownHeader;
     bool dropTarget = false, sounding = false;
     IconButton stopButton { "Ferma le clip della traccia", icons::stop() };
@@ -1306,7 +1331,7 @@ private:
 
     juce::Rectangle<int> sceneArea (int index) const
     {
-        return { 0, view.slotsTop() - view.sceneScroll + index * (performance::slotHeight() + metrics::gap), getWidth(), performance::slotHeight() };
+        return { 0, view.slotsTop() - view.sceneScroll + index * (view.slotHeight() + metrics::gap), getWidth(), view.slotHeight() };
     }
 
     int sceneAt (juce::Point<int> p) const
@@ -1699,9 +1724,16 @@ int SessionView::spaceBesidesMixer() const
     return getHeight() - padding - bottomPadding - scrollBarSize - slotsTop() - 2 * metrics::gap - stopRowHeight;
 }
 
+int SessionView::slotHeight() const
+{
+    // Su uno schermo grande gli slot crescono un poco, invece di lasciare un vuoto sopra il mixer
+    const int numScenes = edit != nullptr ? edit->getSceneList().getNumScenes() : 0, usual = performance::slotHeight();
+    return numScenes == 0 ? usual : juce::jlimit (usual, usual + maxExtraSlotHeight, (spaceBesidesMixer() - maxMixerHeight) / numScenes - metrics::gap);
+}
+
 int SessionView::knobsHeight() const
 {
-    // Con poco spazio il mixer rinuncia alle manopole, una riga alla volta, cosi' restano tre slot
+    // Con poco spazio le righe di manopole lasciano il posto alle scene: pan e mandate passano accanto al fader
     int rows = (juce::jmin (numReturns, maxSends) + knobsPerRow) / knobsPerRow;
 
     while (rows > 0 && spaceBesidesMixer() - baseMixerHeight - rows * knobRowHeight < minSlotsHeight)
@@ -1717,7 +1749,7 @@ int SessionView::mixerHeight() const
 
     // Lo spazio che le scene non usano va ai fader
     const int numScenes = edit != nullptr ? edit->getSceneList().getNumScenes() : 0;
-    const int spare = spaceBesidesMixer() - numScenes * (performance::slotHeight() + metrics::gap);
+    const int spare = spaceBesidesMixer() - numScenes * (slotHeight() + metrics::gap);
     return juce::jlimit (needed, juce::jmax (needed, maxMixerHeight), spare);
 }
 
@@ -1748,7 +1780,7 @@ int SessionView::slotsHeight() const
 void SessionView::updateSceneScroll()
 {
     const int numScenes = edit != nullptr ? edit->getSceneList().getNumScenes() : 0;
-    const int total = juce::jmax (0, numScenes * (performance::slotHeight() + metrics::gap) - metrics::gap);
+    const int total = juce::jmax (0, numScenes * (slotHeight() + metrics::gap) - metrics::gap);
     sceneScrollBar.setRangeLimits (0.0, juce::jmax (1, total), juce::dontSendNotification);
     setSceneScroll (juce::jlimit (0, juce::jmax (0, total - slotsHeight()), sceneScroll));
     sceneScrollBar.setVisible (total > slotsHeight() && slotsHeight() > 0);
@@ -1776,8 +1808,8 @@ void SessionView::scrollBarMoved (juce::ScrollBar*, double start)
 
 void SessionView::showSelection()
 {
-    const int step = performance::slotHeight() + metrics::gap;
-    const int top = selectedScene * step, bottom = top + performance::slotHeight();
+    const int step = slotHeight() + metrics::gap;
+    const int top = selectedScene * step, bottom = top + slotHeight();
 
     if (top < sceneScroll)
         sceneScroll = top;
