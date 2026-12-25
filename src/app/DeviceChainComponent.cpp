@@ -656,7 +656,7 @@ public:
         auto badge = header.removeFromRight (44).withSizeKeepingCentre (44, 18);
         g.setColour (colour.withAlpha (0.18f));
         g.fillRoundedRectangle (badge.toFloat(), 4.0f);
-        g.setColour (colour.brighter (0.3f));
+        g.setColour (colours::textMid);
         g.setFont (fonts::mono (10.5f));
         g.drawText ("RACK", badge, juce::Justification::centred);
 
@@ -709,7 +709,7 @@ private:
         ChainRow (RackBox& o, int i) : owner (o), index (i)
         {
             mute.setActiveColour (owner.colour);
-            mute.setIconColour (colours::textDim);
+            mute.setLed (true);
             mute.setTooltip ("Accendi/spegni la catena");
             mute.onClick = [this]
             {

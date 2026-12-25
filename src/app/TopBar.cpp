@@ -282,6 +282,13 @@ void TopBar::timerCallback()
         if (const bool can = canCapture != nullptr && canCapture(); std::exchange (capturable, can) != can)
             captureButton.setIconColour (can ? colours::accent : colours::textMid);
 
+        // In Guitar Studio il pulsante e' nel menu "...": il colore passa a lui
+        if (const bool hint = capturable && ! captureButton.isVisible(); std::exchange (moreHint, hint) != hint)
+        {
+            moreButton.setIconColour (hint ? colours::accent : colours::textMid);
+            moreButton.setTooltip (hint ? juce::String::fromUTF8 ("C'\xc3\xa8 qualcosa da catturare: quello che hai appena suonato") : moreButton.getName());
+        }
+
         automationButton.setToggleState (automation::isWriting (*edit), juce::dontSendNotification);
         loopButton.setToggleState (t.looping.get(), juce::dontSendNotification);
         metronomeButton.setToggleState (edit->clickTrackEnabled.get(), juce::dontSendNotification);

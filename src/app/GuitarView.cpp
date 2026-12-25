@@ -397,7 +397,7 @@ private:
         {
             const bool on = getToggleState();
             const auto r = getLocalBounds();
-            const auto fill = on ? colours::warning : juce::Colour();
+            const auto fill = on ? gear::amber : juce::Colour();
 
             if (isEnabled())
             {
@@ -409,7 +409,7 @@ private:
                 g.drawRoundedRectangle (r.toFloat().reduced (1.0f), metrics::radius, 1.0f);
             }
 
-            const auto ink = ! isEnabled() ? colours::textDim : on ? theme::textOn (colours::warning) : colours::text;
+            const auto ink = ! isEnabled() ? colours::textDim : on ? theme::textOn (gear::amber) : colours::text;
             const auto font = fonts::ui (12.0f, fonts::Weight::semibold);
             const juce::String label = on ? "Ascolto attivo" : isEnabled() ? "Accendi Ascolto" : "Ascolto";
             auto c = r.withSizeKeepingCentre ((int) textWidth (font, label) + 23, r.getHeight());
@@ -647,6 +647,7 @@ public:
             voices[(size_t) i]->setToggleState (amp->voice.getChoice() == i, juce::dontSendNotification);
 
         list.setButtonText (plugin != nullptr ? guitar::getModuleSummary (*plugin) : juce::String());
+        list.setTooltip (view.getModelInfo (plugin));
         return changed;
     }
 
@@ -2177,8 +2178,18 @@ void GuitarView::showSaveMenu()
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (saveButton));
 }
 
+juce::String GuitarView::getModelInfo (te::Plugin::Ptr p) const
+{
+    auto nam = dynamic_cast<devices::NamDevice*> (p.get());
+    return nam != nullptr && nam->hasModel() ? nam->getAbout() : juce::String();
+}
+
 void GuitarView::addAmpItems (juce::PopupMenu& m, te::Plugin::Ptr amp)
 {
+    // Di un modello catturato, chi l'ha fatto e da che ampli
+    if (const auto info = getModelInfo (amp); info.isNotEmpty())
+        m.addSectionHeader (info);
+
     m.addItem (amp->isEnabled() ? "Spegni l'ampli" : "Accendi l'ampli", [this, amp]
     {
         if (! canEdit())
