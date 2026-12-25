@@ -153,6 +153,8 @@ set (SONORA_SESSION_SOURCES
     src/session/AudioInputs.h
     src/session/GuitarRig.cpp
     src/session/GuitarRig.h
+    src/session/GuitarTakes.cpp
+    src/session/GuitarTakes.h
     src/session/NamLibrary.cpp
     src/session/NamLibrary.h
     src/session/PluginInstall.cpp

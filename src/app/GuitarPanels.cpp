@@ -676,6 +676,105 @@ void GuitarSetup::resized()
 }
 
 //==============================================================================
+class VariantStrip::Letter final : public juce::Button
+{
+public:
+    explicit Letter (int i) : juce::Button (juce::String::charToString ((juce::juce_wchar) ('A' + i))), index (i) {}
+
+    void set (bool isFilled, const juce::String& sound)
+    {
+        setTooltip (getToggleState() ? "Variante " + getName() + ", in uso: " + sound + ". Le modifiche restano a lei"
+                    : isFilled       ? "Variante " + getName() + ": " + sound + " (tasto " + juce::String (index + 1) + ", clic destro per svuotarla)"
+                                     : "Variante " + getName() + ", vuota: un clic ci copia il suono di adesso, poi lo cambi (tasto " + juce::String (index + 1) + ")");
+
+        if (std::exchange (filled, isFilled) != isFilled)
+            repaint();
+    }
+
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        const bool on = getToggleState();
+
+        if (on || over)
+            surface::raised (g, r, 5.0f, over, down, on ? colours::warning : juce::Colour());
+
+        g.setColour (on ? theme::textOn (colours::warning) : filled ? colours::text : colours::textDim);
+        g.setFont (fonts::ui (13.0f, on || filled ? fonts::Weight::semibold : fonts::Weight::regular));
+        g.drawText (getName(), r, juce::Justification::centred, false);
+
+        // Quelle con un suono dentro hanno la spia
+        if (filled && ! on)
+        {
+            g.setColour (theme::readable (colours::warning));
+            g.fillEllipse (juce::Rectangle<float> (3.5f, 3.5f).withCentre ({ r.getCentreX(), r.getBottom() - 5.0f }));
+        }
+    }
+
+    void clicked (const juce::ModifierKeys& mods) override      { onPressed (mods.isPopupMenu()); }
+
+    std::function<void (bool menu)> onPressed;
+    const int index;
+    bool filled = false;
+};
+
+VariantStrip::VariantStrip()
+{
+    for (int i = 0; i < guitar::numVariants; ++i)
+    {
+        auto b = std::make_unique<Letter> (i);
+        b->onPressed = [this, i] (bool menu)
+        {
+            if (auto& action = menu ? onCleared : onChosen)
+                action (i);
+        };
+        addAndMakeVisible (*b);
+        letters.push_back (std::move (b));
+    }
+}
+
+VariantStrip::~VariantStrip() = default;
+
+void VariantStrip::refresh (te::AudioTrack* t)
+{
+    if (t == nullptr)
+        return;
+
+    const int current = guitar::getVariant (*t);
+
+    for (auto& l : letters)
+    {
+        l->setToggleState (l->index == current, juce::dontSendNotification);
+        l->set (guitar::hasVariant (*t, l->index), guitar::getVariantSound (*t, l->index));
+    }
+}
+
+juce::Rectangle<int> VariantStrip::well() const
+{
+    return getLocalBounds().removeFromRight (juce::jmin (getWidth(), 138));
+}
+
+void VariantStrip::paint (juce::Graphics& g)
+{
+    surface::well (g, well().toFloat(), 8.0f);
+
+    if (const auto label = getLocalBounds().withRight (well().getX() - 8); label.getWidth() > 48)
+    {
+        g.setColour (colours::textMid);
+        g.setFont (fonts::ui (12.0f));
+        g.drawText ("Varianti", label, juce::Justification::centredRight, false);
+    }
+}
+
+void VariantStrip::resized()
+{
+    auto r = well().reduced (3);
+
+    for (int i = 0; i < (int) letters.size(); ++i)
+        letters[(size_t) i]->setBounds (r.removeFromLeft (r.getWidth() / ((int) letters.size() - i)));
+}
+
+//==============================================================================
 class GuitarRecordBar::RecordButton final : public juce::Button
 {
 public:
@@ -725,6 +824,16 @@ public:
     {
         if (std::exchange (used, b) != b)
             repaint();
+    }
+
+    /** Una scritta in fondo alla corsia: il preset con cui la presa e' stata rifatta. */
+    void setCaption (const juce::String& s)
+    {
+        if (caption != s)
+        {
+            caption = s;
+            repaint();
+        }
     }
 
     void refresh (te::EditItemID wanted)
@@ -799,6 +908,17 @@ public:
         const int column = playedColumn();
         dots::wave (g, wave, pitch, colour, [&] (float x0, float x1) { return juce::jmin (1.0f, level (x0, x1) * gain); },
                     column < 0 ? 1.0f : (float) column * pitch / wave.getWidth());
+
+        if (caption.isNotEmpty())
+        {
+            const auto font = fonts::ui (11.0f, fonts::Weight::medium);
+            const auto box = area.withLeft (area.getRight() - juce::GlyphArrangement::getStringWidth (font, caption) - 16.0f).reduced (3.0f, juce::jmax (1.0f, area.getHeight() * 0.5f - 9.0f));
+            g.setColour (colours::display.withAlpha (0.9f));
+            g.fillRoundedRectangle (box, 4.0f);
+            g.setColour (colours::displayText);
+            g.setFont (font);
+            g.drawText (caption, box, juce::Justification::centred, false);
+        }
     }
 
     void mouseDown (const juce::MouseEvent& e) override
@@ -852,14 +972,44 @@ private:
     te::AudioTrack* track = nullptr;
     recording::Recorder* recorder = nullptr;
     te::EditItemID clip;
+    juce::String caption;
     std::unique_ptr<te::SmartThumbnail> thumbnail;
     bool wasLive = false, used = true;
     int shownColumn = -1;
 };
 
+/** Il nome di una corsia, con la spia accesa se e' quella che si sente. */
+class GuitarRecordBar::LaneLabel final : public juce::Button
+{
+public:
+    explicit LaneLabel (const juce::String& laneName) : juce::Button (laneName) {}
+
+    void setColour (juce::Colour c)
+    {
+        if (std::exchange (colour, c) != c)
+            repaint();
+    }
+
+    void paintButton (juce::Graphics& g, bool over, bool) override
+    {
+        auto r = getLocalBounds().withTrimmedLeft (haloSpace);
+        const bool on = getToggleState();
+        surface::led (g, r.removeFromLeft (8).toFloat().getCentre(), 7.0f, theme::readable (colour), on);
+        g.setFont (fonts::ui (12.0f, fonts::Weight::semibold));
+        g.setColour (on || over ? colours::text : colours::textMid);
+        g.drawText (getName(), r.withTrimmedLeft (7), juce::Justification::centredLeft, true);
+    }
+
+    static constexpr int haloSpace = 6;     ///< attorno alla spia, per l'alone
+
+private:
+    juce::Colour colour;
+};
+
 //==============================================================================
 GuitarRecordBar::GuitarRecordBar (te::Engine& e)
-    : engine (e), button (std::make_unique<RecordButton>()), di (std::make_unique<Lane>()), sound (std::make_unique<Lane>())
+    : engine (e), button (std::make_unique<RecordButton>()), di (std::make_unique<Lane>()), sound (std::make_unique<Lane>()),
+      diLabel (std::make_unique<LaneLabel> ("DI")), soundLabel (std::make_unique<LaneLabel> ("Suono"))
 {
     button->onClick = [this] { toggle(); };
     di->emptyText = "Premi Registra: qui compare la chitarra pulita";
@@ -875,14 +1025,27 @@ GuitarRecordBar::GuitarRecordBar (te::Engine& e)
     replayButton.setTooltip ("Riascolta questa presa dall'inizio");
     replayButton.onClick = [this] { replay(); };
 
+    presetButton.setBaseColour (colours::panelLight);
+    presetButton.setIcon (icons::swap());
+    presetButton.setTooltip ("Suona la chitarra pulita di questa presa con un altro preset: diventa una presa nuova, da confrontare");
+    presetButton.onClick = [this] { showPresetMenu(); };
+
+    diLabel->setTooltip ("Clic per sentire la chitarra pulita, attraverso ampli e pedali di adesso");
+    diLabel->onClick = [this] { listenTo (findClip (getShownTake().di)); };
+    soundLabel->setTooltip ("Clic per sentire il suono com'era quando l'hai registrato");
+    soundLabel->setColour (colours::accent);
+    soundLabel->onClick = [this] { listenTo (findClip (getShownTake().sound)); };
+
     for (auto* b : { &previousTake, &nextTake })
     {
         b->setDrawsBackground (true);
         b->onClick = [this, step = b == &previousTake ? -1 : 1]
         {
             chosen = juce::jlimit (0, juce::jmax (0, (int) takes.size() - 1), chosen + step);
-            refresh();
-            repaint();
+
+            // Quella che si guarda e' quella che suona
+            if (juce::isPositiveAndBelow (chosen, (int) takes.size()))
+                listenTo (findClip (takes[(size_t) chosen].di.isValid() ? takes[(size_t) chosen].di : takes[(size_t) chosen].sound));
         };
         addAndMakeVisible (b);
     }
@@ -906,7 +1069,7 @@ GuitarRecordBar::GuitarRecordBar (te::Engine& e)
         addAndMakeVisible (modes[i]);
     }
 
-    for (auto c : std::initializer_list<juce::Component*> { button.get(), di.get(), sound.get(), &countInButton, &replayButton })
+    for (auto c : std::initializer_list<juce::Component*> { button.get(), di.get(), sound.get(), diLabel.get(), soundLabel.get(), &countInButton, &replayButton, &presetButton })
         addAndMakeVisible (c);
 }
 
@@ -975,40 +1138,96 @@ void GuitarRecordBar::updateReplay (const te::Clip* shown)
     replayButton.setButtonText (replayButton.getWidth() < 60 ? "" : replaying ? "Ferma" : "Riascolta");
 }
 
-/** Una presa e' la clip pulita, quella col suono, o tutte e due se partono insieme. */
-void GuitarRecordBar::findTakes (te::AudioTrack* soundTrack)
+void GuitarRecordBar::findTakes()
 {
-    std::vector<Take> found;
-
-    for (auto c : track->getClips())
-        if (dynamic_cast<te::WaveAudioClip*> (c) != nullptr)
-            found.push_back ({ c->getPosition().getStart(), c->itemID, {} });
-
-    if (soundTrack != nullptr)
-        for (auto c : soundTrack->getClips())
-        {
-            if (dynamic_cast<te::WaveAudioClip*> (c) == nullptr)
-                continue;
-
-            const auto start = c->getPosition().getStart();
-            auto same = std::find_if (found.begin(), found.end(), [start] (const Take& t)
-            {
-                return ! t.sound.isValid() && std::abs ((t.start - start).inSeconds()) < 0.05;
-            });
-
-            if (same != found.end())
-                same->sound = c->itemID;
-            else
-                found.push_back ({ start, {}, c->itemID });
-        }
-
-    // Nell'ordine in cui sono state fatte
-    std::sort (found.begin(), found.end(), [] (const Take& a, const Take& b) { return a.order() < b.order(); });
+    auto found = guitar::getTakes (*track);
 
     if (found.size() != takes.size())
         chosen = juce::jmax (0, found.size() > takes.size() ? (int) found.size() - 1 : juce::jmin (chosen, (int) found.size() - 1));
 
     takes = std::move (found);
+}
+
+/** La presa scelta. Una rifatta con un altro preset porta con se' la DI da cui viene. */
+guitar::Take GuitarRecordBar::getShownTake() const
+{
+    if (! juce::isPositiveAndBelow (chosen, (int) takes.size()))
+        return {};
+
+    auto take = takes[(size_t) chosen];
+
+    if (! take.di.isValid())
+        take.di = guitar::getDiOf (*track, take);
+
+    return take;
+}
+
+te::Clip* GuitarRecordBar::findClip (te::EditItemID id) const
+{
+    return track != nullptr && id.isValid() ? te::findClipForID (track->edit, id) : nullptr;
+}
+
+/** Sceglie quale delle due corsie si sente. */
+void GuitarRecordBar::listenTo (te::Clip* c)
+{
+    if (c == nullptr || recording || track == nullptr)
+        return;
+
+    track->edit.getUndoManager().beginNewTransaction ("Scegli la presa");
+    guitar::listenTo (*track, *c);
+    refresh();
+    repaint();
+}
+
+void GuitarRecordBar::showPresetMenu()
+{
+    if (track == nullptr || getSounds == nullptr || findClip (getShownTake().di) == nullptr)
+        return;
+
+    juce::PopupMenu m;
+    m.addSectionHeader ("Suona questa presa con");
+    bool factory = false;
+
+    for (auto& s : getSounds())
+    {
+        if (s.isFactory() && ! std::exchange (factory, true) && m.getNumItems() > 1)
+            m.addSeparator();
+
+        m.addItem (s.name, [safe = juce::Component::SafePointer (this), s]
+        {
+            if (safe != nullptr)
+                safe->playThrough (s);
+        });
+    }
+
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (presetButton));
+}
+
+void GuitarRecordBar::playThrough (const guitar::Sound& s)
+{
+    auto clip = track != nullptr ? dynamic_cast<te::WaveAudioClip*> (findClip (getShownTake().di)) : nullptr;
+
+    if (clip == nullptr)
+        return;
+
+    if (onStatus)
+        onStatus ("Suono la presa con " + s.name + "...");
+
+    const auto r = guitar::playThrough (*track, *clip, s);
+
+    if (r.failed())
+    {
+        if (onProblem)
+            onProblem (r.getErrorMessage());
+
+        return;
+    }
+
+    refresh();
+    replay();
+
+    if (onStatus)
+        onStatus ("Presa nuova con " + s.name + ": con le frecce torni a quella di prima");
 }
 
 juce::String GuitarRecordBar::countInText() const
@@ -1058,12 +1277,29 @@ void GuitarRecordBar::refresh()
     const bool now = track->edit.getTransport().isRecording();
 
     if (! now)
-        findTakes (soundTrack);
+        findTakes();
 
-    const auto shownTake = juce::isPositiveAndBelow (chosen, (int) takes.size()) ? takes[(size_t) chosen] : Take();
+    const auto shownTake = getShownTake();
     sound->set (soundTrack, recorder);
-    di->setUsed (shownTake.di.isValid() || (takes.empty() && mode != guitar::RecordMode::sound) || now);
-    sound->setUsed (shownTake.sound.isValid() || (takes.empty() && mode != guitar::RecordMode::di) || now);
+
+    // Accesa la corsia che si sente; mentre si registra, e prima della prima presa, quelle che si registrano
+    const auto isHeard = [this, now] (te::EditItemID id, bool recorded)
+    {
+        auto c = findClip (id);
+        return now || takes.empty() ? recorded : c != nullptr && ! c->isMuted();
+    };
+
+    for (auto& [lane, label, on, there] : { std::tuple { di.get(), diLabel.get(), isHeard (shownTake.di, mode != guitar::RecordMode::sound), shownTake.di.isValid() },
+                                            std::tuple { sound.get(), soundLabel.get(), isHeard (shownTake.sound, mode != guitar::RecordMode::di), shownTake.sound.isValid() } })
+    {
+        lane->setUsed (on);
+        label->setToggleState (on, juce::dontSendNotification);
+        label->setEnabled (there && ! now);
+    }
+
+    diLabel->setColour (track->getColour());
+    presetButton.setEnabled (shownTake.di.isValid() && ! now);
+    sound->setCaption (shownTake.sound.isValid() && ! now ? guitar::getPresetOf (*track, shownTake.sound) : juce::String());
     di->refresh (shownTake.di);
     sound->refresh (shownTake.sound);
 
@@ -1077,7 +1313,7 @@ void GuitarRecordBar::refresh()
     double seconds = 0.0;
     juce::String note = takes.empty() ? juce::String ("Nessuna presa") : "Presa " + juce::String (chosen + 1) + " di " + juce::String (takes.size());
 
-    const auto shownClip = te::findClipForID (track->edit, shownTake.di.isValid() ? shownTake.di : shownTake.sound);
+    const auto shownClip = findClip (shownTake.di.isValid() ? shownTake.di : shownTake.sound);
     updateReplay (shownClip);
 
     if (now)
@@ -1112,7 +1348,9 @@ void GuitarRecordBar::refresh()
         repaint();
     }
 
-    countInButton.setButtonText (countInText());
+    const auto countIn = countInText();
+    countInButton.setButtonText (countInButton.getWidth() >= 140 ? countIn
+                                 : track->edit.getCountInMode() == te::Edit::CountIn::none ? juce::String ("Subito") : countIn.fromFirstOccurrenceOf (": ", false, false));
 }
 
 void GuitarRecordBar::paint (juce::Graphics& g)
@@ -1124,21 +1362,6 @@ void GuitarRecordBar::paint (juce::Graphics& g)
     g.setFont (fonts::ui (12.0f, fonts::Weight::medium));
     g.drawText (noteText, noteArea, juce::Justification::centred, true);
 
-    if (track == nullptr)
-        return;
-
-    const auto label = [&g] (juce::Rectangle<int> r, juce::Colour c, const juce::String& name, bool used)
-    {
-        surface::led (g, r.removeFromLeft (8).toFloat().getCentre(), 7.0f, theme::readable (c), used);
-        g.setFont (fonts::ui (12.0f, fonts::Weight::semibold));
-        g.setColour (used ? colours::text : colours::textDim);
-        g.drawText (name, r.withTrimmedLeft (7), juce::Justification::centredLeft, true);
-    };
-
-    // Le spie dicono cosa si registra adesso
-    const auto mode = guitar::getRecordMode (*track);
-    label (diLabel, track->getColour(), "DI", mode != guitar::RecordMode::sound);
-    label (soundLabel, colours::accent, "Suono", mode != guitar::RecordMode::di);
     surface::well (g, modeArea.toFloat(), 8.0f);
 }
 
@@ -1160,8 +1383,13 @@ void GuitarRecordBar::resized()
     nextTake.setBounds (small (28));
     top.removeFromLeft (8);
     replayButton.setBounds (small (wide ? 102 : 32));
+    top.removeFromLeft (6);
+    presetButton.setBounds (small (wide ? 166 : 32));
+    presetButton.setButtonText (wide ? "Prova un altro preset" : "");
 
-    countInButton.setBounds (top.removeFromRight (wide ? 158 : 146).withSizeKeepingCentre (wide ? 158 : 146, 28));
+    // Stretto, il conteggio dice solo quante battute
+    const int countInWidth = wide ? 158 : 104;
+    countInButton.setBounds (top.removeFromRight (countInWidth).withSizeKeepingCentre (countInWidth, 28));
     top.removeFromRight (10);
     const int modesWidth = juce::jmin (246, top.getWidth() - 10);
     modeArea = top.removeFromRight (modesWidth).withSizeKeepingCentre (modesWidth, 32);
@@ -1172,8 +1400,8 @@ void GuitarRecordBar::resized()
 
     auto first = r.removeFromTop ((r.getHeight() - 5) / 2);
     r.removeFromTop (5);
-    diLabel = first.removeFromLeft (62);
-    soundLabel = r.removeFromLeft (62);
+    diLabel->setBounds (first.removeFromLeft (62).withLeft (r.getX() - LaneLabel::haloSpace));
+    soundLabel->setBounds (r.removeFromLeft (62).withLeft (r.getX() - 62 - LaneLabel::haloSpace));
     di->setBounds (first);
     sound->setBounds (r);
 }

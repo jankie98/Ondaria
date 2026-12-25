@@ -86,6 +86,8 @@ private:
     void trackChanged();
     void updateTimer();
     void showSoundsMenu();
+    void chooseVariant (int index);
+    void clearVariant (int index);
     void showSaveMenu();
     void showSoundMenu (const guitar::Sound&, juce::Point<int>);
     void askSoundName();
@@ -132,6 +134,7 @@ private:
     ToneWelcome toneWelcome;
     IconButton previousButton, nextButton, saveButton, compactButton, liveButton;
     std::unique_ptr<PresetDisplay> title;
+    VariantStrip variants;
     std::unique_ptr<TunerStrip> tuner;
     std::unique_ptr<InputColumn> input;
     std::unique_ptr<OutputColumn> output;

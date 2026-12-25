@@ -10,6 +10,7 @@
 #include "TunerReading.h"
 #include "Widgets.h"
 #include "session/GuitarRig.h"
+#include "session/GuitarTakes.h"
 
 namespace sonora
 {
@@ -149,6 +150,29 @@ private:
 };
 
 //==============================================================================
+/** Le quattro varianti del suono, A B C D. Quelle ancora vuote sono spente. */
+class VariantStrip final : public juce::Component
+{
+public:
+    VariantStrip();
+    ~VariantStrip() override;
+
+    void refresh (tracktion::AudioTrack*);
+
+    std::function<void (int)> onChosen, onCleared;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    class Letter;
+
+    juce::Rectangle<int> well() const;
+
+    std::vector<std::unique_ptr<Letter>> letters;
+};
+
+//==============================================================================
 /** Registra, tempo e scelta delle prese, le due onde (pulita e col suono) e cosa registrare. */
 class GuitarRecordBar final : public juce::Component
 {
@@ -166,24 +190,25 @@ public:
 
     std::function<void (const juce::String&)> onStatus, onProblem;
 
+    /** I preset fra cui scegliere per risuonare una presa. */
+    std::function<const std::vector<guitar::Sound>&()> getSounds;
+
     void paint (juce::Graphics&) override;
     void resized() override;
 
 private:
     class RecordButton;
     class Lane;
-
-    struct Take
-    {
-        tracktion::TimePosition start;
-        tracktion::EditItemID di, sound;
-
-        juce::uint64 order() const      { return juce::jmax (di.getRawID(), sound.getRawID()); }
-    };
+    class LaneLabel;
 
     void showCountInMenu();
     juce::String countInText() const;
-    void findTakes (tracktion::AudioTrack* soundTrack);
+    void findTakes();
+    guitar::Take getShownTake() const;
+    tracktion::Clip* findClip (tracktion::EditItemID) const;
+    void listenTo (tracktion::Clip*);
+    void showPresetMenu();
+    void playThrough (const guitar::Sound&);
     void replay();
     void updateReplay (const tracktion::Clip* shown);
 
@@ -193,12 +218,13 @@ private:
 
     std::unique_ptr<RecordButton> button;
     std::unique_ptr<Lane> di, sound;
+    std::unique_ptr<LaneLabel> diLabel, soundLabel;
     IconButton previousTake { "Presa precedente", icons::chevron (-1) }, nextTake { "Presa successiva", icons::chevron (1) };
-    FlatButton replayButton { "Riascolta", 12.0f }, countInButton { {}, 12.0f };
+    FlatButton replayButton { "Riascolta", 12.0f }, countInButton { {}, 12.0f }, presetButton { {}, 12.0f };
     FlatButton modes[3] { FlatButton { "Solo DI", 12.0f }, FlatButton { "DI e suono", 12.0f }, FlatButton { "Solo suono", 12.0f } };
-    std::vector<Take> takes;            ///< dalla prima all'ultima
+    std::vector<guitar::Take> takes;            ///< dalla prima all'ultima
     int chosen = 0;
-    juce::Rectangle<int> timeArea, noteArea, diLabel, soundLabel, modeArea;
+    juce::Rectangle<int> timeArea, noteArea, modeArea;
     juce::String timeText { "00:00.0" }, noteText;
     bool recording = false, replaying = false;
 };

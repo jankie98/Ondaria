@@ -280,6 +280,56 @@ struct GuitarRigTests final : public juce::UnitTest
             }
         }
 
+        beginTest ("Le varianti: ognuna tiene la sua catena, ordine e modifiche comprese");
+        {
+            const auto& sounds = guitar::getFactorySounds();
+            undo.beginNewTransaction();
+            expect (guitar::applySound (track, sounds[0]).wasOk());
+            expectEquals (guitar::getVariant (track), 0);
+            expect (guitar::hasVariant (track, 0) && ! guitar::hasVariant (track, 1));
+
+            // Vuota: parte dalla catena di adesso
+            undo.beginNewTransaction();
+            expect (guitar::useVariant (track, 1).wasOk());
+            expectEquals (guitar::getVariant (track), 1);
+            expectEquals (guitar::getSoundName (track), sounds[0].name);
+            expect (guitar::hasVariant (track, 0) && guitar::hasVariant (track, 1) && ! guitar::hasVariant (track, 2));
+
+            undo.beginNewTransaction();
+            expect (guitar::applySound (track, sounds[3]).wasOk());
+            guitar::moveModule (track, *guitar::getModules (track)[1], 0);
+            ampOf()->getAutomatableParameter (1)->setParameter (7.5f, juce::dontSendNotification);
+            edit->dispatchPendingUpdatesSynchronously();
+            const auto moved = order (track);
+            expect (moved != standard && guitar::isSoundModified (track));
+
+            undo.beginNewTransaction();
+            expect (guitar::useVariant (track, 0).wasOk());
+            expectEquals (order (track), standard);
+            expectEquals (guitar::getSoundName (track), sounds[0].name);
+            expect (! guitar::isSoundModified (track));
+            expectEquals (guitar::getVariantSound (track, 1), sounds[3].name);
+
+            undo.beginNewTransaction();
+            expect (guitar::useVariant (track, 1).wasOk());
+            expectEquals (order (track), moved);
+            expectEquals (guitar::getSoundName (track), sounds[3].name);
+            expect (guitar::isSoundModified (track));
+            expectWithinAbsoluteError (ampOf()->getAutomatableParameter (1)->getCurrentValue(), 7.5f, 0.01f);
+
+            undo.undo();
+            edit->dispatchPendingUpdatesSynchronously();
+            expectEquals (guitar::getVariant (track), 0);
+            expectEquals (order (track), standard);
+            expect (guitar::hasVariant (track, 1));
+
+            guitar::clearVariant (track, 0);        // quella in uso non si svuota
+            expect (guitar::hasVariant (track, 0));
+            guitar::clearVariant (track, 1);
+            expect (! guitar::hasVariant (track, 1));
+            expect (guitar::getVariantSound (track, 1).isEmpty());
+        }
+
         beginTest ("Suoni rovinati, di versioni future o con device sconosciuti");
         {
             const auto before = order (track);

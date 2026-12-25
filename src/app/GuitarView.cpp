@@ -1730,6 +1730,9 @@ GuitarView::GuitarView (te::Engine& e)
     liveButton.onClick = [this] { setLive (true); };
     tuner->onToggleMute = [this] { toggleMute(); };
     title->onClick = [this] { showSoundsMenu(); };
+    variants.onChosen = [this] (int i) { chooseVariant (i); };
+    variants.onCleared = [this] (int i) { clearVariant (i); };
+    recordBar.getSounds = [this]() -> const std::vector<guitar::Sound>& { return browser.getSounds(); };
 
     browser.onSoundChosen = [this] (const guitar::Sound& s) { chooseSound (s); };
     browser.onSoundMenu = [this] (const guitar::Sound& s, juce::Point<int> p) { showSoundMenu (s, p); };
@@ -1769,7 +1772,7 @@ GuitarView::GuitarView (te::Engine& e)
     recordBar.onStatus = [this] (const juce::String& s) { notice (s); };
     recordBar.onProblem = [this] (const juce::String& s) { notice (s); problem (s); };
 
-    for (auto c : std::initializer_list<juce::Component*> { &browser, &previousButton, &nextButton, &saveButton, &compactButton, &liveButton, title.get(), tuner.get(),
+    for (auto c : std::initializer_list<juce::Component*> { &browser, &previousButton, &nextButton, &saveButton, &compactButton, &liveButton, title.get(), &variants, tuner.get(),
                                                             input.get(), output.get(), panel.get(), chain.get(), &recordBar })
         addAndMakeVisible (c);
 
@@ -1870,6 +1873,7 @@ void GuitarView::timerCallback()
     if (tick % 8 == 0)
     {
         title->set (guitar::getSoundName (*track), guitar::isSoundModified (*track));
+        variants.refresh (track);
         browser.refresh();
 
         double ms = getDeviceLatencyMs != nullptr ? getDeviceLatencyMs() : 0.0;
@@ -1908,6 +1912,7 @@ void GuitarView::trackChanged()
     output->setTrack (track);
     browser.setTrack (track);
     recordBar.setTrack (track, recorder);
+    variants.refresh (track);
     input->refresh();
     tuner->refresh (track);
 
@@ -2103,6 +2108,43 @@ void GuitarView::chooseSound (const guitar::Sound& s)
     r.wasOk() ? status ("Preset: " + s.name) : notice (r.getErrorMessage());
 }
 
+void GuitarView::chooseVariant (int index)
+{
+    if (! canEdit() || index == guitar::getVariant (*track))
+        return;
+
+    const auto letter = juce::String::charToString ((juce::juce_wchar) ('A' + index));
+    const bool isNew = ! guitar::hasVariant (*track, index);
+    edit->getUndoManager().beginNewTransaction ("Variante " + letter);
+    const auto r = guitar::useVariant (*track, index);
+    title->set (guitar::getSoundName (*track), guitar::isSoundModified (*track));
+    variants.refresh (track);
+
+    if (r.failed())
+        notice (r.getErrorMessage());
+    else
+        status (isNew ? "Variante " + letter + ": parte dal suono di adesso, cambialo come vuoi"
+                      : "Variante " + letter + ": " + guitar::getSoundName (*track));
+}
+
+void GuitarView::clearVariant (int index)
+{
+    if (! canEdit() || index == guitar::getVariant (*track) || ! guitar::hasVariant (*track, index))
+        return;
+
+    juce::PopupMenu m;
+    m.addItem ("Svuota la variante " + juce::String::charToString ((juce::juce_wchar) ('A' + index)), [this, index]
+    {
+        if (! canEdit())
+            return;
+
+        edit->getUndoManager().beginNewTransaction ("Svuota variante");
+        guitar::clearVariant (*track, index);
+        variants.refresh (track);
+    });
+    m.showMenuAsync (juce::PopupMenu::Options());
+}
+
 void GuitarView::stepSound (int direction)
 {
     const auto& sounds = browser.getSounds();
@@ -2284,6 +2326,14 @@ void GuitarView::showAmp()
 bool GuitarView::keyPressed (const juce::KeyPress& key)
 {
     auto open = chain->getSelected();
+
+    // 1-4: le varianti
+    if (const int n = (int) key.getTextCharacter() - '1'; n >= 0 && n < guitar::numVariants && ! key.getModifiers().isCommandDown()
+                                                            && track != nullptr && ! settingUp && ! showingTones)
+    {
+        chooseVariant (n);
+        return true;
+    }
 
     if (key != juce::KeyPress::escapeKey || track == nullptr || settingUp || showingTones || open == nullptr || guitar::isAmp (*open))
         return false;
@@ -2519,6 +2569,9 @@ void GuitarView::resized()
     compactButton.setBounds (square (header.removeFromRight (36)));
     header.removeFromRight (8);
     tuner->setBounds (header.removeFromRight (juce::jlimit (200, 310, headerWidth * 266 / 1000)));
+    header.removeFromRight (10);
+    header.removeFromLeft (10);
+    variants.setBounds (header.removeFromLeft (juce::jmin (200, header.getWidth())).reduced (0, 2));
 
     r.removeFromTop (gap);
     toneList.setBounds (r);
