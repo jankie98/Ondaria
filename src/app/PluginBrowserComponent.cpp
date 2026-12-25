@@ -40,15 +40,17 @@ namespace
     constexpr const char* sectionKey = "browserSezione";
     constexpr const char* byMakerKey = "browserPluginPerProduttore";
     constexpr int maxRecents = 5;
-    constexpr int indent = 32;              // le voci stanno sotto il testo del titolo
+    constexpr int indent = 34;              // le voci stanno sotto il testo del titolo
+    constexpr int previewHeight = 98;
     constexpr int starWidth = 26;
 
     // L'ordine dei gruppi e' quello di una catena: prima chi suona, poi come si trasforma
-    struct Category { const char* name; Icon (*icon)(); };
+    struct Category { const char* name; Icon (*icon)(); juce::uint32 colour; };
 
-    const Category categories[] { { "Strumenti", icons::keyboard }, { "Ampli e casse", icons::amp }, { "Distorsione", icons::distortion },
-                                  { "Dinamica", icons::dynamics }, { "Equalizzazione", icons::equaliser }, { "Modulazione", icons::modulation },
-                                  { "Spazio", icons::space }, { "Utilit\xc3\xa0", icons::knob } };
+    const Category categories[] { { "Strumenti", icons::keyboard, 0xff7c9cff }, { "Ampli e casse", icons::amp, 0xfff2a93b },
+                                  { "Distorsione", icons::distortion, 0xfffb7a4a }, { "Dinamica", icons::dynamics, 0xfff87171 },
+                                  { "Equalizzazione", icons::equaliser, 0xff22d3ee }, { "Modulazione", icons::modulation, 0xffc084fc },
+                                  { "Spazio", icons::space, 0xff4ade80 }, { "Utilit\xc3\xa0", icons::knob, 0xffa8adb6 } };
 
     const char* const otherEffects = "Altri effetti";
 
@@ -107,19 +109,23 @@ public:
         const bool on = getToggleState();
         auto r = getLocalBounds();
 
-        if (on || highlighted)
+        if (on)
         {
-            if (on)
-                surface::raised (g, r.toFloat());
-            else
-            {
-                g.setColour (colours::hover.withAlpha (0.5f));
-                g.fillRoundedRectangle (r.toFloat(), metrics::radius);
-            }
+            surface::raised (g, r.toFloat());
+        }
+        else if (highlighted)
+        {
+            g.setColour (colours::hover.withAlpha (0.5f));
+            g.fillRoundedRectangle (r.toFloat(), metrics::radius);
         }
 
-        icons::draw (g, icon, r.removeFromTop (28).withTrimmedTop (6).withSizeKeepingCentre (16, 16).toFloat(),
-                     on ? colours::accent : highlighted ? colours::text : colours::textMid);
+        const auto colour = on ? colours::accent : highlighted ? colours::text : colours::textMid;
+
+        // Libreria chiusa: resta l'icona
+        if (r.getWidth() < 44)
+            return icons::draw (g, icon, r.withSizeKeepingCentre (16, 16).toFloat(), colour);
+
+        icons::draw (g, icon, r.removeFromTop (28).withTrimmedTop (6).withSizeKeepingCentre (16, 16).toFloat(), colour);
         g.setColour (on || highlighted ? colours::text : colours::textMid);
         g.setFont (fonts::ui (11.0f, on ? fonts::Weight::medium : fonts::Weight::regular));
         g.drawText (getButtonText(), r.withTrimmedBottom (3), juce::Justification::centred, false);
@@ -164,9 +170,23 @@ PluginBrowserComponent::PluginBrowserComponent (te::Engine& e) : engine (e)
     {
         auto* b = sections.add (new SectionButton (name, icon));
         b->setTooltip (tip);
-        b->onClick = [this, s = (Section) (sections.size() - 1)] { setSection (s); };
+        b->onClick = [this, s = (Section) (sections.size() - 1)]
+        {
+            setSection (s);
+
+            if (collapsed && onOpenChanged != nullptr)
+                onOpenChanged (true);
+        };
         addAndMakeVisible (b);
     }
+
+    openButton.setDrawsBackground (true);
+    openButton.onClick = [this] { if (onOpenChanged) onOpenChanged (collapsed); };
+    addAndMakeVisible (openButton);
+
+    preview.getEdit = [this] { return getEdit != nullptr ? getEdit() : nullptr; };
+    preview.onProblem = [this] (const juce::String& s) { if (onProblem) onProblem (s); };
+    addChildComponent (preview);
 
     manageButton.setBaseColour (colours::panel);
     manageButton.onClick = [this] { openPluginManager(); };
@@ -182,7 +202,7 @@ PluginBrowserComponent::PluginBrowserComponent (te::Engine& e) : engine (e)
     addChildComponent (folderButton);
 
     list.setModel (this);
-    list.setRowHeight (28);
+    list.setRowHeight (30);
     list.addMouseListener (this, true);
     addAndMakeVisible (list);
     lookAndFeelChanged();
@@ -220,12 +240,25 @@ void PluginBrowserComponent::paint (juce::Graphics& g)
     g.fillAll (colours::sidebar);
     g.setColour (colours::divider);
     g.fillRect (getLocalBounds().removeFromRight (1));
+
+    if (! collapsed)
+        surface::well (g, tabArea.toFloat(), 9.0f);
 }
 
 void PluginBrowserComponent::paintOverChildren (juce::Graphics& g)
 {
+    if (collapsed)
+        return;
+
     icons::draw (g, icons::search(), search.getBounds().removeFromLeft (30).withSizeKeepingCentre (13, 13).toFloat(),
                  colours::textDim);
+
+    if (search.isEmpty() && ! search.hasKeyboardFocus (true))
+    {
+        g.setColour (colours::textDim);
+        g.setFont (fonts::mono (10.5f));
+        g.drawText ("Ctrl F", search.getBounds().withTrimmedRight (9), juce::Justification::centredRight);
+    }
 
     if (rows.empty() && emptyText.isNotEmpty())
     {
@@ -235,21 +268,52 @@ void PluginBrowserComponent::paintOverChildren (juce::Graphics& g)
     }
 }
 
+void PluginBrowserComponent::setCollapsed (bool shouldCollapse)
+{
+    collapsed = shouldCollapse;
+    openButton.setTooltip (collapsed ? "Apri la libreria (Ctrl+B)" : "Chiudi la libreria (Ctrl+B)");
+
+    if (collapsed)
+        preview.stop();
+
+    setSection (section);
+}
+
 void PluginBrowserComponent::resized()
 {
-    auto r = getLocalBounds().reduced (12, 14);
-    search.setBounds (r.removeFromTop (32));
-    clearButton.setBounds (search.getBounds().removeFromRight (30).reduced (3));
+    for (auto* c : std::initializer_list<juce::Component*> { &search, &list })
+        c->setVisible (! collapsed);
+
+    if (collapsed)
+    {
+        // Una striscia con le quattro sezioni: un clic riapre quella
+        auto r = getLocalBounds().reduced (6, 14);
+        openButton.setBounds (r.removeFromTop (32));
+        r.removeFromTop (10);
+
+        for (auto* b : sections)
+        {
+            b->setBounds (r.removeFromTop (34));
+            r.removeFromTop (2);
+        }
+
+        return;
+    }
+
+    auto r = getLocalBounds().reduced (11, 12);
+    auto top = r.removeFromTop (32);
+    openButton.setBounds (top.removeFromRight (32));
+    top.removeFromRight (6);
+    search.setBounds (top);
+    clearButton.setBounds (top.removeFromRight (30).reduced (3));
     r.removeFromTop (10);
 
-    auto tabs = r.removeFromTop (48);
-    const int gap = 2, width = (tabs.getWidth() - gap * (sections.size() - 1)) / sections.size();
+    auto tabs = r.removeFromTop (52);
+    tabArea = tabs;
+    tabs.reduce (3, 3);
 
-    for (auto* b : sections)
-    {
-        b->setBounds (tabs.removeFromLeft (width));
-        tabs.removeFromLeft (gap);
-    }
+    for (int i = 0; i < sections.size(); ++i)
+        sections[i]->setBounds (tabs.removeFromLeft (tabs.getWidth() / (sections.size() - i)));
 
     r.removeFromTop (10);
 
@@ -261,6 +325,12 @@ void PluginBrowserComponent::resized()
         groupingButton.setBounds (bottom.removeFromRight (92));
         bottom.removeFromRight (6);
         manageButton.setBounds (bottom);
+        r.removeFromBottom (8);
+    }
+
+    if (preview.isVisible())
+    {
+        preview.setBounds (r.removeFromBottom (previewHeight));
         r.removeFromBottom (8);
     }
 
@@ -334,10 +404,10 @@ void PluginBrowserComponent::setSection (Section next)
         search.setText ({}, false);
     }
 
-    manageButton.setVisible (section == Section::plugins);
-    groupingButton.setVisible (section == Section::plugins);
+    manageButton.setVisible (! collapsed && section == Section::plugins);
+    groupingButton.setVisible (! collapsed && section == Section::plugins);
     groupingButton.setButtonText (pluginsByMaker ? "Per marca" : "Per tipo");
-    folderButton.setVisible (section == Section::samples);
+    folderButton.setVisible (! collapsed && section == Section::samples);
     folderButton.setTooltip (sampleFolder.getFullPathName());
     resized();
     rebuildRows();
@@ -383,13 +453,19 @@ juce::String PluginBrowserComponent::categoryOf (const juce::PluginDescription& 
 
 PluginBrowserComponent::Row PluginBrowserComponent::rowFor (const juce::PluginDescription& d) const
 {
-    return { d.name, isBuiltIn (d) ? juce::String() : d.pluginFormatName, d, {}, false, {}, {} };
+    return { d.name, isBuiltIn (d) ? juce::String() : d.pluginFormatName, d, {}, false, {}, {}, {} };
 }
 
 //==============================================================================
 void PluginBrowserComponent::addHeader (const juce::String& name, const juce::String& group, Icon icon, int count)
 {
-    rows.push_back ({ name, juce::String (count), {}, {}, true, group, std::move (icon) });
+    auto colour = juce::Colour (0xff9db4ff);
+
+    for (auto& c : categories)
+        if (name == juce::String::fromUTF8 (c.name))
+            colour = juce::Colour (c.colour);
+
+    rows.push_back ({ name, juce::String (count), {}, {}, true, group, std::move (icon), colour });
 }
 
 void PluginBrowserComponent::addGroup (const juce::String& name, Icon icon, const juce::Array<juce::PluginDescription>& items)
@@ -511,7 +587,7 @@ void PluginBrowserComponent::addSampleRows()
 
         if (! closedGroups.contains (group))
             for (auto& f : files)
-                rows.push_back ({ f.getFileNameWithoutExtension(), f.getFileExtension().substring (1).toUpperCase(), {}, f, false, {}, {} });
+                rows.push_back ({ f.getFileNameWithoutExtension(), f.getFileExtension().substring (1).toUpperCase(), {}, f, false, {}, {}, {} });
     }
 }
 
@@ -542,7 +618,7 @@ void PluginBrowserComponent::addSearchRows (const juce::String& query)
         addHeader ("Campioni", {}, icons::samples(), files.size());
 
         for (auto& f : files)
-            rows.push_back ({ f.getFileNameWithoutExtension(), f.getFileExtension().substring (1).toUpperCase(), {}, f, false, {}, {} });
+            rows.push_back ({ f.getFileNameWithoutExtension(), f.getFileExtension().substring (1).toUpperCase(), {}, f, false, {}, {}, {} });
     }
 }
 
@@ -576,6 +652,19 @@ void PluginBrowserComponent::rebuildRows()
     else if (section == Section::devices)           addDeviceRows();
     else if (section == Section::plugins)           addPluginRows();
     else                                            addSampleRows();
+
+    // L'ascolto serve dove ci sono campioni
+    const bool hasSamples = ! collapsed && std::any_of (rows.begin(), rows.end(), [] (auto& row) { return row.file != juce::File(); });
+
+    if (hasSamples != preview.isVisible())
+    {
+        preview.setVisible (hasSamples);
+
+        if (! hasSamples)
+            preview.stop();
+
+        resized();
+    }
 
     updateEmptyText();
     list.deselectAllRows();
@@ -688,15 +777,10 @@ void PluginBrowserComponent::paintListBoxItem (int row, juce::Graphics& g, int w
         const bool canClose = item.group.isNotEmpty();
         const bool hot = canClose && row == hoverRow;
 
-        // Una riga separa i gruppi: il primo non ne ha bisogno
-        if (row > 0)
-        {
-            g.setColour (colours::divider);
-            g.fillRect (r.removeFromTop (1));
-        }
-
-        icons::draw (g, item.icon, juce::Rectangle<float> (14.0f, 14.0f).withCentre ({ 15.0f, (float) height * 0.5f }),
-                     hot ? colours::text : colours::accent);
+        // L'icona sta su un tassello scuro, nel colore della categoria
+        const auto tile = juce::Rectangle<float> (24.0f, 24.0f).withCentre ({ 14.0f, (float) height * 0.5f });
+        surface::display (g, tile);
+        icons::draw (g, item.icon, tile.withSizeKeepingCentre (13.0f, 13.0f), item.colour);
         g.setColour (colours::text);
         g.setFont (fonts::ui (12.5f, fonts::Weight::semibold));
         auto right = r.removeFromRight (canClose ? 48 : starWidth);
@@ -762,7 +846,7 @@ juce::String PluginBrowserComponent::getTooltipForRow (int row)
         return {};
 
     if (item.file != juce::File())
-        return item.file.getFullPathName() + "\nTrascinalo su uno slot per creare una clip";
+        return item.file.getFullPathName() + "\nTrascinalo su uno slot o nell'arrangement. Doppio clic per ascoltarlo";
 
     const auto& d = item.device;
     return d.name + " - " + d.manufacturerName + " (" + d.pluginFormatName + ")\nDoppio clic per aggiungerlo alla traccia, o trascinalo dove vuoi";
@@ -793,6 +877,12 @@ juce::var PluginBrowserComponent::getDragSourceDescription (const juce::SparseSe
         juce::MessageManager::callAsync ([safe, d] { if (safe != nullptr) safe->noteUsed (d); });
     };
     return drag;
+}
+
+void PluginBrowserComponent::selectedRowsChanged (int row)
+{
+    if (juce::isPositiveAndBelow (row, (int) rows.size()) && rows[(size_t) row].file != juce::File())
+        preview.setFile (rows[(size_t) row].file);
 }
 
 void PluginBrowserComponent::listBoxItemClicked (int row, const juce::MouseEvent& e)
@@ -840,6 +930,10 @@ void PluginBrowserComponent::returnKeyPressed (int row)
     if (item.isHeader())
     {
         toggleGroup (item.group);
+    }
+    else if (item.file != juce::File())
+    {
+        preview.toggle();
     }
     else if (item.isDevice() && onPluginChosen)
     {

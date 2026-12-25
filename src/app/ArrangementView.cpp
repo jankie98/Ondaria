@@ -47,6 +47,15 @@ namespace
 
     namespace au = sonora::automation;
 
+    void addWithShortcut (juce::PopupMenu& m, const juce::String& name, const juce::String& shortcut, bool enabled, std::function<void()> action)
+    {
+        juce::PopupMenu::Item item (name);
+        item.setEnabled (enabled);
+        item.shortcutKeyDescription = shortcut;
+        item.setAction (std::move (action));
+        m.addItem (std::move (item));
+    }
+
     juce::Colour colourOf (te::Clip& c)
     {
         auto col = c.getColour();
@@ -60,56 +69,48 @@ namespace
 }
 
 //==============================================================================
-/** Un comando della barra: nome e, se c'e' spazio, il tasto accanto. */
+/** Un comando della barra. Senza niente su cui agire e' spento ma si preme lo stesso:
+    cosi' dice che cosa manca. */
 class ArrangementView::CommandButton final : public juce::Button
 {
 public:
-    explicit CommandButton (Command c) : juce::Button (commandName (c)), command (c), shortcut (commandShortcut (c))
+    CommandButton (Command c, Icon i) : juce::Button (commandName (c)), command (c), icon (std::move (i))
     {
-        setTooltip (commandName (c) + " (" + shortcut + ")");
+        setTooltip (commandName (c) + " (" + commandShortcut (c) + ")");
         setWantsKeyboardFocus (false);
         setMouseClickGrabsKeyboardFocus (false);
     }
 
-    int widthFor (bool withShortcut) const
+    int preferredWidth() const
     {
-        return 18 + textWidth (nameFont(), getName()) + (withShortcut ? 6 + textWidth (keyFont(), shortcut) : 0);
+        return 38 + juce::GlyphArrangement::getStringWidthInt (font(), getName());
     }
 
-    void setShowsShortcut (bool b)      { showsShortcut = b; repaint(); }
+    void setReady (bool b)
+    {
+        if (std::exchange (ready, b) != b)
+            repaint();
+    }
 
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
-        auto r = getLocalBounds().toFloat();
-        surface::raised (g, r, metrics::radius, over && isEnabled(), down);
-        r.reduce (9.0f, 0.0f);
-
-        const float alpha = isEnabled() ? 1.0f : 0.45f;
-        g.setColour (colours::text.withMultipliedAlpha (alpha));
-        g.setFont (nameFont());
-        g.drawText (getName(), r, juce::Justification::centredLeft, false);
-
-        if (showsShortcut)
-        {
-            g.setColour (colours::textDim.withMultipliedAlpha (alpha));
-            g.setFont (keyFont());
-            g.drawText (shortcut, r, juce::Justification::centredRight, false);
-        }
+        auto r = getLocalBounds();
+        surface::raised (g, r.toFloat(), metrics::radius, over, down);
+        const auto colour = ready ? colours::text : colours::textDim;
+        r.removeFromLeft (10);
+        icons::draw (g, icon, r.removeFromLeft (13).withSizeKeepingCentre (13, 13).toFloat(), ready ? colours::textMid : colours::textDim);
+        g.setColour (colour);
+        g.setFont (font());
+        g.drawText (getName(), r.withTrimmedLeft (6), juce::Justification::centredLeft, false);
     }
 
     const Command command;
 
 private:
-    static juce::Font nameFont()        { return fonts::ui (12.0f); }
-    static juce::Font keyFont()         { return fonts::mono (10.5f); }
+    static juce::Font font()        { return fonts::ui (12.0f, fonts::Weight::medium); }
 
-    static int textWidth (const juce::Font& f, const juce::String& s)
-    {
-        return juce::GlyphArrangement::getStringWidthInt (f, s) + 2;
-    }
-
-    juce::String shortcut;
-    bool showsShortcut = true;
+    Icon icon;
+    bool ready = true;
 };
 
 juce::String ArrangementView::commandName (Command c)
@@ -186,13 +187,24 @@ ArrangementView::ArrangementView()
     for (auto* b : { &backButton, &snapButton, &fitButton, &addTrackButton })
         addAndMakeVisible (b);
 
-    for (auto c : { Command::split, Command::copy, Command::paste, Command::duplicate, Command::join, Command::mute })
+    for (auto& [c, icon] : { std::pair { Command::split, icons::split() }, { Command::duplicate, icons::duplicate() },
+                             { Command::copy, icons::copy() }, { Command::mute, icons::mute() }, { Command::paste, icons::paste() } })
     {
-        auto b = std::make_unique<CommandButton> (c);
-        b->onClick = [this, c] { perform (c); };
+        auto b = std::make_unique<CommandButton> (c, icon);
+        b->onClick = [this, command = c] { perform (command); };
         addChildComponent (*b);
         commandButtons.push_back (std::move (b));
     }
+
+    moreButton.setDrawsBackground (true);
+    moreButton.setTooltip ("Tutti i comandi sulle clip");
+    moreButton.setWantsKeyboardFocus (false);
+    moreButton.setMouseClickGrabsKeyboardFocus (false);
+    moreButton.onClick = [this] { showCommandMenu(); };
+    addAndMakeVisible (moreButton);
+
+    meterArea.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (meterArea);
 
     playhead = std::make_unique<anim::PlayheadOverlay> (
         [this]() -> std::optional<int>
@@ -225,6 +237,7 @@ void ArrangementView::setEdit (te::Edit* e)
     dragged.clear();
     drag = Drag::none;
     thumbnails.clear();
+    meters.clear();
     viewStart = 0.0;
     scrollY = 0;
 
@@ -250,6 +263,7 @@ void ArrangementView::fitToContent()
     pixelsPerBeat = juce::jlimit (2.0, 400.0, (double) juce::jmax (100, lanesArea().getWidth() - 20) / end);
     viewStart = 0.0;
     updateScrollBars();
+    updateMeters();
     repaint();
 }
 
@@ -492,7 +506,8 @@ ArrangementView::HeaderParts ArrangementView::headerParts (int laneIndex) const
     auto r = p.all.withTrimmedLeft (12).withTrimmedRight (8);
     auto top = r.removeFromTop (r.getHeight() / 2).withTrimmedTop (4);
     p.automation = top.removeFromRight (22).withSizeKeepingCentre (22, 22);
-    p.name = top;
+    p.tile = top.removeFromLeft (20).withSizeKeepingCentre (20, 20);
+    p.name = top.withTrimmedLeft (8);
 
     auto controls = r.withTrimmedBottom (7).withSizeKeepingCentre (r.getWidth(), 20);
     p.mute = controls.removeFromLeft (22);
@@ -503,6 +518,7 @@ ArrangementView::HeaderParts ArrangementView::headerParts (int laneIndex) const
     controls.removeFromLeft (10);
     p.db = controls.removeFromRight (40);
     p.volume = controls.withTrimmedRight (6);
+    p.meter = p.volume.withY (p.volume.getBottom() + 1).withHeight (4);
     return p;
 }
 
@@ -513,8 +529,9 @@ ArrangementView::HeaderParts ArrangementView::masterParts() const
     p.all = masterRow().withWidth (headerWidth);
     const auto track = headerParts (0);
     p.name = p.all.withLeft (p.all.getX() + 12).withRight (track.volume.getX() - 8);
-    p.volume = track.volume.withY (p.all.getCentreY() - 10);
-    p.db = track.db.withY (p.all.getCentreY() - 10);
+    p.volume = track.volume.withY (p.all.getCentreY() - 12);
+    p.meter = p.volume.withY (p.volume.getBottom() + 1).withHeight (4);
+    p.db = track.db.withY (p.volume.getY());
     return p;
 }
 
@@ -525,16 +542,13 @@ void ArrangementView::drawVolume (juce::Graphics& g, const HeaderParts& p, te::V
 
     const double db = fader->getVolumeDb();
     const auto area = p.volume.toFloat();
-    const auto bar = area.withSizeKeepingCentre (area.getWidth(), 6.0f);
+    const auto bar = area.withSizeKeepingCentre (area.getWidth(), 5.0f);
     const float x = bar.getX() + bar.getWidth() * (float) trackui::positionForDb (db);
     const bool active = (drag == Drag::volume && dragVolume.get() == fader) || (isMouseOver() && p.volume.contains (getMouseXYRelative()));
 
-    g.setColour (colours::background.withAlpha (0.8f));
-    g.fillRoundedRectangle (bar, 3.0f);
-    g.setColour (colour);
-    g.fillRoundedRectangle (bar.withRight (juce::jmax (bar.getX() + 3.0f, x)), 3.0f);
-    g.setColour (active ? colours::text : colours::textMid);
-    g.fillRoundedRectangle (juce::Rectangle<float> (5.0f, 14.0f).withCentre ({ juce::jlimit (bar.getX() + 2.5f, bar.getRight() - 2.5f, x), bar.getCentreY() }), 2.0f);
+    surface::well (g, bar, 2.5f);
+    surface::faderCap (g, juce::Rectangle<float> (active ? 11.0f : 9.0f, 17.0f)
+                              .withCentre ({ juce::jlimit (bar.getX() + 4.5f, bar.getRight() - 4.5f, x), bar.getCentreY() }), colour, false);
 
     g.setColour (colours::textMid);
     g.setFont (fonts::mono (11.0f));
@@ -557,19 +571,13 @@ void ArrangementView::drawHeader (juce::Graphics& g, te::AudioTrack& t, int lane
 
     surface::panel (g, header.toFloat());
 
-    // Fascia verticale col colore della traccia
-    {
-        juce::Graphics::ScopedSaveState s (g);
-        g.reduceClipRegion (header.withWidth (4));
-        g.setColour (colour);
-        g.fillRoundedRectangle (header.toFloat(), metrics::radius);
-    }
-
     if (selected)
     {
         g.setColour (theme::line (colour));
         g.drawRoundedRectangle (header.toFloat().reduced (0.5f), metrics::radius, 1.0f);
     }
+
+    trackui::drawTile (g, p.tile.toFloat(), t);
 
     // Il nome ha la precedenza: ingresso o tipo prendono lo spazio che resta
     auto name = p.name;
@@ -1316,10 +1324,70 @@ ArrangementView::Zone ArrangementView::zoneAt (te::Clip& c, juce::Point<int> p) 
     return Zone::body;
 }
 
+juce::Array<te::Clip*> ArrangementView::clipsAtPlayhead()
+{
+    juce::Array<te::Clip*> clips;
+
+    if (auto t = edit != nullptr && getSelectedTrack ? getSelectedTrack() : nullptr; t != nullptr && ! freeze::isFrozen (*t))
+    {
+        const auto at = edit->tempoSequence.toBeats (edit->getTransport().getPosition());
+
+        for (auto c : arrangement::getClips (*t))
+            if (at > c->getStartBeat() && at < c->getEndBeat())
+                clips.add (c);
+    }
+
+    return clips;
+}
+
+/** I comandi stanno sempre a destra, con o senza selezione. Quelli che non ci stanno
+    passano nel menu "...", che li ha tutti. */
 void ArrangementView::updateCommandBar()
 {
     const int num = (int) selection.size();
-    const bool session = backButton.isVisible();
+    auto bar = getLocalBounds().reduced (padding, 0).removeFromTop (toolbarHeight).reduced (0, 6)
+                               .withLeft ((backButton.isVisible() ? backButton.getRight() : fitButton.getRight()) + 12);
+
+    moreButton.setBounds (bar.removeFromRight (30));
+
+    // Si toglie dal fondo: Incolla sta davanti e non sposta gli altri quando compare
+    int available = bar.getWidth();
+    std::vector<CommandButton*> shown;
+
+    for (auto& b : commandButtons)
+    {
+        const bool wanted = b->command != Command::paste || ! clipboard.isEmpty();
+        const int w = b->preferredWidth() + 5;
+        const bool fits = wanted && w <= available;
+        b->setVisible (fits);
+
+        if (fits)
+        {
+            available -= w;
+            shown.push_back (b.get());
+        }
+        else if (wanted)
+        {
+            available = 0;
+        }
+
+        b->setReady (b->command == Command::paste || num > 0 || (b->command == Command::split && ! clipsAtPlayhead().isEmpty()));
+    }
+
+    const auto place = [&bar] (CommandButton& b)
+    {
+        bar.removeFromRight (5);
+        b.setBounds (bar.removeFromRight (b.preferredWidth()));
+    };
+
+    for (auto i = shown.rbegin(); i != shown.rend(); ++i)
+        if ((*i)->command != Command::paste)
+            place (**i);
+
+    for (auto* b : shown)
+        if (b->command == Command::paste)
+            place (*b);
+
     juce::String text;
 
     if (num > 0)
@@ -1327,45 +1395,75 @@ void ArrangementView::updateCommandBar()
     else if (! clipboard.isEmpty())
         text = clipboard.size() == 1 ? juce::String ("1 clip copiata") : juce::String (clipboard.size()) + " clip copiate";
 
-    auto bar = getLocalBounds().reduced (padding, 0).removeFromTop (toolbarHeight).reduced (0, 6)
-                               .withLeft (fitButton.getRight() + 12);
+    commandText = bar.getWidth() >= 140 ? text : juce::String();
+    commandLabel = bar.withTrimmedRight (10);
+}
 
-    if (session)
-        bar.setRight (backButton.getX() - 8);
+void ArrangementView::showCommandMenu()
+{
+    juce::PopupMenu m;
+    juce::Component::SafePointer<ArrangementView> safe (this);
+    const int num = (int) selection.size();
 
-    const auto shown = [num, this] (Command c) { return num > 0 || (c == Command::paste && ! clipboard.isEmpty()); };
-    const auto totalWidth = [&] (bool shortcuts)
+    const auto add = [&] (Command c, bool enabled)
     {
-        int w = 0;
-
-        for (auto& b : commandButtons)
-            if (shown (b->command))
-                w += b->widthFor (shortcuts) + 4;
-
-        return w;
+        addWithShortcut (m, commandName (c), commandShortcut (c), enabled, [safe, c]
+        {
+            if (safe != nullptr)
+                safe->perform (c);
+        });
     };
 
-    constexpr int labelWidth = 132;
-    const bool shortcuts = totalWidth (true) + labelWidth <= bar.getWidth();
-    const bool label = totalWidth (shortcuts) + labelWidth <= bar.getWidth();
+    add (Command::split, num > 0 || ! clipsAtPlayhead().isEmpty());
+    add (Command::join, num > 1);
+    m.addSeparator();
+    add (Command::cut, num > 0);
+    add (Command::copy, num > 0);
+    add (Command::paste, ! clipboard.isEmpty());
+    add (Command::duplicate, num > 0);
+    m.addSeparator();
+    add (Command::mute, num > 0);
+    add (Command::remove, num > 0);
+    m.addSeparator();
+    add (Command::selectAll, edit != nullptr);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&moreButton));
+}
 
-    commandText = label ? text : juce::String();
-    commandLabel = label && text.isNotEmpty() ? bar.removeFromLeft (labelWidth) : juce::Rectangle<int>();
+void ArrangementView::updateMeters()
+{
+    if (edit == nullptr)
+        return;
 
-    for (auto& b : commandButtons)
+    const auto lanes = lanesArea();
+    meterArea.setBounds (0, lanes.getY(), lanes.getX(), juce::jmax (0, getHeight() - lanes.getY()));
+    const auto tracks = te::getAudioTracks (*edit);
+
+    std::erase_if (meters, [&] (auto& entry)
     {
-        const int w = b->widthFor (shortcuts);
-        const bool visible = shown (b->command) && w <= bar.getWidth();
-        b->setVisible (visible);
-        b->setShowsShortcut (shortcuts);
+        return std::none_of (tracks.begin(), tracks.end(), [&] (auto t) { return t->itemID == entry.first; });
+    });
 
-        if (visible)
+    for (int i = 0; i < tracks.size(); ++i)
+    {
+        auto& m = meters[tracks[i]->itemID];
+
+        if (m == nullptr)
         {
-            b->setBounds (bar.removeFromLeft (w));
-            bar.removeFromLeft (4);
+            m = std::make_unique<HeaderMeter>();
+            m->meter.setHorizontal (true);
+            m->meter.setMono (true);
+            meterArea.addAndMakeVisible (m->meter);
         }
 
-        b->setEnabled (b->command == Command::paste ? ! clipboard.isEmpty() : b->command == Command::join ? num > 1 : true);
+        if (auto* plugin = tracks[i]->getLevelMeterPlugin(); plugin != m->plugin.get())
+        {
+            m->meter.setMeasurer (plugin != nullptr ? &plugin->measurer : nullptr);
+            m->plugin = plugin;
+        }
+
+        const auto r = headerParts (i).meter;
+        m->meter.setVisible (r.getY() >= lanes.getY() && r.getBottom() <= lanes.getBottom());
+        m->meter.setBounds (r - meterArea.getPosition());
     }
 }
 
@@ -1373,10 +1471,11 @@ void ArrangementView::resized()
 {
     auto bar = getLocalBounds().reduced (padding, 0).removeFromTop (toolbarHeight).reduced (0, 6);
     addTrackButton.setBounds (bar.removeFromLeft (headerWidth + 6).withWidth (90));
-    snapButton.setBounds (bar.removeFromLeft (110));
+    snapButton.setBounds (bar.removeFromLeft (100));
     bar.removeFromLeft (6);
-    fitButton.setBounds (bar.removeFromLeft (70));
-    backButton.setBounds (bar.removeFromRight (180));
+    fitButton.setBounds (bar.removeFromLeft (64));
+    bar.removeFromLeft (6);
+    backButton.setBounds (bar.removeFromLeft (150));
 
     const auto lanes = lanesArea();
     playhead->setArea (juce::Rectangle<int>::leftTopRightBottom (lanes.getX(), rulerArea().getY(), lanes.getRight(), lanes.getBottom()));
@@ -1390,6 +1489,7 @@ void ArrangementView::resized()
         fitToContent();
 
     updateScrollBars();
+    updateMeters();
 }
 
 void ArrangementView::timerCallback()
@@ -1583,6 +1683,11 @@ void ArrangementView::perform (Command command)
 
         return;
     }
+
+    // Senza una selezione si divide quello che sta sotto la testina, sulla traccia scelta
+    if (command == Command::split && selection.empty())
+        if (const auto under = clipsAtPlayhead(); ! under.isEmpty())
+            return splitAt (under, position);
 
     if (selection.empty())
         return say ("Seleziona prima una o " + juce::String::fromUTF8 ("pi\xc3\xb9 clip"));
@@ -2328,18 +2433,6 @@ bool ArrangementView::keyPressed (const juce::KeyPress& key)
         case 'v':   return run (Command::paste);
         case 'x':   return run (Command::cut);
         default:    return false;
-    }
-}
-
-namespace
-{
-    void addWithShortcut (juce::PopupMenu& m, const juce::String& name, const juce::String& shortcut, bool enabled, std::function<void()> action)
-    {
-        juce::PopupMenu::Item item (name);
-        item.setEnabled (enabled);
-        item.shortcutKeyDescription = shortcut;
-        item.setAction (std::move (action));
-        m.addItem (std::move (item));
     }
 }
 

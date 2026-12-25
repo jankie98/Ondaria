@@ -8,6 +8,7 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 
+#include "SamplePreview.h"
 #include "Widgets.h"
 
 namespace sonora
@@ -42,6 +43,15 @@ public:
     juce::Array<juce::PluginDescription> getAllDevices() const     { return allItems; }
 
     void focusSearch()      { search.grabKeyboardFocus(); search.selectAll(); }
+
+    /** Chiusa resta una striscia con le quattro sezioni, che la riaprono. */
+    static constexpr int collapsedWidth = 44;
+    void setCollapsed (bool);
+    std::function<void (bool shouldBeOpen)> onOpenChanged;
+
+    /** Il brano aperto: l'ascolto dei campioni ne segue il tempo. */
+    std::function<tracktion::Edit*()> getEdit;
+    std::function<void (const juce::String&)> onProblem;
     void openPluginManager();
 
     void resized() override;
@@ -56,7 +66,7 @@ public:
 private:
     enum class Section { favourites, devices, plugins, samples };
     class SectionButton;
-    static constexpr const char* searchHint = "Cerca device, plugin e campioni";
+    static constexpr const char* searchHint = "Cerca";
 
     struct Row
     {
@@ -66,6 +76,7 @@ private:
         bool header = false;
         juce::String group;     ///< per i titoli: il gruppo che aprono e chiudono (vuoto: sempre aperto)
         Icon icon;              ///< per i titoli
+        juce::Colour colour;    ///< dell'icona
 
         bool isHeader() const   { return header; }
         bool isDevice() const   { return ! isHeader() && file == juce::File(); }
@@ -83,6 +94,7 @@ private:
 
     int getNumRows() override;
     void paintListBoxItem (int row, juce::Graphics&, int width, int height, bool selected) override;
+    void selectedRowsChanged (int lastRow) override;
     void listBoxItemClicked (int row, const juce::MouseEvent&) override;
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
@@ -113,6 +125,10 @@ private:
     juce::OwnedArray<SectionButton> sections;
     FlatButton manageButton { "Gestisci plugin...", 12.0f }, groupingButton { "Per tipo", 12.0f }, folderButton { "Cambia cartella...", 12.0f };
     juce::ListBox list;
+    IconButton openButton { "Chiudi la libreria", icons::sidePanel() };
+    SamplePreview preview { engine };
+    juce::Rectangle<int> tabArea;
+    bool collapsed = false;
 
     Section section = Section::devices;
     bool pluginsByMaker = false;

@@ -399,6 +399,68 @@ namespace icons
         return { p, false };
     }
 
+    Icon microphone()
+    {
+        juce::Path p;
+        p.addRoundedRectangle (0.36f, 0.05f, 0.28f, 0.52f, 0.14f);
+        p.startNewSubPath (0.2f, 0.42f); p.cubicTo (0.2f, 0.85f, 0.8f, 0.85f, 0.8f, 0.42f);
+        p.startNewSubPath (0.5f, 0.75f); p.lineTo (0.5f, 0.96f);
+        return { p, false };
+    }
+
+    Icon split()
+    {
+        juce::Path p;
+        p.startNewSubPath (0.5f, 0.05f); p.lineTo (0.5f, 0.95f);
+        p.startNewSubPath (0.24f, 0.25f); p.lineTo (0.24f, 0.75f);
+        p.startNewSubPath (0.76f, 0.25f); p.lineTo (0.76f, 0.75f);
+        p.startNewSubPath (0.05f, 0.4f); p.lineTo (0.05f, 0.6f);
+        p.startNewSubPath (0.95f, 0.4f); p.lineTo (0.95f, 0.6f);
+        return { p, false };
+    }
+
+    Icon duplicate()
+    {
+        juce::Path p;
+        p.addRoundedRectangle (0.06f, 0.06f, 0.56f, 0.56f, 0.08f);
+        p.startNewSubPath (0.76f, 0.38f); p.lineTo (0.94f, 0.38f); p.lineTo (0.94f, 0.94f); p.lineTo (0.38f, 0.94f); p.lineTo (0.38f, 0.76f);
+        return { p, false };
+    }
+
+    Icon copy()
+    {
+        juce::Path p;
+        p.addRoundedRectangle (0.32f, 0.26f, 0.58f, 0.68f, 0.08f);
+        p.startNewSubPath (0.2f, 0.72f); p.lineTo (0.1f, 0.72f); p.lineTo (0.1f, 0.06f); p.lineTo (0.66f, 0.06f); p.lineTo (0.66f, 0.14f);
+        return { p, false };
+    }
+
+    Icon paste()
+    {
+        juce::Path p;
+        p.addRoundedRectangle (0.14f, 0.14f, 0.72f, 0.8f, 0.08f);
+        p.addRoundedRectangle (0.34f, 0.04f, 0.32f, 0.18f, 0.05f);
+        return { p, false };
+    }
+
+    Icon mute()
+    {
+        juce::Path p;
+        p.startNewSubPath (0.05f, 0.36f); p.lineTo (0.22f, 0.36f); p.lineTo (0.48f, 0.12f); p.lineTo (0.48f, 0.88f);
+        p.lineTo (0.22f, 0.64f); p.lineTo (0.05f, 0.64f); p.closeSubPath();
+        p.startNewSubPath (0.65f, 0.36f); p.lineTo (0.95f, 0.66f);
+        p.startNewSubPath (0.95f, 0.36f); p.lineTo (0.65f, 0.66f);
+        return { p, false };
+    }
+
+    Icon sidePanel()
+    {
+        juce::Path p;
+        p.addRoundedRectangle (0.06f, 0.14f, 0.88f, 0.72f, 0.12f);
+        p.startNewSubPath (0.38f, 0.14f); p.lineTo (0.38f, 0.86f);
+        return { p, false };
+    }
+
     Icon more()
     {
         juce::Path p;
@@ -805,6 +867,12 @@ void LevelMeter::timerCallback()
         {
             peaks[ch] = juce::jmax (-100.0f, peaks[ch] - 0.8f);
         }
+    }
+
+    if (mono)
+    {
+        levels[0] = juce::jmax (levels[0], levels[1]);
+        peaks[0] = juce::jmax (peaks[0], peaks[1]);
     }
 
     // Si ridisegna solo quando si accende o si spegne un puntino

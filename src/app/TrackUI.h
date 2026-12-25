@@ -6,7 +6,9 @@
 
 #pragma once
 
-#include "Theme.h"
+#include "Surface.h"
+#include "Widgets.h"
+#include "session/GuitarRig.h"
 #include "session/Recording.h"
 #include "session/Session.h"
 
@@ -54,6 +56,31 @@ inline juce::String describe (tracktion::AudioTrack& t)
     }
 
     return recording::getInputName (t);
+}
+
+/** Il disegno che la fa riconoscere: chitarra se c'e' un ampli, poi ritorno, note, ingresso o file audio. */
+inline Icon iconOf (tracktion::AudioTrack& t)
+{
+    if (guitar::getAmp (t) != nullptr)
+        return icons::guitar();
+
+    switch (session::getTrackKind (t))
+    {
+        case session::TrackKind::returns:   return icons::space();
+        case session::TrackKind::audio:     return recording::getInput (t) == recording::midiInputID ? icons::samples() : icons::microphone();
+        case session::TrackKind::midi:      break;
+    }
+
+    return icons::keyboard();
+}
+
+/** Tassello del colore della traccia con la sua icona. */
+inline void drawTile (juce::Graphics& g, juce::Rectangle<float> r, tracktion::AudioTrack& t)
+{
+    const auto colour = colourOf (t);
+    g.setColour (colour);
+    g.fillRoundedRectangle (r, 5.0f);
+    icons::draw (g, iconOf (t), r.withSizeKeepingCentre (r.getWidth() * 0.6f, r.getHeight() * 0.6f), theme::textOn (colour));
 }
 
 /** Da -60 a +6 dB lungo una corsa: a meta' circa -12 dB, come i fader del mixer. */

@@ -82,6 +82,7 @@ private:
     void toggleTheme();
     void togglePerformance();
     int browserWidth() const;
+    void setBrowserCollapsed (bool);
     juce::PopupMenu scaleMenu();
     juce::PopupMenu isolationMenu();
     void setIsolationPolicy (sandbox::Policy);
@@ -170,6 +171,7 @@ private:
     // Misure scelte trascinando i bordi: 0 = quella di partenza
     int chosenBrowserWidth = 0, chosenDeviceHeight = 0, chosenClipHeight = 0;
     bool detailCollapsed = false;
+    bool browserCollapsed = false;         ///< resta la striscia con le sezioni
     juce::String detailTitleShown;
 
     // Altezza del pannello dettaglio mentre scorre verso quella nuova

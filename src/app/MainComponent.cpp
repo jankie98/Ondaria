@@ -103,6 +103,9 @@ MainComponent::MainComponent (te::Engine& e)
     };
     topBar.isRecording = [this] { return recorder != nullptr && recorder->isRecording(); };
 
+    browser.getEdit = [this] { return edit.get(); };
+    browser.onProblem = [this] (const juce::String& s) { problem (s); };
+    browser.onOpenChanged = [this] (bool open) { setBrowserCollapsed (! open); };
     browser.onPluginChosen = [this] (const juce::PluginDescription& d) { insertDevice (d); };
 
     sessionView.onTrackSelected = [this] (te::AudioTrack* t)
@@ -159,7 +162,7 @@ MainComponent::MainComponent (te::Engine& e)
     setUpHandles();
 
     addDeviceButton.setBaseColour (colours::panel);
-    addDeviceButton.onClick = [this] { browser.focusSearch(); };
+    addDeviceButton.onClick = [this] { focusSearch(); };
 
     keyboard.setAvailableRange (24, 108);
     keyboard.setLowestVisibleKey (48);
@@ -653,11 +656,10 @@ void MainComponent::paint (juce::Graphics& g)
             g.setColour (colours::text);
             g.setFont (fonts::ui (13.0f, fonts::Weight::semibold));
             g.drawText (t->getName(), header.removeFromLeft (detailNameWidth), juce::Justification::centredLeft, true);
-    }
+        }
 
-    // Contenitore delle schede Device / Clip
-    auto tabs = devicesTab.getBounds().getUnion (clipTab.getBounds()).expanded (3);
-    surface::well (g, tabs.toFloat(), 8.0f);
+        // Contenitore delle schede Device / Clip
+        surface::well (g, devicesTab.getBounds().getUnion (clipTab.getBounds()).expanded (3).toFloat(), 8.0f);
     }
 }
 
@@ -700,7 +702,7 @@ void MainComponent::resized()
     sessionView.setBounds (r);
     arrangement.setBounds (r);
 
-    browserHandle.setVisible (browserWidth() > 0);
+    browserHandle.setVisible (browserWidth() > 0 && ! browserCollapsed);
     browserHandle.setBounds (r.getX() - handleSize / 2, r.getY(), handleSize, getHeight() - statusBarHeight - r.getY());
     detailHandle.setVisible (targetDetailHeight() > 0 && ! detailCollapsed);
     detailHandle.setBounds (r.getX() + handleSize, detailTop - handleSize / 2, r.getWidth() - handleSize, handleSize);
@@ -744,6 +746,9 @@ int MainComponent::browserWidth() const
     if (performance::enabled || view == TopBar::View::guitar)
         return 0;
 
+    if (browserCollapsed)
+        return PluginBrowserComponent::collapsedWidth;
+
     // La larghezza scelta resta quella: se la finestra e' piccola si stringe solo per ora
     const int most = juce::jlimit (minBrowserWidth, maxBrowserWidth, getWidth() - minViewWidth);
     return juce::jlimit (minBrowserWidth, most, chosenBrowserWidth > 0 ? chosenBrowserWidth : metrics::browserWidth);
@@ -774,9 +779,23 @@ void MainComponent::loadPanelSizes()
         chosenDeviceHeight = settings->getIntValue ("altezzaPannelloDevice");
         chosenClipHeight = settings->getIntValue ("altezzaPannelloClip");
         detailCollapsed = settings->getBoolValue ("pannelloRidotto");
+        browserCollapsed = settings->getBoolValue ("libreriaChiusa");
     }
 
+    browser.setCollapsed (browserCollapsed);
     updateCollapseButton();
+}
+
+void MainComponent::setBrowserCollapsed (bool shouldCollapse)
+{
+    if (shouldCollapse == browserCollapsed)
+        return;
+
+    browserCollapsed = shouldCollapse;
+    browser.setCollapsed (browserCollapsed);
+    savePanelSizes();
+    resized();
+    repaint();
 }
 
 void MainComponent::savePanelSizes()
@@ -787,6 +806,7 @@ void MainComponent::savePanelSizes()
         settings->setValue ("altezzaPannelloDevice", chosenDeviceHeight);
         settings->setValue ("altezzaPannelloClip", chosenClipHeight);
         settings->setValue ("pannelloRidotto", detailCollapsed);
+        settings->setValue ("libreriaChiusa", browserCollapsed);
         settings->saveIfNeeded();
     }
 }
@@ -993,9 +1013,10 @@ void MainComponent::problem (const juce::String& s)     { statusBar.showProblem 
 void MainComponent::focusSearch()
 {
     if (view == TopBar::View::guitar)
-        guitarView.focusSearch();
-    else
-        browser.focusSearch();
+        return guitarView.focusSearch();
+
+    setBrowserCollapsed (false);
+    browser.focusSearch();
 }
 
 void MainComponent::timerCallback()
@@ -1082,6 +1103,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     if (is ('n'))                          { newProject(); return true; }
     if (is ('k'))                          { showCommandPalette(); return true; }
     if (is ('f'))                          { focusSearch(); return true; }
+    if (is ('b') && browser.isVisible())   { setBrowserCollapsed (! browserCollapsed); return true; }
     if (is ('g') && mods.isShiftDown())   { setDetail (Detail::devices); deviceChain.ungroupSelection(); return true; }
     if (is ('g'))                          { setDetail (Detail::devices); deviceChain.groupSelection(); return true; }
 
@@ -1348,6 +1370,9 @@ void MainComponent::showCommandPalette()
     add ("Nuova sessione di riferimento elettrica", {}, [this] { createReference (reference::Kind::electric); });
     add ("Prova di durata: 5 minuti", {}, [this] { startEnduranceTest (300.0); });
     add ("Prova di durata: un'ora", {}, [this] { startEnduranceTest (endurance::targetSeconds); });
+    if (browser.isVisible())
+        add (browserCollapsed ? "Apri la libreria" : "Chiudi la libreria", "Ctrl+B", [this] { setBrowserCollapsed (! browserCollapsed); });
+
     add ("Gestisci e scansiona plugin", {}, [this] { browser.openPluginManager(); });
     add ("Cerca nella libreria, o tra i preset in Guitar Studio", "Ctrl+F", [this] { focusSearch(); });
     add ("Raggruppa i device in un rack", "Ctrl+G", [this] { setDetail (Detail::devices); deviceChain.groupSelection(); });
