@@ -275,6 +275,8 @@ target_sources (Sonora PRIVATE
     src/app/PianoRoll.cpp
     src/app/PianoRoll.h
     src/app/CommandPalette.cpp
+    src/app/Dots.cpp
+    src/app/Dots.h
     src/app/ExportPanel.cpp
     src/app/ExportPanel.h
     src/app/AudioSettingsPanel.cpp
@@ -307,6 +309,8 @@ target_sources (Sonora PRIVATE
     src/app/SessionView.cpp
     src/app/SessionView.h
     src/app/SonoraBehaviour.h
+    src/app/Surface.cpp
+    src/app/Surface.h
     src/app/Theme.cpp
     src/app/Theme.h
     src/app/Tone3000View.cpp

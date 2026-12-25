@@ -5,6 +5,7 @@
 */
 
 #include "AudioSettingsPanel.h"
+#include "Surface.h"
 #include "Animation.h"
 #include "GuitarPanels.h"
 #include "session/Diagnostics.h"
@@ -86,8 +87,7 @@ public:
 
         if (getToggleState() || over)
         {
-            g.setColour (getToggleState() ? colours::hover : colours::panelLight);
-            g.fillRoundedRectangle (r.toFloat(), 8.0f);
+            surface::raised (g, r.toFloat(), 8.0f, over);
         }
 
         r = r.reduced (12, 8);
@@ -114,8 +114,7 @@ public:
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
         auto r = getLocalBounds();
-        g.setColour (over || down ? colours::hover : colours::panel);
-        g.fillRoundedRectangle (r.toFloat(), 8.0f);
+        surface::raised (g, r.toFloat(), 8.0f, over, down);
         r.reduce (12, 0);
         icons::draw (g, icons::chevron (0), r.removeFromRight (12).withSizeKeepingCentre (12, 12).toFloat(), colours::textDim);
         g.setColour (colours::text);
@@ -181,8 +180,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.setColour (colours::panel.interpolatedWith (colours::panelLight, 0.35f));
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
+        surface::panel (g, getLocalBounds().toFloat(), 10.0f);
 
         for (auto& l : lines)
         {
@@ -288,8 +286,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.setColour (colours::panel.interpolatedWith (colours::panelLight, 0.35f));
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
+        surface::panel (g, getLocalBounds().toFloat(), 10.0f);
         g.setColour (colours::textMid);
         g.setFont (fonts::mono (12.5f));
         g.drawText (number, getLocalBounds().withTrimmedLeft (16), juce::Justification::centredLeft);
@@ -359,8 +356,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         auto r = getLocalBounds();
-        g.setColour (colours::panel.interpolatedWith (colours::panelLight, 0.35f));
-        g.fillRoundedRectangle (r.toFloat(), 10.0f);
+        surface::panel (g, r.toFloat(), 10.0f);
         r.reduce (16, 0);
         g.setColour (lit ? colours::play : colours::outline);
         g.fillEllipse (r.removeFromLeft (8).withSizeKeepingCentre (8, 8).toFloat());
@@ -895,8 +891,7 @@ void AudioSettingsPanel::paint (juce::Graphics& g)
 
     const double ms = diagnostics::read (engine.getDeviceManager(), nullptr).roundTripMs();
     const auto colour = ms <= 0.0 ? colours::textDim : ms < 15.0 ? colours::play : ms < 25.0 ? colours::warning : colours::record;
-    g.setColour (colours::panel.interpolatedWith (colours::panelLight, 0.35f));
-    g.fillRoundedRectangle (delayArea.toFloat(), 10.0f);
+    surface::panel (g, delayArea.toFloat(), 10.0f);
     auto r = delayArea.reduced (18, 12);
     auto top = r.removeFromTop (44);
     g.setColour (colour);

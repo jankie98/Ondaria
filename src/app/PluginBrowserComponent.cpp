@@ -5,6 +5,7 @@
 */
 
 #include "PluginBrowserComponent.h"
+#include "Surface.h"
 #include "DeviceDrag.h"
 #include "Settings.h"
 #include "PluginManagerPanel.h"
@@ -108,8 +109,13 @@ public:
 
         if (on || highlighted)
         {
-            g.setColour (on ? colours::hover : colours::panelLight);
-            g.fillRoundedRectangle (r.toFloat(), metrics::radius);
+            if (on)
+                surface::raised (g, r.toFloat());
+            else
+            {
+                g.setColour (colours::hover.withAlpha (0.5f));
+                g.fillRoundedRectangle (r.toFloat(), metrics::radius);
+            }
         }
 
         icons::draw (g, icon, r.removeFromTop (28).withTrimmedTop (6).withSizeKeepingCentre (16, 16).toFloat(),

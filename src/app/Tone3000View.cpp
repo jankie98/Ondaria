@@ -5,6 +5,7 @@
 */
 
 #include "Tone3000View.h"
+#include "Surface.h"
 
 #include <Tone3000Logos.h>
 
@@ -201,8 +202,7 @@ ToneWelcome::ToneWelcome()
 void ToneWelcome::paint (juce::Graphics& g)
 {
     g.fillAll (colours::background.withAlpha (0.82f));
-    g.setColour (colours::panel);
-    g.fillRoundedRectangle (card.toFloat(), 12.0f);
+    surface::panel (g, card.toFloat(), 12.0f);
     g.setColour (colours::outline);
     g.drawRoundedRectangle (card.toFloat().reduced (0.5f), 12.0f, 1.0f);
 
@@ -268,8 +268,7 @@ ToneWaiting::ToneWaiting()
 
 void ToneWaiting::paint (juce::Graphics& g)
 {
-    g.setColour (colours::panel);
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
+    surface::panel (g, getLocalBounds().toFloat(), 10.0f);
     g.setColour (colours::outline);
     g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 10.0f, 1.0f);
     auto r = getLocalBounds().reduced (14);
@@ -346,8 +345,7 @@ struct ToneList::Grid final : public juce::Component,
                 continue;
 
             const auto& tone = shown[(size_t) i];
-            g.setColour (i == over ? colours::hover : colours::panelLight);
-            g.fillRoundedRectangle (r.toFloat(), 9.0f);
+            surface::raised (g, r.toFloat(), 9.0f, i == over);
             const auto top = r.removeFromTop (cell.y - 94);
             tones::drawPicture (g, top.toFloat(), 9.0f, tone, owner.images.get (tone.imageUrl));
 
@@ -506,8 +504,7 @@ void ToneList::showUserMenu()
 
 void ToneList::paint (juce::Graphics& g)
 {
-    g.setColour (colours::panel);
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 12.0f);
+    surface::panel (g, getLocalBounds().toFloat(), 12.0f);
     tones::drawLogo (g, logoArea.toFloat());
 
     if (user.name.isNotEmpty())

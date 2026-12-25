@@ -5,7 +5,9 @@
 */
 
 #include "Theme.h"
+#include "Dots.h"
 #include "SonoraFonts.h"
+#include "Surface.h"
 
 namespace sonora
 {
@@ -60,16 +62,22 @@ namespace
     struct Palette
     {
         juce::uint32 background, sidebar, panel, panelLight, hover, divider, outline, emptySlot,
-                     text, textMid, textDim, accent, play, record, warning, selection;
+                     text, textMid, textDim, accent, play, record, warning, selection,
+                     raisedTop, raisedBottom, panelTop, panelBottom, knobTop, knobBottom, capTop, capBottom,
+                     ledOff, edge, shadow, display, displayText, displayDim, dotOff;
     };
 
-    constexpr Palette darkPalette  { 0xff141518, 0xff17181b, 0xff1c1d21, 0xff25272c, 0xff2e3036, 0xff202227, 0xff33363d, 0xff1a1b1f,
-                                     0xffe8e9ec, 0xffb4b8c0, 0xff959aa3, 0xff7c9cff, 0xff4ade80, 0xfff87171, 0xfff2a93b, 0xff2a2c32 };
+    constexpr Palette darkPalette  { 0xff1b1d22, 0xff202227, 0xff292c32, 0xff343840, 0xff3c404a, 0xff2e3138, 0xff474b56, 0xff131519,
+                                     0xffe8e9ec, 0xffbfc3cb, 0xffa3a8b1, 0xff7c9cff, 0xff4ade80, 0xfff87171, 0xfff2a93b, 0xff3a3e48,
+                                     0xff3b3f48, 0xff2f3239, 0xff2f3239, 0xff272a2f, 0xff4a4f5a, 0xff292c32, 0xff6a707c, 0xff3a3e47,
+                                     0xff565b67, 0x12ffffff, 0x6b000000, 0xff0e1013, 0xffeef0f4, 0xffa3a8b1, 0xff24272d };
 
     // Chiaro: grigio, non bianco, per non abbagliare. Testi e accenti stanno almeno a 4.5:1 su
     // sfondo e pannelli, 4.2:1 sulle righe sotto il mouse
-    constexpr Palette lightPalette { 0xffd8dade, 0xffcfd2d7, 0xffe6e8eb, 0xffdddfe3, 0xffc3c7ce, 0xffc0c4ca, 0xffa8adb6, 0xffcccfd4,
-                                     0xff14161a, 0xff363a42, 0xff4c515a, 0xff2f47c6, 0xff0f632f, 0xffa81515, 0xff874204, 0xffc4cdf0 };
+    constexpr Palette lightPalette { 0xffc6c9ce, 0xffbfc3c9, 0xffd3d6da, 0xffc9cdd2, 0xffdfe2e5, 0xffb1b5bc, 0xff9ba0a8, 0xffb6bac1,
+                                     0xff14161a, 0xff30343b, 0xff41454d, 0xff2a41bd, 0xff0c5628, 0xff9c1212, 0xff783a03, 0xffc4cdf0,
+                                     0xffe6e8eb, 0xffd3d6da, 0xffdcdfe2, 0xffcfd2d7, 0xfff1f2f4, 0xffcfd2d7, 0xff4a4e57, 0xff24262b,
+                                     0xff8c919a, 0xb3ffffff, 0x613c424e, 0xff1c1e23, 0xffeef0f4, 0xffa9aeb7, 0xff2f3239 };
 }
 
 theme::Kind theme::current()        { return currentTheme; }
@@ -97,6 +105,21 @@ void theme::apply (Kind k)
     colours::record     = juce::Colour (p.record);
     colours::warning    = juce::Colour (p.warning);
     colours::selection  = juce::Colour (p.selection);
+    colours::raisedTop    = juce::Colour (p.raisedTop);
+    colours::raisedBottom = juce::Colour (p.raisedBottom);
+    colours::panelTop     = juce::Colour (p.panelTop);
+    colours::panelBottom  = juce::Colour (p.panelBottom);
+    colours::knobTop      = juce::Colour (p.knobTop);
+    colours::knobBottom   = juce::Colour (p.knobBottom);
+    colours::capTop       = juce::Colour (p.capTop);
+    colours::capBottom    = juce::Colour (p.capBottom);
+    colours::ledOff       = juce::Colour (p.ledOff);
+    colours::edge         = juce::Colour (p.edge);
+    colours::shadow       = juce::Colour (p.shadow);
+    colours::display      = juce::Colour (p.display);
+    colours::displayText  = juce::Colour (p.displayText);
+    colours::displayDim   = juce::Colour (p.displayDim);
+    colours::dotOff       = juce::Colour (p.dotOff);
 
     if (auto lf = dynamic_cast<SonoraLookAndFeel*> (&juce::LookAndFeel::getDefaultLookAndFeel()))
         lf->refreshColours();
@@ -116,23 +139,35 @@ void theme::apply (Kind k)
     }
 }
 
-juce::Colour theme::follow (juce::Colour c)
+namespace
 {
-    const auto opaque = c.withAlpha ((juce::uint8) 255).getARGB();
-    const auto& now = currentTheme == Kind::light ? lightPalette : darkPalette;
-    constexpr size_t n = sizeof (Palette) / sizeof (juce::uint32);
-    const auto* nowEntries = reinterpret_cast<const juce::uint32*> (&now);
-
-    for (auto* p : { &darkPalette, &lightPalette })
+    /** Il corrispondente, nella palette data, di un colore preso da una delle due. */
+    juce::Colour translate (juce::Colour c, const Palette& target)
     {
-        const auto* entries = reinterpret_cast<const juce::uint32*> (p);
+        const auto opaque = c.withAlpha ((juce::uint8) 255).getARGB();
+        constexpr size_t n = sizeof (Palette) / sizeof (juce::uint32);
+        const auto* targetEntries = reinterpret_cast<const juce::uint32*> (&target);
 
-        for (size_t i = 0; i < n; ++i)
-            if (entries[i] == opaque)
-                return juce::Colour (nowEntries[i]).withAlpha (c.getAlpha());
+        for (auto* p : { &darkPalette, &lightPalette })
+        {
+            const auto* entries = reinterpret_cast<const juce::uint32*> (p);
+
+            for (size_t i = 0; i < n; ++i)
+                if (entries[i] == opaque)
+                    return juce::Colour (targetEntries[i]).withAlpha (c.getAlpha());
+        }
+
+        return c;
     }
+}
 
-    return c;
+juce::Colour theme::follow (juce::Colour c)     { return translate (c, currentTheme == Kind::light ? lightPalette : darkPalette); }
+juce::Colour theme::lit (juce::Colour c)        { return translate (c, darkPalette); }
+
+bool theme::isNeutral (juce::Colour c)
+{
+    const auto now = follow (c);
+    return now == colours::panel || now == colours::panelLight || now == colours::hover || now == colours::outline;
 }
 
 namespace
@@ -153,6 +188,17 @@ juce::Colour theme::textOn (juce::Colour fill)
 juce::Colour theme::line (juce::Colour c, float amount)
 {
     return currentTheme == Kind::light ? c.darker (0.6f) : c.brighter (amount);
+}
+
+juce::Colour theme::readable (juce::Colour c)
+{
+    if (currentTheme == Kind::dark)
+        return c;
+
+    for (int i = 0; i < 4 && (luminance (colours::panel) + 0.05f) / (luminance (c) + 0.05f) < 3.0f; ++i)
+        c = c.darker (0.35f);
+
+    return c;
 }
 
 theme::Kind theme::load (juce::PropertySet& props)
@@ -246,19 +292,14 @@ juce::Typeface::Ptr SonoraLookAndFeel::getTypefaceForFont (const juce::Font& f)
 void SonoraLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& background,
                                               bool highlighted, bool down)
 {
-    auto r = b.getLocalBounds().toFloat().reduced (0.5f);
-    auto colour = b.getToggleState() ? b.findColour (juce::TextButton::buttonOnColourId) : background;
-
-    if (down)
-        colour = colour.brighter (0.12f);
-    else if (highlighted)
-        colour = colour.brighter (0.06f);
+    const auto colour = b.getToggleState() ? b.findColour (juce::TextButton::buttonOnColourId) : background;
+    juce::Graphics::ScopedSaveState state (g);
 
     if (! b.isEnabled())
-        colour = colour.withMultipliedAlpha (0.5f);
+        g.setOpacity (0.5f);
 
-    g.setColour (colour);
-    g.fillRoundedRectangle (r, metrics::radius);
+    surface::raised (g, b.getLocalBounds().toFloat(), metrics::radius, highlighted && b.isEnabled(), down,
+                     theme::isNeutral (colour) ? juce::Colour() : colour);
 }
 
 juce::Font SonoraLookAndFeel::getTextButtonFont (juce::TextButton&, int buttonHeight)
@@ -271,8 +312,10 @@ void SonoraLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton&
     auto r = b.getLocalBounds().toFloat();
     auto box = r.removeFromLeft (r.getHeight()).reduced (r.getHeight() * 0.25f);
 
-    g.setColour (b.getToggleState() ? colours::accent : (highlighted ? colours::hover : colours::panelLight));
-    g.fillRoundedRectangle (box, 3.0f);
+    if (b.getToggleState())
+        surface::raised (g, box, 3.0f, highlighted, false, colours::accent);
+    else
+        surface::well (g, box, 3.0f, highlighted ? colours::hover : juce::Colour());
 
     if (b.getToggleState())
     {
@@ -280,7 +323,7 @@ void SonoraLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton&
         tick.startNewSubPath (box.getX() + box.getWidth() * 0.25f, box.getCentreY());
         tick.lineTo (box.getX() + box.getWidth() * 0.45f, box.getBottom() - box.getHeight() * 0.28f);
         tick.lineTo (box.getRight() - box.getWidth() * 0.22f, box.getY() + box.getHeight() * 0.28f);
-        g.setColour (colours::background);
+        g.setColour (theme::textOn (colours::accent));
         g.strokePath (tick, juce::PathStrokeType (1.6f));
     }
 
@@ -291,8 +334,10 @@ void SonoraLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton&
 
 void SonoraLookAndFeel::fillTextEditorBackground (juce::Graphics& g, int w, int h, juce::TextEditor& ed)
 {
-    g.setColour (ed.findColour (juce::TextEditor::backgroundColourId));
-    g.fillRoundedRectangle (juce::Rectangle<int> (w, h).toFloat(), metrics::radius);
+    const auto colour = ed.findColour (juce::TextEditor::backgroundColourId);
+
+    if (! colour.isTransparent())
+        surface::well (g, juce::Rectangle<int> (w, h).toFloat(), metrics::radius, theme::isNeutral (colour) ? juce::Colour() : colour);
 }
 
 void SonoraLookAndFeel::drawTextEditorOutline (juce::Graphics& g, int w, int h, juce::TextEditor& ed)
@@ -341,51 +386,70 @@ void SonoraLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w
     }
 
     const bool vertical = style == juce::Slider::LinearVertical;
-    auto r = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
-    auto track = vertical ? r.withSizeKeepingCentre (4.0f, r.getHeight()) : r.withSizeKeepingCentre (r.getWidth(), 4.0f);
+    const auto r = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
+    const float thickness = juce::jmin (6.0f, (vertical ? r.getWidth() : r.getHeight()) * 0.4f);
+    const auto cap = getCapSize (s);
 
-    g.setColour (colours::panelLight);
-    g.fillRoundedRectangle (track, 2.0f);
+    // Tacche ai lati della corsa, se c'e' posto
+    if (vertical && w >= 30)
+    {
+        g.setColour (colours::outline);
 
-    auto filled = vertical ? track.withTop (pos) : track.withRight (pos);
-    g.setColour (s.findColour (juce::Slider::trackColourId));
-    g.fillRoundedRectangle (filled, 2.0f);
+        for (int i = 0; i <= 9; ++i)
+        {
+            const float length = i % 3 == 0 ? r.getWidth() - 2.0f : r.getWidth() - 8.0f;
+            g.fillRect (juce::Rectangle<float> (length, 1.0f).withCentre ({ r.getCentreX(), std::round (r.getY() + r.getHeight() * (float) i / 9.0f) }));
+        }
+    }
 
-    auto thumb = vertical ? juce::Rectangle<float> (18.0f, 8.0f).withCentre ({ track.getCentreX(), pos })
-                          : juce::Rectangle<float> (8.0f, 16.0f).withCentre ({ pos, track.getCentreY() });
-    g.setColour (s.findColour (juce::Slider::thumbColourId));
-    g.fillRoundedRectangle (thumb, 2.5f);
+    const auto track = vertical ? r.expanded (0.0f, 3.0f).withSizeKeepingCentre (thickness, r.getHeight() + 6.0f)
+                                : r.withSizeKeepingCentre (r.getWidth() + 6.0f, thickness);
+    surface::well (g, track, thickness * 0.5f);
+    surface::faderCap (g, juce::Rectangle<float> (cap.x, cap.y).withCentre (vertical ? juce::Point<float> (track.getCentreX(), pos)
+                                                                                     : juce::Point<float> (pos, track.getCentreY())),
+                       s.findColour (juce::Slider::trackColourId).withAlpha (1.0f), vertical);
+}
+
+juce::Point<float> SonoraLookAndFeel::getCapSize (juce::Slider& s)
+{
+    return s.isVertical() ? juce::Point<float> (juce::jlimit (16.0f, 26.0f, (float) s.getWidth() - 4.0f), 16.0f)
+                          : juce::Point<float> (10.0f, juce::jlimit (12.0f, 17.0f, (float) s.getHeight()));
+}
+
+int SonoraLookAndFeel::getSliderThumbRadius (juce::Slider& s)
+{
+    if (s.isRotary())
+        return LookAndFeel_V4::getSliderThumbRadius (s);
+
+    // Mezzo cursore: a fondo corsa resta tutto dentro
+    const auto cap = getCapSize (s);
+    return juce::roundToInt ((s.isVertical() ? cap.y : cap.x) * 0.5f) + 1;
 }
 
 void SonoraLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float proportion,
                                           float startAngle, float endAngle, juce::Slider& s)
 {
-    auto bounds = juce::Rectangle<int> (x, y, w, h).toFloat().reduced (3.0f);
-    const auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) / 2.0f;
-    const auto centre = bounds.getCentre();
-    const auto angle = startAngle + proportion * (endAngle - startAngle);
-    const auto stroke = juce::jmax (2.0f, radius * 0.2f);
-
-    juce::Path background;
-    background.addCentredArc (centre.x, centre.y, radius - stroke, radius - stroke, 0.0f, startAngle, endAngle, true);
-    g.setColour (s.findColour (juce::Slider::rotarySliderOutlineColourId));
-    g.strokePath (background, juce::PathStrokeType (stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    const auto area = juce::Rectangle<int> (x, y, w, h).toFloat();
+    const float size = juce::jmin (area.getWidth(), area.getHeight());
+    const auto bounds = area.withSizeKeepingCentre (size, size);
 
     // Gli slider bipolari (es. pan) partono dal centro.
     const bool bipolar = (s.getMinimum() < 0.0 && s.getMaximum() > 0.0) || s.getProperties()[bipolarKnob];
-    const auto from = bipolar ? (startAngle + endAngle) / 2.0f : startAngle;
+    const auto colour = theme::readable (s.findColour (juce::Slider::rotarySliderFillColourId)).withMultipliedAlpha (s.isEnabled() ? 1.0f : 0.4f);
+    dots::ring (g, bounds, startAngle, endAngle, bipolar ? 0.5f : 0.0f, proportion, colour);
 
-    juce::Path value;
-    value.addCentredArc (centre.x, centre.y, radius - stroke, radius - stroke, 0.0f,
-                         juce::jmin (from, angle), juce::jmax (from, angle), true);
-    g.setColour (s.findColour (juce::Slider::rotarySliderFillColourId));
-    g.strokePath (value, juce::PathStrokeType (stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    // Tacca del valore iniziale, quando la manopola non e' gia' li'
+    if (const auto mark = s.getProperties()[knobDefault]; ! mark.isVoid() && std::abs ((float) mark - proportion) > 0.01f)
+    {
+        const float angle = startAngle + (float) mark * (endAngle - startAngle);
+        g.setColour (colours::text);
+        g.drawLine ({ bounds.getCentre().getPointOnCircumference (size * 0.5f - 3.0f, angle),
+                      bounds.getCentre().getPointOnCircumference (size * 0.5f, angle) }, 1.4f);
+    }
 
-    // Indicatore della posizione
-    const auto inner = radius - stroke * 2.6f;
-    juce::Point<float> tip (centre.x + inner * std::sin (angle), centre.y - inner * std::cos (angle));
-    g.setColour (colours::text);
-    g.drawLine ({ centre.getPointOnCircumference (inner * 0.35f, angle), tip }, juce::jmax (1.5f, stroke * 0.7f));
+    const float inset = size >= 32.0f ? 6.5f : 5.0f;
+    surface::knob (g, bounds.reduced (inset).withTrimmedBottom (0.5f), startAngle + proportion * (endAngle - startAngle),
+                   s.isMouseOverOrDragging() ? colours::text : colour);
 }
 
 } // namespace sonora

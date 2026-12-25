@@ -5,6 +5,7 @@
 */
 
 #include "DeviceChainComponent.h"
+#include "Surface.h"
 #include "DeviceDrag.h"
 #include "DeviceVisualiser.h"
 #include "FreezeUI.h"
@@ -251,8 +252,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour (colours::panel);
-        g.fillRoundedRectangle (r, 10.0f);
+        surface::panel (g, r, 10.0f);
 
         // Fascia col colore della traccia in alto
         {
@@ -582,8 +582,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour (colours::panel);
-        g.fillRoundedRectangle (r, 10.0f);
+        surface::panel (g, r, 10.0f);
 
         {
             juce::Graphics::ScopedSaveState s (g);

@@ -10,6 +10,7 @@
 #include "FreezeUI.h"
 #include "RecordingUI.h"
 #include "TrackUI.h"
+#include "Surface.h"
 #include "Theme.h"
 #include "Widgets.h"
 #include "session/Chain.h"
@@ -256,8 +257,7 @@ public:
         }
         else if (clip == nullptr)
         {
-            g.setColour (dragOver ? colours::hover : colours::emptySlot);
-            g.fillRoundedRectangle (r, metrics::radius);
+            surface::well (g, r, metrics::radius, dragOver ? colours::hover : juce::Colour());
 
             const bool canRecord = view.recorder != nullptr && slot != nullptr && view.recorder->canRecordInto (*slot);
             auto zone = r.removeFromLeft ((float) launchZone);
@@ -694,10 +694,7 @@ public:
         const auto colour = trackColour (*track);
 
         // Intestazione tinta col colore della traccia, con una fascia piena in alto
-        g.setColour (selected ? colours::selection : colours::panel);
-        g.fillRoundedRectangle (header, metrics::radius);
-        g.setColour (colour.withAlpha (selected ? 0.22f : 0.12f));
-        g.fillRoundedRectangle (header, metrics::radius);
+        surface::panel (g, header, metrics::radius);
 
         {
             juce::Graphics::ScopedSaveState s (g);
@@ -726,8 +723,7 @@ public:
 
         // Canale del mixer con lo stesso colore in alto
         auto mixer = mixerArea().toFloat();
-        g.setColour (colours::panel);
-        g.fillRoundedRectangle (mixer, 8.0f);
+        surface::panel (g, mixer);
 
         {
             juce::Graphics::ScopedSaveState s (g);
@@ -1017,8 +1013,7 @@ public:
             {
                 auto r = sceneArea (i).toFloat();
                 const bool over = hoverScene == i;
-                g.setColour (over ? colours::hover : colours::panel);
-                g.fillRoundedRectangle (r, metrics::radius);
+                surface::raised (g, r, metrics::radius, over);
 
                 icons::draw (g, icons::play(), r.removeFromLeft ((float) launchZone).withSizeKeepingCentre (9.0f, 10.0f),
                              over ? colours::text : colours::textDim);
@@ -1028,8 +1023,7 @@ public:
             }
         }
 
-        g.setColour (colours::panel);
-        g.fillRoundedRectangle (getLocalBounds().removeFromBottom (view.mixerHeight()).toFloat(), 8.0f);
+        surface::panel (g, getLocalBounds().removeFromBottom (view.mixerHeight()).toFloat());
         g.setColour (colours::textDim);
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.drawText ("Master", getLocalBounds().removeFromBottom (view.mixerHeight()).reduced (10).removeFromBottom (22),

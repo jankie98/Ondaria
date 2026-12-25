@@ -5,6 +5,8 @@
 */
 
 #include "Widgets.h"
+#include "Dots.h"
+#include "Surface.h"
 
 namespace te = tracktion;
 
@@ -526,27 +528,31 @@ IconButton::IconButton (const juce::String& name, Icon i)
 
 void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
-    auto r = getLocalBounds().toFloat();
+    const auto r = getLocalBounds().toFloat();
+    const auto active = theme::readable (theme::follow (activeColour));
+    juce::Graphics::ScopedSaveState state (g);
 
-    if (drawsBackground || highlighted || down)
+    if (drawsBackground)
     {
-        g.setColour (down ? colours::hover.brighter (0.08f) : (highlighted ? colours::hover : colours::panel));
+        surface::raised (g, r, metrics::radius, highlighted && isEnabled(), down);
+    }
+    else if ((highlighted || down) && isEnabled())
+    {
+        g.setColour (down ? colours::hover.brighter (0.08f) : colours::hover);
         g.fillRoundedRectangle (r, metrics::radius);
     }
 
+    // Acceso: il contorno del suo colore, che si distingue anche senza vedere i colori
     if (getToggleState())
-    {
-        g.setColour (theme::follow (activeColour).withAlpha (0.16f));
-        g.fillRoundedRectangle (r, metrics::radius);
-    }
+        surface::ring (g, r.withTrimmedBottom (drawsBackground ? 1.5f : 0.0f), metrics::radius, active);
 
-    const auto size = juce::jmin (r.getWidth(), r.getHeight()) * 0.42f;
-    auto colour = getToggleState() ? theme::follow (activeColour) : (highlighted ? colours::text : theme::follow (iconColour));
+    const auto size = iconSize > 0.0f ? iconSize : juce::jmin (r.getWidth(), r.getHeight()) * 0.42f;
+    auto colour = getToggleState() ? active : (highlighted ? colours::text : theme::follow (iconColour));
 
     if (! isEnabled())
         colour = colour.withMultipliedAlpha (0.35f);
 
-    icons::draw (g, icon, r.withSizeKeepingCentre (size, size), colour);
+    icons::draw (g, icon, r.withTrimmedBottom (drawsBackground ? 1.0f : 0.0f).withSizeKeepingCentre (size, size), colour);
 }
 
 //==============================================================================
@@ -559,16 +565,16 @@ FlatButton::FlatButton (const juce::String& buttonText, float initialFontSize)
 void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     auto r = getLocalBounds().toFloat();
-    auto bg = getToggleState() ? theme::follow (onBackground) : theme::follow (baseColour);
+    const auto bg = getToggleState() ? theme::follow (onBackground) : theme::follow (baseColour);
 
-    if (down)
-        bg = (bg.isTransparent() ? colours::hover : bg).brighter (0.1f);
-    else if (highlighted && ! getToggleState())
-        bg = colours::hover;
-
+    // I grigi sono materiale (rilievo), i colori dicono uno stato: acceso, in registrazione...
     if (! bg.isTransparent())
     {
-        g.setColour (bg);
+        surface::raised (g, r, metrics::radius, highlighted && isEnabled(), down, theme::isNeutral (bg) ? juce::Colour() : bg);
+    }
+    else if ((highlighted || down) && isEnabled())
+    {
+        g.setColour (down ? colours::hover.brighter (0.1f) : colours::hover);
         g.fillRoundedRectangle (r, metrics::radius);
     }
 
@@ -627,14 +633,31 @@ void DragNumber::setValue (double v, juce::NotificationType n)
 
 void DragNumber::paint (juce::Graphics& g)
 {
-    g.setColour (colours::panel);
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), metrics::radius);
+    if (! onDisplay)
+        surface::well (g, getLocalBounds().toFloat());
 
     if (editor != nullptr)
         return;
 
     auto r = getLocalBounds().reduced (8, 0);
-    const auto number = juce::String (value, decimals);
+    auto number = juce::String (value, decimals);
+
+    if (onDisplay)
+    {
+        // Le cifre dopo la virgola compaiono solo se contano
+        if (decimals > 0)
+            number = number.trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
+
+        if (isMouseOverOrDragging())
+        {
+            g.setColour (colours::displayText.withAlpha (0.07f));
+            g.fillRoundedRectangle (getLocalBounds().toFloat(), 4.0f);
+        }
+
+        dots::text (g, number, getLocalBounds().toFloat(), 2.6f, displayColour, juce::Justification::centredRight);
+        return;
+    }
+
     auto numberFont = fonts::mono (13.0f);
     auto suffixFont = fonts::ui (11.0f);
 
@@ -742,24 +765,16 @@ void LevelMeter::setMeasurer (te::LevelMeasurer* m)
 
 void LevelMeter::timerCallback()
 {
-    bool changed = false;
-
     for (int ch = 0; ch < 2; ++ch)
     {
         const float target = measurer != nullptr ? client.getAndClearAudioLevel (ch).dB : -100.0f;
         // Salita immediata, discesa morbida.
-        const float next = target > levels[ch] ? target : juce::jmax (-100.0f, levels[ch] - 1.6f);
-
-        if (! juce::approximatelyEqual (next, levels[ch]))
-        {
-            levels[ch] = next;
-            changed = true;
-        }
+        levels[ch] = target > levels[ch] ? target : juce::jmax (-100.0f, levels[ch] - 1.6f);
 
         // Picco: resta fermo un attimo, poi scende piano
-        if (next >= peaks[ch])
+        if (levels[ch] >= peaks[ch])
         {
-            peaks[ch] = next;
+            peaks[ch] = levels[ch];
             peakHold[ch] = 30;
         }
         else if (peakHold[ch] > 0)
@@ -769,43 +784,64 @@ void LevelMeter::timerCallback()
         else if (peaks[ch] > -100.0f)
         {
             peaks[ch] = juce::jmax (-100.0f, peaks[ch] - 0.8f);
-            changed = true;
         }
     }
 
-    if (changed)
+    // Si ridisegna solo quando si accende o si spegne un puntino
+    const std::array<int, 4> now { dotsFor (levels[0]), dotsFor (levels[1]), dotsFor (peaks[0]), dotsFor (peaks[1]) };
+
+    if (now != shown)
+    {
+        shown = now;
         repaint();
+    }
+}
+
+float LevelMeter::pitch() const
+{
+    const int length = horizontal ? getWidth() : getHeight();
+    return length >= 110 ? 6.0f : 5.0f;
+}
+
+int LevelMeter::dotsFor (float db) const
+{
+    // Scala da -60 a +6 dB
+    const float n = std::floor ((float) (horizontal ? getWidth() : getHeight()) / pitch());
+    return juce::roundToInt (juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 66.0f) * n);
 }
 
 void LevelMeter::paint (juce::Graphics& g)
 {
-    auto r = getLocalBounds().toFloat();
-    const float barWidth = mono ? r.getWidth() : (r.getWidth() - 2.0f) / 2.0f;
+    const int numBars = mono ? 1 : 2;
+    const auto r = getLocalBounds().toFloat();
+    const float thickness = ((horizontal ? r.getHeight() : r.getWidth()) - (float) (numBars - 1) * 2.0f) / (float) numBars;
+    const float step = pitch(), dot = juce::jmin (thickness, step - 1.2f);
+    const int n = (int) ((horizontal ? r.getWidth() : r.getHeight()) / step);
+    const int yellow = dotsFor (-12.0f), red = dotsFor (0.0f);
 
-    for (int ch = 0; ch < (mono ? 1 : 2); ++ch)
+    for (int ch = 0; ch < numBars; ++ch)
     {
-        auto bar = juce::Rectangle<float> (r.getX() + (float) ch * (barWidth + 2.0f), r.getY(), barWidth, r.getHeight());
-        g.setColour (colours::panelLight);
-        g.fillRoundedRectangle (bar, 2.0f);
+        const float offset = (float) ch * (thickness + 2.0f);
+        dots::Grid grid (g, horizontal ? juce::Point<float> (r.getX(), r.getY() + offset) : juce::Point<float> (r.getX() + offset, r.getY()),
+                         horizontal ? step : thickness, horizontal ? thickness : step, dot);
 
-        // Scala da -60 a +6 dB.
-        const float proportion = juce::jlimit (0.0f, 1.0f, (levels[ch] + 60.0f) / 66.0f);
-
-        if (proportion > 0.0f)
+        // Dal basso verso l'alto, o da sinistra a destra
+        const auto add = [&] (int from, int to)
         {
-            auto filled = bar.withTop (bar.getBottom() - bar.getHeight() * proportion);
-            g.setColour (levels[ch] > 0.0f ? colours::record : (levels[ch] > -6.0f ? colours::warning : colours::play));
-            g.fillRoundedRectangle (filled, 2.0f);
-        }
+            if (to > from)
+                horizontal ? grid.add (from, 0, to - from) : grid.add (0, n - to, 1, to - from);
+        };
 
-        const float peak = juce::jlimit (0.0f, 1.0f, (peaks[ch] + 60.0f) / 66.0f);
+        const int level = dotsFor (levels[ch]), peak = dotsFor (peaks[ch]);
+        add (level, n);                                             grid.fill (colours::ledOff.withMultipliedAlpha (0.6f));
+        add (0, juce::jmin (level, yellow));                        grid.fill (juce::Colour (0xff3ecf74));
+        add (yellow, juce::jmin (level, red));                      grid.fill (juce::Colour (0xfff2c14b));
+        add (red, level);                                           grid.fill (juce::Colour (0xfff26a5e));
 
-        if (peak > 0.0f)
+        if (peak > level && peak > 0)
         {
-            const float y = bar.getBottom() - bar.getHeight() * peak;
-            const float alpha = peakHold[ch] > 0 ? 0.9f : juce::jmap (peak, 0.0f, 1.0f, 0.2f, 0.7f);
-            g.setColour ((peaks[ch] > 0.0f ? colours::record : colours::text).withAlpha (alpha));
-            g.fillRect (bar.getX(), juce::jmax (bar.getY(), y - 1.0f), bar.getWidth(), 1.5f);
+            add (peak - 1, peak);
+            grid.fill ((peaks[ch] > 0.0f ? colours::record : colours::text).withAlpha (peakHold[ch] > 0 ? 1.0f : 0.6f));
         }
     }
 }

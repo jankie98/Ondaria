@@ -5,6 +5,7 @@
 */
 
 #include "ParameterControl.h"
+#include "Surface.h"
 #include "session/ParameterEdit.h"
 #include "session/Racks.h"
 
@@ -136,8 +137,7 @@ public:
         auto r = getLocalBounds().toFloat();
         const bool on = getToggleState();
 
-        g.setColour (on ? onColour : (highlighted || down ? colours::hover : colours::panelLight));
-        g.fillRoundedRectangle (r, metrics::radius);
+        surface::raised (g, r, metrics::radius, highlighted, down, on ? onColour : juce::Colour());
         g.setColour (on ? theme::textOn (onColour) : (isChoice ? colours::text : colours::textMid));
 
         if (! isChoice)
@@ -213,6 +213,9 @@ ParameterControl::ParameterControl (te::AutomatableParameter::Ptr p, te::RackTyp
         // Con valori sopra e sotto zero l'arco parte dal centro
         if (spec != nullptr && spec->showPlus)
             slider.getProperties().set (bipolarKnob, true);
+
+        if (defaultPosition.has_value())
+            slider.getProperties().set (knobDefault, *defaultPosition);
     }
 
     refresh();
@@ -328,16 +331,6 @@ void ParameterControl::paint (juce::Graphics& g)
         g.setColour (colours::accent);
         g.setFont (fonts::mono (10.5f));
         g.drawText ("M" + juce::String (macro + 1), badge, juce::Justification::centred);
-    }
-
-    // Tacca del valore iniziale, quando la manopola non e' gia' li'
-    if (button == nullptr && defaultPosition.has_value()
-         && std::abs (*defaultPosition - param->getCurrentNormalisedValue()) > 0.01f)
-    {
-        const float angle = startAngle + *defaultPosition * (endAngle - startAngle);
-        const auto p = slider.getBounds().toFloat().getCentre().getPointOnCircumference ((float) slider.getHeight() * 0.465f, angle);
-        g.setColour (colours::textDim);
-        g.fillEllipse (juce::Rectangle<float> (2.6f, 2.6f).withCentre (p));
     }
 
     auto r = getLocalBounds().withTrimmedTop (knobHeight());

@@ -117,12 +117,14 @@ public:
     void setIconColour (juce::Colour c)             { iconColour = c; repaint(); }
     void setActiveColour (juce::Colour c)           { activeColour = c; repaint(); }
     void setDrawsBackground (bool b)                { drawsBackground = b; repaint(); }
+    void setIconSize (float s)                      { iconSize = s; repaint(); }    ///< 0: in proporzione al pulsante
 
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
 private:
     Icon icon;
     bool drawsBackground = false;
+    float iconSize = 0.0f;
     juce::Colour iconColour { colours::textMid }, activeColour { colours::accent };
 };
 
@@ -190,8 +192,13 @@ public:
 
     std::function<void (double)> onChange;
 
+    /** Cifre a puntini, senza fondo ne' unita': per stare dentro un display. */
+    void setOnDisplay (juce::Colour digits)     { onDisplay = true; displayColour = digits; repaint(); }
+
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseEnter (const juce::MouseEvent&) override      { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override       { repaint(); }
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
@@ -200,12 +207,15 @@ public:
 private:
     double minValue, maxValue, step, value = 0, dragStartValue = 0;
     int decimals;
+    bool onDisplay = false;
+    juce::Colour displayColour { colours::displayText };
     juce::String suffix;
     std::unique_ptr<juce::TextEditor> editor;
 };
 
 //==============================================================================
-/** Misuratore di livello verticale stereo, collegato a un LevelMeasurer. */
+/** Misuratore di livello stereo a puntini, collegato a un LevelMeasurer.
+    Verde, giallo da -12 dB, rosso sopra lo zero; un puntino tiene il picco. */
 class LevelMeter final : public juce::Component,
                          private juce::Timer
 {
@@ -222,6 +232,7 @@ public:
 
     /** Una barra sola, per un ingresso mono. */
     void setMono (bool b)                       { mono = b; repaint(); }
+    void setHorizontal (bool b)                 { horizontal = b; repaint(); }
 
     /** Il livello mostrato adesso, il piu' alto dei canali. */
     float getLevelDb() const                    { return juce::jmax (levels[0], mono ? -100.0f : levels[1]); }
@@ -230,13 +241,16 @@ public:
 
 private:
     void timerCallback() override;
+    float pitch() const;
+    int dotsFor (float db) const;
 
     tracktion::LevelMeasurer* measurer = nullptr;
     tracktion::LevelMeasurer::Client client;
     float levels[2] { -100.0f, -100.0f };
     float peaks[2] { -100.0f, -100.0f };
     int peakHold[2] { 0, 0 };
-    bool mono = false;
+    std::array<int, 4> shown {};        ///< puntini accesi sullo schermo: livelli e picchi
+    bool mono = false, horizontal = false;
 };
 
 //==============================================================================
