@@ -134,7 +134,7 @@ TopBar::TopBar (te::Engine& e) : engine (e), recordButton (std::make_unique<Reco
             edit->clickTrackEnabled = ! edit->clickTrackEnabled.get();
     };
 
-    tempo.setOnDisplay (juce::Colour (0xff9db4ff));
+    tempo.setOnDisplay();
     tempo.onChange = [this] (double bpm)
     {
         if (edit != nullptr)
@@ -348,7 +348,7 @@ void TopBar::paint (juce::Graphics& g)
 
     // Display: posizione, orologio, tempo del brano
     surface::display (g, displayArea.toFloat(), 9.0f);
-    dots::text (g, positionText, positionArea.toFloat(), positionText.length() > 6 ? 2.0f : 2.6f, colours::displayText);
+    dots::text (g, positionText, positionArea.toFloat(), positionText.length() > 6 ? 2.0f : 2.6f, colours::displayWarm);
 
     g.setColour (colours::displayText);
     g.setFont (fonts::mono (11.0f));

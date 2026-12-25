@@ -124,14 +124,22 @@ void PresetDisplay::paintButton (juce::Graphics& g, bool over, bool)
         g.fillRoundedRectangle (r.toFloat(), 8.0f);
     }
 
-    r.reduce (12, 0);
-    icons::draw (g, icons::chevron (0), r.removeFromRight (11).withSizeKeepingCentre (11, 11).toFloat(), colours::displayDim);
-    r.removeFromRight (8);
-
     const auto shown = name.isEmpty() ? juce::String ("Senza nome") : name;
+    r.reduce (juce::jmin (12, juce::jmax (6, (r.getWidth() - (int) dots::textWidth (shown, 2.0f)) / 2)), 0);
+
+    // La freccia del menu cede il posto al nome, se no lo taglierebbe
+    if (dots::textWidth (shown, 2.0f) <= (float) (r.getWidth() - 19) || dots::textWidth (shown, 2.0f) > (float) r.getWidth())
+    {
+        icons::draw (g, icons::chevron (0), r.removeFromRight (11).withSizeKeepingCentre (11, 11).toFloat(), colours::displayDim);
+        r.removeFromRight (8);
+    }
+
     const auto small = fonts::ui (11.0f);
 
-    if (modified && (float) (r.getWidth() - 78) < dots::textWidth (shown, 2.0f))
+    // Grande se ci sta, altrimenti prima di tagliare il nome si stringe
+    const float pitch = getHeight() >= 40 && dots::textWidth (shown, 3.0f) <= (float) r.getWidth() - (modified ? 78.0f : 0.0f) ? 3.0f : 2.0f;
+
+    if (modified && (float) (r.getWidth() - 78) < dots::textWidth (shown, pitch))
     {
         // Il nome conta di piu': se non c'e' posto per la parola resta la spia
         surface::led (g, r.removeFromRight (8).toFloat().getCentre(), 7.0f, theme::lit (colours::warning), true);
@@ -145,7 +153,7 @@ void PresetDisplay::paintButton (juce::Graphics& g, bool over, bool)
         r.removeFromRight (8);
     }
 
-    dots::text (g, dots::fit (shown, 2.0f, (float) r.getWidth()), r.toFloat(), 2.0f, colours::displayWarm, juce::Justification::centredLeft, juce::Colour());
+    dots::text (g, dots::fit (shown, pitch, (float) r.getWidth()), r.toFloat(), pitch, colours::displayWarm, juce::Justification::centredLeft, juce::Colour());
 }
 
 //==============================================================================
@@ -200,7 +208,9 @@ void TunerStrip::paint (juce::Graphics& g)
 
     const auto& note = reading.note;
     const bool inTune = note && std::abs (note->cents) <= 5.0f;
-    const auto main = theme::lit (! note ? colours::textDim : inTune ? colours::play : colours::warning).withAlpha (reading.faded ? 0.5f : 1.0f);
+    const float alpha = reading.faded ? 0.5f : 1.0f;
+    const auto digits = (note ? colours::displayWarm : colours::displayDim).withMultipliedAlpha (alpha);
+    const auto main = (inTune ? theme::lit (colours::play) : digits).withMultipliedAlpha (inTune ? alpha : 1.0f);
     const float pitch = large ? 7.0f : 3.0f;
 
     if (! reading.running)
@@ -213,13 +223,13 @@ void TunerStrip::paint (juce::Graphics& g)
 
     // Nota e ottava: due caratteri, tre con il diesis
     const auto name = r.removeFromLeft (juce::roundToInt (pitch * 18.0f)).toFloat();
-    dots::text (g, note ? TunerReading::nameOf (*note) + juce::String (TunerReading::octaveOf (*note)) : juce::String ("--"), name, pitch, main,
+    dots::text (g, note ? TunerReading::nameOf (*note) + juce::String (TunerReading::octaveOf (*note)) : juce::String ("--"), name, pitch, digits,
                 juce::Justification::centredLeft, juce::Colour());
 
     const int c = note ? juce::roundToInt (note->cents) : 0;
     const float small = large ? 4.0f : 2.0f;
     dots::text (g, note ? (c > 0 ? "+" : "") + juce::String (c) : juce::String(), r.removeFromRight (juce::roundToInt (small * 19.0f)).toFloat(), small,
-                colours::displayText, juce::Justification::centredRight, juce::Colour());
+                digits, juce::Justification::centredRight, juce::Colour());
 
     // Da -50 a +50 cent: tre file di puntini, piu' alte a meta' e agli estremi
     const auto scale = r.toFloat().reduced (large ? 14.0f : 8.0f, large ? 12.0f : 5.0f);
@@ -941,7 +951,7 @@ public:
             while (length > window)
                 window *= 2.0;
 
-            dots::wave (g, wave, pitch, colour, [&] (float x0, float x1)
+            surface::wave (g, wave, colour, [&] (float x0, float x1)
             {
                 return (double) x0 * window < length ? peakOf (*take->audio->thumb, (double) x0 * window, juce::jmin (length, (double) x1 * window)) : 0.0f;
             }, (float) (length / window));
@@ -954,8 +964,6 @@ public:
 
         if (c == nullptr || thumbnail->getTotalLength() <= 0.0)
         {
-            dots::background (g, wave, pitch);
-
             if (used)
             {
                 g.setColour (colours::displayDim);
@@ -972,7 +980,7 @@ public:
         // Una chitarra pulita e' piano: si riempie comunque il display
         const float gain = 0.95f / juce::jmax (0.08f, level (0.0, 1.0));
         const int column = playedColumn();
-        dots::wave (g, wave, pitch, colour, [&] (float x0, float x1) { return juce::jmin (1.0f, level (x0, x1) * gain); },
+        surface::wave (g, wave, colour, [&] (float x0, float x1) { return juce::jmin (1.0f, level (x0, x1) * gain); },
                     column < 0 ? 1.0f : (float) column * pitch / wave.getWidth());
 
         if (caption.isNotEmpty())
@@ -1443,7 +1451,9 @@ void GuitarRecordBar::paint (juce::Graphics& g)
         surface::ring (g, getLocalBounds().toFloat().withTrimmedBottom (4.0f).reduced (1.5f, 0.5f), 12.0f, theme::fill (colours::record), 2.0f);
 
     surface::display (g, timeArea.toFloat(), 7.0f);
-    dots::text (g, timeText, timeArea.toFloat(), 2.0f, recording ? theme::lit (colours::record) : colours::displayText, juce::Justification::centred);
+    g.setColour (recording ? theme::lit (colours::record) : colours::displayText);
+    g.setFont (fonts::mono (16.0f));
+    g.drawText (timeText, timeArea, juce::Justification::centred, false);
     g.setColour (recording ? theme::readable (colours::record) : takes.empty() ? colours::textDim : colours::text);
     g.setFont (fonts::ui (12.0f, fonts::Weight::medium));
     g.drawText (noteText, noteArea, juce::Justification::centred, true);

@@ -5,7 +5,6 @@
 */
 
 #include "SamplePreview.h"
-#include "Dots.h"
 #include "Settings.h"
 #include "Surface.h"
 
@@ -260,7 +259,7 @@ void SamplePreview::paint (juce::Graphics& g)
     }
     else if (thumbnail != nullptr && length > 0.0)
     {
-        dots::wave (g, wave, 3.0f, theme::lit (colours::accent), [this] (float x0, float x1)
+        surface::wave (g, wave, theme::lit (colours::accent), [this] (float x0, float x1)
         {
             float peak = 0.0f;
 
@@ -276,19 +275,15 @@ void SamplePreview::paint (juce::Graphics& g)
     }
     else if (! notes.empty())
     {
-        dots::background (g, wave, 3.0f);
-        dots::Grid lit (g, wave, 3.0f), rest (g, wave, 3.0f);
+        // Note alte quanto una riga, senza scendere sotto quello che si vede
+        const float height = juce::jlimit (2.0f, 5.0f, wave.getHeight() / 12.0f);
 
         for (auto& n : notes)
         {
-            const int column = juce::jlimit (0, juce::jmax (0, lit.columns - 1), (int) (n.getX() * (float) lit.columns));
-            const int row = juce::jlimit (0, juce::jmax (0, lit.rows - 1), (int) (n.getY() * (float) lit.rows));
-            const int width = juce::jlimit (1, lit.columns - column, juce::roundToInt (n.getWidth() * (float) lit.columns));
-            (played < 0.0f || n.getX() <= played ? lit : rest).add (column, row, width);
+            g.setColour (theme::lit (colours::accent).withMultipliedAlpha (played < 0.0f || n.getX() <= played ? 1.0f : 0.35f));
+            g.fillRect (wave.getX() + n.getX() * wave.getWidth(), wave.getY() + juce::jlimit (0.0f, 1.0f, n.getY()) * (wave.getHeight() - height),
+                        juce::jmax (2.0f, n.getWidth() * wave.getWidth() - 1.0f), height);
         }
-
-        rest.fill (theme::lit (colours::accent).withMultipliedAlpha (0.35f));
-        lit.fill (theme::lit (colours::accent));
     }
 
     auto text = playButton.getBounds().withLeft (playButton.getRight() + 8).withRight (autoButton.getX() - 6);

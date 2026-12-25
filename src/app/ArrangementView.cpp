@@ -9,7 +9,6 @@
 #include "Animation.h"
 #include "AudioClipEditor.h"
 #include "DeviceDrag.h"
-#include "Dots.h"
 #include "FreezeUI.h"
 #include "NotePreview.h"
 #include "RecordingUI.h"
@@ -680,11 +679,9 @@ void ArrangementView::drawOverview (juce::Graphics& g)
     const double length = overviewLength();
     const auto xFor = [&] (double beat) { return area.getX() + area.getWidth() * (float) (beat / length); };
 
-    // Una fila di puntini per ogni traccia con qualcosa dentro, finche' ci stanno
+    // Una fila per ogni traccia con qualcosa dentro, finche' ci stanno
     const int rows = juce::jlimit (1, juce::jmax (1, (int) (area.getHeight() / 4.0f)), tracks.size());
-    const float cell = 4.0f, rowHeight = juce::jmin (7.0f, area.getHeight() / (float) rows);
-    dots::Grid grid (g, { area.getX(), area.getCentreY() - rowHeight * (float) rows * 0.5f }, cell, rowHeight, 2.8f);
-    const int columns = (int) (area.getWidth() / grid.cellWidth());
+    const float rowHeight = juce::jmin (7.0f, area.getHeight() / (float) rows), top = area.getCentreY() - rowHeight * (float) rows * 0.5f;
 
     for (int i = 0; i < tracks.size(); ++i)
     {
@@ -696,12 +693,10 @@ void ArrangementView::drawOverview (juce::Graphics& g)
             for (auto c : arrangement::getClips (*tracks[i]))
                 if (c->isMuted() == muted)
                 {
-                    const int from = (int) (c->getStartBeat().inBeats() / length * columns);
-                    const int to = juce::roundToInt (c->getEndBeat().inBeats() / length * columns);
-                    grid.add (from, row, juce::jlimit (1, juce::jmax (1, columns - from), to - from));
+                    const float x = xFor (c->getStartBeat().inBeats());
+                    g.setColour (colour.withMultipliedAlpha (muted ? 0.35f : 1.0f));
+                    g.fillRect (x, top + rowHeight * (float) row, juce::jmax (1.0f, xFor (c->getEndBeat().inBeats()) - x - 1.0f), juce::jmax (1.0f, rowHeight - 1.0f));
                 }
-
-            grid.fill (colour.withMultipliedAlpha (muted ? 0.35f : 1.0f));
         }
     }
 

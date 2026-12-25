@@ -6,7 +6,6 @@
 
 #include "PianoRoll.h"
 #include "Animation.h"
-#include "Dots.h"
 #include "FreezeUI.h"
 #include "Surface.h"
 #include "session/Notes.h"
@@ -285,19 +284,16 @@ public:
         g.saveState();
         g.reduceClipRegion (vel);
 
-        // Una colonna di puntini per nota: quelli spenti dicono quanto manca al massimo
+        // Una colonna per nota: la parte spenta dice quanto manca al massimo
         const auto inside = vel.reduced (0, 4).toFloat();
-        constexpr float dot = 4.0f;
-        const int rows = (int) (inside.getHeight() / dot);
 
         for (auto n : c->getSequence().getNotes())
         {
-            const int lit = juce::jlimit (1, rows, juce::roundToInt ((float) rows * (float) n->getVelocity() / 127.0f));
-            dots::Grid column (g, { (float) xForBeat (n->getStartBeat().inBeats()), inside.getY() }, dot, dot, 3.0f);
-            column.add (0, 0, 1, rows - lit);
-            column.fill (colours::dotOff);
-            column.add (0, rows - lit, 1, lit);
-            column.fill (isSelected (n) ? colours::displayText : theme::lit (colour));
+            const auto column = inside.withX ((float) xForBeat (n->getStartBeat().inBeats())).withWidth (4.0f);
+            g.setColour (colours::dotOff);
+            g.fillRoundedRectangle (column, 2.0f);
+            g.setColour (isSelected (n) ? colours::displayText : theme::lit (colour));
+            g.fillRoundedRectangle (column.withTrimmedTop (column.getHeight() * (1.0f - (float) n->getVelocity() / 127.0f)), 2.0f);
         }
 
         g.restoreState();

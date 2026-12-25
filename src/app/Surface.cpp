@@ -218,6 +218,25 @@ void surface::stripes (juce::Graphics& g, juce::Rectangle<float> r, float radius
     g.strokePath (lines, juce::PathStrokeType (5.0f));
 }
 
+void surface::wave (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, const std::function<float (float, float)>& level, float lit)
+{
+    // Una colonna per punto: piu' fine di cosi' non si vedrebbe
+    const int columns = juce::roundToInt (r.getWidth());
+    juce::RectangleList<float> bright, dim;
+
+    for (int i = 0; i < columns; ++i)
+    {
+        const float x0 = (float) i / (float) columns, x1 = (float) (i + 1) / (float) columns;
+        const float h = juce::jmax (1.0f, r.getHeight() * juce::jlimit (0.0f, 1.0f, level (x0, x1)));
+        (x0 < lit ? bright : dim).addWithoutMerging ({ r.getX() + (float) i, r.getCentreY() - h * 0.5f, 1.0f, h });
+    }
+
+    g.setColour (colour);
+    g.fillRectList (bright);
+    g.setColour (colour.withMultipliedAlpha (0.4f));
+    g.fillRectList (dim);
+}
+
 void surface::curve (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, const std::function<float (float)>& yAt, float fillTo)
 {
     if (r.getWidth() < 2.0f || r.getHeight() < 2.0f)

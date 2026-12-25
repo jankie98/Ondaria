@@ -226,35 +226,6 @@ void dots::background (juce::Graphics& g, juce::Rectangle<float> area, float pit
     grid.fill (c);
 }
 
-void dots::wave (juce::Graphics& g, juce::Rectangle<float> area, float pitch, juce::Colour colour,
-                 const std::function<float (float, float)>& level, float lit)
-{
-    Grid grid (g, area, pitch);
-
-    if (grid.columns == 0 || grid.rows == 0)
-        return;
-
-    // Con righe dispari c'e' una riga centrale, che resta accesa anche nel silenzio
-    const int rows = grid.rows - (grid.rows % 2 == 0 ? 1 : 0), half = rows / 2;
-    const auto dim = colour.withMultipliedAlpha (0.4f);
-
-    for (const bool bright : { true, false })
-    {
-        for (int i = 0; i < grid.columns; ++i)
-        {
-            const float x0 = (float) i / (float) grid.columns, x1 = (float) (i + 1) / (float) grid.columns;
-
-            if ((x0 < lit) != bright)
-                continue;
-
-            const int n = juce::roundToInt ((float) half * juce::jlimit (0.0f, 1.0f, level (x0, x1)));
-            grid.add (i, half - n, 1, 2 * n + 1);
-        }
-
-        grid.fill (bright ? colour : dim);
-    }
-}
-
 void dots::progress (juce::Graphics& g, juce::Rectangle<float> bounds, float proportion, juce::Colour colour)
 {
     constexpr int n = 10;

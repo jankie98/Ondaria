@@ -5,6 +5,7 @@
 */
 
 #include "DeviceVisualiser.h"
+#include "Dots.h"
 #include "Surface.h"
 #include "Theme.h"
 #include "TunerReading.h"
@@ -221,18 +222,11 @@ public:
             g.setColour (main);
             g.drawText ((cents > 0 ? "+" : "") + juce::String (cents) + " cent", top, juce::Justification::centredRight);
 
-            const auto name = TunerReading::nameOf (*note);
-            const auto bigFont = fonts::ui (juce::jmin (54.0f, r.getHeight() + 4.0f), fonts::Weight::semibold);
-            const auto smallFont = fonts::ui (17.0f, fonts::Weight::semibold);
-            const juce::String octave (note->midi / 12 - 1);
-            const float w = juce::GlyphArrangement::getStringWidth (bigFont, name);
-            const float x = r.getCentreX() - w / 2.0f;
-
-            g.setFont (bigFont);
-            g.drawText (name, juce::Rectangle<float> (x - 2.0f, r.getY(), w + 4.0f, r.getHeight()), juce::Justification::centred, false);
-            g.setFont (smallFont);
-            g.setColour (display::dim());
-            g.drawText (octave, juce::Rectangle<float> (x + w + 3.0f, r.getBottom() - 24.0f, 24.0f, 18.0f), juce::Justification::centredLeft, false);
+            // La nota come sul display dell'accordatore di Guitar Studio
+            const auto name = TunerReading::nameOf (*note) + juce::String (TunerReading::octaveOf (*note));
+            const auto digits = r.withTrimmedTop (13.0f);
+            const float pitch = juce::jlimit (2.0f, 6.0f, std::floor (digits.getHeight() / 7.0f));
+            dots::text (g, name, digits, pitch, colours::displayWarm.withMultipliedAlpha (reading.faded ? 0.5f : 1.0f), juce::Justification::centred, juce::Colour());
         }
         else
         {
