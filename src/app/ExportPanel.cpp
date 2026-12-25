@@ -99,12 +99,12 @@ void Switch::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
     auto track = r.removeFromLeft (30.0f).withSizeKeepingCentre (30.0f, 18.0f);
-    g.setColour (on ? colours::accent : colours::hover);
+    g.setColour (on ? theme::fill (colours::accent) : colours::hover);
     g.fillRoundedRectangle (track, 9.0f);
 
     const float knob = 14.0f;
     const float x = on ? track.getRight() - knob - 2.0f : track.getX() + 2.0f;
-    g.setColour (on ? theme::textOn (colours::accent) : colours::textMid);
+    g.setColour (on ? theme::textOn (theme::fill (colours::accent)) : colours::textMid);
     g.fillEllipse (x, track.getCentreY() - knob / 2.0f, knob, knob);
 
     r.removeFromLeft (10.0f);
@@ -203,7 +203,7 @@ ExportPanel::ExportPanel()
     };
 
     exportButton.setBaseColour (colours::accent);
-    exportButton.setOnColours (colours::accent.brighter (0.2f), colours::ink);
+    exportButton.setOnColours (colours::accent, colours::ink);
     exportButton.setToggleState (true, juce::dontSendNotification);
     exportButton.onClick = [this] { startExport(); };
 

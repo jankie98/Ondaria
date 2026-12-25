@@ -671,11 +671,16 @@ void ArrangementView::drawOverview (juce::Graphics& g)
     const auto all = overviewArea().toFloat();
     surface::display (g, all, 6.0f);
     const auto area = all.reduced (6.0f, 5.0f);
-    const auto tracks = te::getAudioTracks (*edit);
+    juce::Array<te::AudioTrack*> tracks;
+
+    for (auto t : te::getAudioTracks (*edit))
+        if (! arrangement::getClips (*t).isEmpty())
+            tracks.add (t);
+
     const double length = overviewLength();
     const auto xFor = [&] (double beat) { return area.getX() + area.getWidth() * (float) (beat / length); };
 
-    // Una fila di puntini per traccia, finche' ci stanno
+    // Una fila di puntini per ogni traccia con qualcosa dentro, finche' ci stanno
     const int rows = juce::jlimit (1, juce::jmax (1, (int) (area.getHeight() / 4.0f)), tracks.size());
     const float cell = 4.0f, rowHeight = juce::jmin (7.0f, area.getHeight() / (float) rows);
     dots::Grid grid (g, { area.getX(), area.getCentreY() - rowHeight * (float) rows * 0.5f }, cell, rowHeight, 2.8f);

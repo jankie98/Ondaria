@@ -237,13 +237,15 @@ public:
         }
     }
 
-    int getPreferredWidth() const
+    /** Larghezza con cui, a quell'altezza, si vedono tutte le manopole. */
+    int getPreferredWidth (int height) const
     {
+        const int columns = getColumns (height);
+
         if (visualiser == nullptr)
-            return boxWidth;
+            return juce::jmax (boxWidth, 24 + columns * (boxWidth - 24) / knobsPerRow);
 
         // Col disegno, la scheda e' larga quanto le manopole che mostra davvero
-        const int columns = getColumns();
         return 24 + visualiser->getWantedWidth() + 10 + columns * (boxWidth - 24) / knobsPerRow;
     }
 
@@ -352,9 +354,9 @@ public:
             r.removeFromLeft (10);
         }
 
-        const int knobW = (boxWidth - 24) / knobsPerRow, columns = getColumns();
+        const int knobW = (boxWidth - 24) / knobsPerRow, columns = getColumns (getHeight());
         // Due righe devono starci anche nel pannello all'altezza normale
-        const int knobH = juce::jlimit (58, 70, (r.getHeight() - 2) / 2);
+        const int knobH = juce::jlimit (minKnobHeight, 70, (r.getHeight() - 2) / 2);
 
         int shown = 0;
 
@@ -379,13 +381,18 @@ public:
 private:
     bool isOndariaDevice() const    { return dynamic_cast<devices::Device*> (plugin.get()) != nullptr; }
 
-    /** Manopole per riga: accanto a un disegno stanno su due righe pari. */
-    int getColumns() const
+    static constexpr int minKnobHeight = 58, knobsTop = 44, knobsBottom = 4;
+
+    /** Manopole per riga: accanto a un disegno stanno su due righe pari, nel pannello basso su una sola. */
+    int getColumns (int height) const
     {
         int count = 0;
 
         for (int i = 0; i < knobs.size(); ++i)
             count += isShown (i) ? 1 : 0;
+
+        if (height > 0 && height < knobsTop + 2 * minKnobHeight + 2 + knobsBottom)
+            return juce::jmax (1, count);
 
         if (visualiser == nullptr && ! isOndariaDevice())
             return knobsPerRow;
@@ -1176,7 +1183,7 @@ void DeviceChainComponent::rebuild()
         box->setEnabled (! p->isFrozen());
         box->setAlpha (p->isFrozen() ? 0.4f : 1.0f);
 
-        const int w = box->getPreferredWidth();
+        const int w = box->getPreferredWidth (viewport.getHeight());
         items.push_back ({ std::move (box), w, rack });
     };
 
@@ -1256,6 +1263,10 @@ void DeviceChainComponent::layoutItems()
         }
 
         const int inset = currentGroup != nullptr ? 5 : 0;
+
+        if (auto* box = dynamic_cast<DeviceBox*> (item.component.get()))
+            item.width = box->getPreferredWidth (h - 2 * inset);
+
         item.component->setBounds (x, inset, item.width, h - 2 * inset);
         x += item.width + gap;
     }

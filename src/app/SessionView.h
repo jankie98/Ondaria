@@ -73,6 +73,7 @@ private:
 
     /** Il pulsante a sinistra di uno slot: lancia la clip, registra o ferma la traccia. */
     void triggerSlot (tracktion::AudioTrack&, tracktion::ClipSlot&);
+    bool canRecordInto (tracktion::AudioTrack&, tracktion::ClipSlot&) const;
     void status (const juce::String&);
 
     tracktion::Edit* edit = nullptr;
