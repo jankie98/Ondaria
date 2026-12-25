@@ -21,7 +21,7 @@ namespace sonora
 namespace
 {
     constexpr float cardRadius = 12.0f;
-    constexpr int gap = 10, inputWidth = 116, outputWidth = 154, boardHeight = 236, recordHeight = 138, headerHeight = 40;
+    constexpr int gap = 10, sideWidth = 136, boardHeight = 236, recordHeight = 138, headerHeight = 40;
 
     void drawCard (juce::Graphics& g, juce::Rectangle<int> r)
     {
@@ -2595,9 +2595,9 @@ void GuitarView::resized()
     r.removeFromBottom (gap);
     chain->setBounds (r.removeFromBottom (juce::jlimit (168, boardHeight, r.getHeight() * 42 / 100)));
     r.removeFromBottom (gap);
-    input->setBounds (r.removeFromLeft (inputWidth));
+    input->setBounds (r.removeFromLeft (sideWidth));
     r.removeFromLeft (gap);
-    output->setBounds (r.removeFromRight (outputWidth));
+    output->setBounds (r.removeFromRight (sideWidth));
     r.removeFromRight (gap);
     panel->setBounds (r);
 }
