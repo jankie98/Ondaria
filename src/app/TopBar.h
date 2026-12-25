@@ -14,8 +14,8 @@
 namespace sonora
 {
 
-/** Barra superiore, in tre gruppi: menu e viste a sinistra; trasporto, display, metronomo e loop al
-    centro; a destra i comandi della vista aperta, annulla, gli altri comandi e la palette.
+/** Barra superiore, in tre gruppi: menu, trasporto e display a sinistra; le viste al centro; a destra
+    i comandi della vista aperta, metronomo e loop, annulla, gli altri comandi e la palette.
 
     Niente sparisce: quello che non serve alla vista o non ci sta e' nel menu "...".
 */
