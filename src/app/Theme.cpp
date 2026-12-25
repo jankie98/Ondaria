@@ -232,6 +232,7 @@ void SonoraLookAndFeel::refreshColours()
     setColour (juce::TextEditor::focusedOutlineColourId, colours::accent);
     setColour (juce::TextEditor::textColourId, colours::text);
     setColour (juce::TextEditor::highlightColourId, colours::accent.withAlpha (0.35f));
+    setColour (juce::TextEditor::highlightedTextColourId, colours::text);
     setColour (juce::CaretComponent::caretColourId, colours::accent);
     setColour (juce::TextButton::buttonColourId, colours::panel);
     setColour (juce::TextButton::buttonOnColourId, colours::hover);

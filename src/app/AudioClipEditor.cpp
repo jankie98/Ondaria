@@ -36,7 +36,10 @@ namespace
         if (x1 - x0 < 0.5f || s1 <= s0)
             return;
 
-        thumb.drawChannels (g, juce::Rectangle<float> (x0, area.getY(), x1 - x0, area.getHeight()).toNearestInt(),
+        // Si arrotondano i bordi, non la larghezza: fra un tratto e l'altro resterebbe una riga vuota
+        const auto rows = area.toNearestInt();
+        const int left = juce::roundToInt (x0), right = juce::roundToInt (x1);
+        thumb.drawChannels (g, { left, rows.getY(), right - left, rows.getHeight() },
                             { te::TimePosition::fromSeconds (s0), te::TimePosition::fromSeconds (s1) }, 1.0f);
     }
 }
