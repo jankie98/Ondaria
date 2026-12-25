@@ -29,7 +29,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Invio lancia, Canc elimina, frecce per muoversi; clic destro per rinominare, cambiare colore, inserire o eliminare.
   - Nomi, mixer, scene e Master restano sempre in vista: la rotella scorre gli slot con le scene, Shift+rotella le tracce.
 - **Arrangement:** la linea del tempo con una corsia per traccia, separata dalla session view come in un flusso a due viste.
-  - Doppio clic su una corsia vuota: nuova clip MIDI di una battuta. Trascina una clip per spostarla (anche su un'altra traccia), trascina un bordo per accorciarla o allungarla; tutto segue la griglia scelta. Ctrl+trascina ne sposta una copia.
+  - Doppio clic su una corsia vuota: nuova clip MIDI di una battuta. Trascina una clip per spostarla (anche su un'altra traccia), trascina un bordo per accorciarla o allungarla; tutto segue la griglia scelta. Ctrl+trascina ne sposta una copia. La griglia si vede in ogni corsia e sotto le clip, con segni diversi per battute, beat e suddivisioni.
   - Più clip insieme: trascina un riquadro nel vuoto, oppure Shift+clic o Ctrl+clic. Poi si spostano, copiano, dividono, uniscono e silenziano tutte insieme, dai tasti, dalla barra in alto, dal menu o dalla palette.
   - Dissolvenze: sulle clip audio trascina gli angoli in alto.
   - "Unisci" mette insieme le clip vicine di una traccia. Con l'audio scrive un file nuovo nella cartella `Unite` accanto al progetto e lascia intatti quelli di partenza.

@@ -1016,11 +1016,12 @@ void ArrangementView::drawAutomationLane (juce::Graphics& g, const AutomationLan
     // Corsia
     surface::well (g, l.lane.toFloat());
 
-    if (l.param == nullptr)
-        return;
-
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (l.lane.getIntersection (lanesArea()));
+    drawGrid (g, l.lane.withTrimmedBottom (1));
+
+    if (l.param == nullptr)
+        return;
 
     // Riferimenti a meta' e agli estremi
     g.setColour (colours::divider.withAlpha (0.6f));
@@ -1252,7 +1253,6 @@ void ArrangementView::paint (juce::Graphics& g)
     }
 
     auto& ts = edit->tempoSequence;
-    const int beatsPerBar = (int) arrangement::barLength (*edit).inBeats();
     const auto lanes = lanesArea();
     const auto ruler = rulerArea();
     auto tracks = te::getAudioTracks (*edit);
@@ -1274,71 +1274,14 @@ void ArrangementView::paint (juce::Graphics& g)
         g.fillRect (loopRect);
     }
 
-    // Linee della griglia sotto le battute: beat e suddivisioni compaiono ingrandendo
+    drawRulerMarks (g, ruler);
+
+    // Sotto l'ultima traccia la griglia continua sullo sfondo
     {
-        const double step = std::min (gridBeats(), 1.0);
+        const int end = tracks.isEmpty() ? lanes.getY() : laneTop (tracks.size() - 1) + trackBlockHeight (*tracks.getLast()) + 1;
 
-        if (step * pixelsPerBeat >= 8.0 && step < (double) beatsPerBar)
-        {
-            const double first = std::floor (viewStart / step) * step;
-
-            for (double b = first; ; b += step)
-            {
-                const int x = xForBeat (b);
-
-                if (x > lanes.getRight())
-                    break;
-
-                if (x < lanes.getX())
-                    continue;
-
-                const bool onBeat = std::abs (b - std::round (b)) < 1.0e-6;
-                g.setColour (colours::divider.withAlpha (onBeat ? 0.9f : 0.45f));
-                g.fillRect (x, lanes.getY(), 1, lanes.getHeight());
-
-                // Etichette dei beat (3.2, 3.3...) quando c'e' spazio
-                if (onBeat && pixelsPerBeat >= 44.0 && (int) std::round (b) % beatsPerBar != 0)
-                {
-                    const int bar = (int) std::floor (std::round (b) / beatsPerBar);
-                    const int beat = (int) std::round (b) % beatsPerBar;
-                    g.setColour (colours::textDim.withAlpha (0.6f));
-                    g.setFont (fonts::mono (10.5f));
-                    g.drawText (juce::String (bar + 1) + "." + juce::String (beat + 1), x + 3, ruler.getY(), 40,
-                                ruler.getHeight(), juce::Justification::centredLeft);
-                }
-            }
-        }
-    }
-
-    // Quante battute saltare tra le etichette per non affollarle
-    int labelEvery = 1;
-
-    while (pixelsPerBeat * beatsPerBar * labelEvery < 36.0)
-        labelEvery *= 2;
-
-    const int firstBar = juce::jmax (0, (int) std::floor (viewStart / beatsPerBar));
-
-    for (int bar = firstBar; ; ++bar)
-    {
-        const int x = xForBeat ((double) bar * beatsPerBar);
-
-        if (x > lanes.getRight())
-            break;
-
-        if (x < lanes.getX())
-            continue;
-
-        const bool labelled = bar % labelEvery == 0;
-
-        if (labelled)
-        {
-            g.setColour (colours::textDim);
-            g.setFont (fonts::mono (10.5f));
-            g.drawText (juce::String (bar + 1), x + 4, ruler.getY(), 40, ruler.getHeight(), juce::Justification::centredLeft);
-        }
-
-        g.setColour (labelled ? colours::outline : colours::divider);
-        g.fillRect (x, lanes.getY(), 1, lanes.getHeight());
+        if (end < lanes.getBottom())
+            drawGrid (g, lanes.withTop (juce::jmax (lanes.getY(), end)));
     }
 
     // Corsie e intestazioni
@@ -1362,12 +1305,12 @@ void ArrangementView::paint (juce::Graphics& g)
 
         if (selected)
         {
-            g.setColour (colour.withAlpha (0.07f));
+            g.setColour (colour.withAlpha (0.13f));
             g.fillRoundedRectangle (lane.toFloat(), metrics::radius);
         }
 
-
         g.reduceClipRegion (lanes);
+        drawGrid (g, lane.withTrimmedBottom (1));
 
         for (auto c : arrangement::getClips (*t))
         {
@@ -1444,6 +1387,90 @@ void ArrangementView::paint (juce::Graphics& g)
         g.setColour (colours::textDim);
         g.setFont (fonts::ui (13.0f));
         g.drawText ("Aggiungi una traccia con Ctrl+T", lanes, juce::Justification::centred);
+    }
+}
+
+/** Le linee della griglia su un'area: battute, beat e suddivisioni hanno tre forze diverse, e
+    ognuna compare solo quando c'e' posto. Vanno sopra lo sfondo della corsia e sotto le clip. */
+void ArrangementView::drawGrid (juce::Graphics& g, juce::Rectangle<int> area) const
+{
+    const int beatsPerBar = juce::jmax (1, (int) arrangement::barLength (*edit).inBeats());
+    const double step = std::min (gridBeats(), 1.0);
+    const bool showSteps = step * pixelsPerBeat >= 8.0, showBeats = pixelsPerBeat >= 8.0;
+    const int barStep = barLabelStep();
+    const double unit = showSteps ? step : showBeats ? 1.0 : (double) beatsPerBar;
+    juce::RectangleList<int> bars, minorBars, beats, steps;
+
+    for (auto n = (juce::int64) std::floor (juce::jmax (0.0, viewStart) / unit); ; ++n)
+    {
+        const double b = (double) n * unit;
+        const int x = xForBeat (b);
+
+        if (x >= area.getRight())
+            break;
+
+        if (x < area.getX())
+            continue;
+
+        const double nearest = std::round (b);
+        const bool onBeat = std::abs (b - nearest) < 1.0e-6;
+        const auto beat = (juce::int64) nearest;
+        const bool onBar = onBeat && beat % beatsPerBar == 0;
+        auto& lines = ! onBeat ? steps : ! onBar ? beats : beat / beatsPerBar % barStep == 0 ? bars : minorBars;
+        lines.addWithoutMerging ({ x, area.getY(), 1, area.getHeight() });
+    }
+
+    // Sul tema chiaro la stessa trasparenza si vede meno
+    const float strength = theme::current() == theme::Kind::light ? 1.5f : 1.0f;
+
+    for (auto& [lines, alpha] : { std::pair (&steps, 0.055f), { &beats, 0.10f }, { &minorBars, 0.13f }, { &bars, 0.24f } })
+    {
+        g.setColour (colours::text.withAlpha (alpha * strength));
+        g.fillRectList (*lines);
+    }
+}
+
+/** Ogni quante battute mettere un numero, per non affollare il righello. */
+int ArrangementView::barLabelStep() const
+{
+    const double bar = pixelsPerBeat * arrangement::barLength (*edit).inBeats();
+    int every = 1;
+
+    while (bar * every < 36.0 && every < 4096)
+        every *= 2;
+
+    return every;
+}
+
+/** I numeri di battute e beat, con le tacche che continuano nella griglia. */
+void ArrangementView::drawRulerMarks (juce::Graphics& g, juce::Rectangle<int> ruler) const
+{
+    const int beatsPerBar = juce::jmax (1, (int) arrangement::barLength (*edit).inBeats());
+    const bool showBeats = pixelsPerBeat >= 8.0, labelBeats = pixelsPerBeat >= 44.0;
+    const int barStep = barLabelStep(), unit = showBeats ? 1 : beatsPerBar;
+
+    for (auto beat = (juce::int64) juce::jmax (0.0, std::floor (viewStart / unit)) * unit; ; beat += unit)
+    {
+        const int x = xForBeat ((double) beat);
+
+        if (x >= ruler.getRight())
+            break;
+
+        if (x < ruler.getX())
+            continue;
+
+        const auto bar = beat / beatsPerBar;
+        const bool onBar = beat % beatsPerBar == 0, labelled = onBar && bar % barStep == 0;
+        g.setColour (colours::text.withAlpha (labelled ? 0.55f : 0.25f));
+        g.fillRect (x, ruler.getBottom() - (labelled ? 9 : onBar ? 6 : 4), 1, labelled ? 9 : onBar ? 6 : 4);
+
+        if (labelled || (labelBeats && ! onBar))
+        {
+            g.setColour (labelled ? colours::text : colours::textDim);
+            g.setFont (fonts::mono (labelled ? 11.5f : 10.5f));
+            g.drawText (juce::String (bar + 1) + (onBar ? juce::String() : "." + juce::String (beat % beatsPerBar + 1)),
+                        x + 4, ruler.getY(), 44, ruler.getHeight() - 3, juce::Justification::centredLeft);
+        }
     }
 }
 
@@ -1758,7 +1785,7 @@ void ArrangementView::resized()
 {
     auto bar = getLocalBounds().reduced (padding, 0).removeFromTop (toolbarHeight).reduced (0, 6);
     addTrackButton.setBounds (bar.removeFromLeft (headerWidth + 6).withWidth (90));
-    snapButton.setBounds (bar.removeFromLeft (100));
+    snapButton.setBounds (bar.removeFromLeft (122));
     bar.removeFromLeft (6);
     fitButton.setBounds (bar.removeFromLeft (64));
     bar.removeFromLeft (6);
