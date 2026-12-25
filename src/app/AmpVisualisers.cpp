@@ -17,18 +17,6 @@ namespace sonora
 
 namespace
 {
-    void drawFilled (juce::Graphics& g, const juce::Path& curve, juce::Rectangle<float> r, juce::Colour colour)
-    {
-        auto area = curve;
-        area.lineTo (r.getBottomRight());
-        area.lineTo (r.getBottomLeft());
-        area.closeSubPath();
-        g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.28f), 0.0f, r.getY(), colour.withAlpha (0.03f), 0.0f, r.getBottom(), false));
-        g.fillPath (area);
-        g.setColour (colour);
-        g.strokePath (curve, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    }
-
     /** Curva di risposta in frequenza, da 40 Hz a 12 kHz. */
     void drawResponse (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, float minDb, float maxDb,
                        const std::function<double (double)>& dbAt)
@@ -41,25 +29,20 @@ namespace
 
         for (double hz : { 100.0, 1000.0, 5000.0 })
         {
-            g.setColour (colours::divider.brighter (0.15f));
+            g.setColour (display::grid());
             g.fillRect (xFor (hz), r.getY(), 1.0f, r.getHeight());
-            g.setColour (colours::textDim);
+            g.setColour (display::dim());
             g.drawText (hz < 1000.0 ? juce::String ((int) hz) : juce::String ((int) hz / 1000) + "k",
                         juce::Rectangle<float> (xFor (hz) + 3.0f, r.getBottom() - 12.0f, 30.0f, 12.0f), juce::Justification::centredLeft);
         }
 
-        g.setColour (colours::outline);
+        g.setColour (display::grid());
         g.fillRect (r.getX(), yFor (0.0), r.getWidth(), 1.0f);
 
-        juce::Path curve;
-
-        for (float x = 0.0f; x <= r.getWidth(); x += 2.0f)
+        dots::curve (g, r, display::pitch, colour, [&] (float x)
         {
-            const float y = yFor (dbAt (lowest * std::pow (highest / lowest, x / r.getWidth())));
-            x > 0.0f ? curve.lineTo (r.getX() + x, y) : curve.startNewSubPath (r.getX(), y);
-        }
-
-        drawFilled (g, curve, r, colour);
+            return (juce::jlimit (minDb, maxDb, (float) dbAt (lowest * std::pow (highest / lowest, (double) x))) - minDb) / (maxDb - minDb);
+        });
     }
 
     /** Ridisegna solo quando un parametro cambia. */
@@ -86,13 +69,13 @@ namespace
 }
 
 //==============================================================================
-/** Overdrive: quanto si schiaccia l'onda, e fin dove arriva quello che suoni. */
+/** Overdrive: la quantita' di drive e una valvola che si scalda con quello che suoni. */
 class OverdriveVisualiser final : public DeviceVisualiser
 {
 public:
     OverdriveVisualiser (devices::OverdriveDevice& d, juce::Colour c) : DeviceVisualiser (c), device (d)
     {
-        setTooltip ("Come si piega il suono: il punto segue quello che suoni");
+        setTooltip ("La valvola si scalda quanto il suono viene distorto davvero: con il drive e con la forza con cui suoni");
     }
 
     void refresh() override
@@ -108,39 +91,42 @@ public:
     void paint (juce::Graphics& g) override
     {
         paintBackground (g);
-        auto r = plotArea().reduced (2.0f);
+        const auto r = plotArea().reduced (4.0f);
         const float drive = device.drive.getCurrentValue();
-        const float top = juce::jmax (0.01f, dsp::Overdrive::curve (range, drive));
-        const auto point = [&] (float in)
-        {
-            const float out = dsp::Overdrive::curve (std::abs (in), drive) * (in < 0.0f ? -1.0f : 1.0f);
-            return juce::Point<float> (r.getCentreX() + in / range * r.getWidth() * 0.5f, r.getCentreY() - out / top * r.getHeight() * 0.48f);
-        };
+        const float amount = device.drive.getCurrentNormalisedValue();
 
-        g.setColour (colours::outline);
-        g.fillRect (r.getX(), r.getCentreY(), r.getWidth(), 1.0f);
-        g.fillRect (r.getCentreX(), r.getY(), 1.0f, r.getHeight());
+        // Quanto la curva si allontana da una retta al livello che arriva: zero = suono intatto
+        const float in = juce::jmax (0.02f, level);
+        const float straight = dsp::Overdrive::curve (0.002f, drive) / 0.002f * in;
+        const float bent = level > 0.0f ? juce::jlimit (0.0f, 1.0f, 1.0f - dsp::Overdrive::curve (in, drive) / juce::jmax (0.0001f, straight)) : 0.0f;
+        const float heat = juce::jlimit (0.0f, 1.0f, 0.18f + 0.22f * amount + 0.6f * bent);
 
-        juce::Path curve;
-        curve.startNewSubPath (point (-range));
+        auto tube = r.withLeft (r.getRight() - 64.0f).withSizeKeepingCentre (38.0f, juce::jmin (78.0f, r.getHeight()));
+        const auto warm = juce::Colour (0xffff9d2e);
+        const float glow = tube.getHeight() * 0.95f;
+        g.setGradientFill ({ warm.withAlpha (0.55f * heat), tube.getCentre(), warm.withAlpha (0.0f), tube.getCentre().translated (glow, 0.0f), true });
+        g.fillRect (getLocalBounds().reduced (2));
 
-        for (float in = -range; in <= range; in += range / 60.0f)
-            curve.lineTo (point (in));
+        juce::Path glass;
+        glass.addRoundedRectangle (tube.getX(), tube.getY(), tube.getWidth(), tube.getHeight(), 15.0f, 15.0f, true, true, false, false);
+        g.setGradientFill (juce::ColourGradient::vertical (juce::Colours::white.withAlpha (0.16f), tube.getY(), juce::Colours::white.withAlpha (0.04f), tube.getBottom()));
+        g.fillPath (glass);
+        g.setColour (juce::Colours::white.withAlpha (0.22f));
+        g.strokePath (glass, juce::PathStrokeType (1.0f));
 
-        g.setColour (colour);
-        g.strokePath (curve, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        const auto filament = tube.reduced (13.0f, 13.0f);
+        g.setGradientFill (juce::ColourGradient::vertical (warm.interpolatedWith (juce::Colours::white, 0.75f * heat).withAlpha (0.25f + 0.75f * heat), filament.getY(),
+                                                          warm.withAlpha (0.2f + 0.8f * heat), filament.getBottom()));
+        g.fillRoundedRectangle (filament, 6.0f);
 
-        if (level > 0.0f)
-        {
-            g.setColour (colours::text);
-
-            for (float side : { -1.0f, 1.0f })
-                g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (point (side * juce::jmin (level, range))));
-        }
+        auto text = r.withRight (tube.getX() - 8.0f).withSizeKeepingCentre (tube.getX() - 8.0f - r.getX(), 46.0f);
+        g.setColour (display::dim());
+        g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
+        g.drawText ("Drive", text.removeFromTop (16.0f), juce::Justification::centredLeft);
+        dots::text (g, juce::String (juce::roundToInt (amount * 100.0f)) + "%", text, 3.6f, warm, juce::Justification::centredLeft);
     }
 
 private:
-    static constexpr float range = 0.5f;
     devices::OverdriveDevice& device;
     ParameterWatch watch;
     float level = 0.0f;
@@ -202,11 +188,11 @@ public:
         const auto problem = error.isNotEmpty() ? error : device.getProblem();
         const auto& source = guitar::getSource (device);
         const auto about = source.isValid() ? source.tone.creator.name + ", TONE3000" : device.getAbout();
-        g.setColour (device.hasModel() ? colour : colours::textDim);
+        g.setColour (device.hasModel() ? colour : display::dim());
         g.setFont (fonts::ui (15.0f, fonts::Weight::semibold));
         g.drawFittedText (device.hasModel() ? device.getModelName() : juce::String ("Nessun modello"), r.toNearestInt(), juce::Justification::centred, 2, 0.7f);
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
-        g.setColour (problem.isNotEmpty() ? colours::warning : isMouseOver() ? colours::text : colours::textMid);
+        g.setColour (problem.isNotEmpty() ? display::warning() : isMouseOver() ? display::text() : display::dim());
         g.drawText (problem.isNotEmpty() ? problem : about.isNotEmpty() && ! isMouseOver() ? about : juce::String ("Importa un .nam..."),
                     line, juce::Justification::centredLeft, true);
     }
@@ -272,7 +258,7 @@ public:
             drawResponse (g, r, colour, -36.0f, 12.0f, [this] (double hz) { return juce::Decibels::gainToDecibels (device.getMagnitude (hz)); });
 
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
-        g.setColour (isMouseOver() ? colours::text : missing ? colours::warning : colours::textMid);
+        g.setColour (isMouseOver() ? display::text() : missing ? display::warning() : display::dim());
         g.drawText (error.isNotEmpty() ? error
                      : missing ? juce::String ("Scegli un file IR: ora suona senza cassa")
                      : device.usesImported() ? name + credit : juce::String ("Importa un'IR..."),
@@ -327,23 +313,23 @@ public:
         const float seconds = juce::jmax (2000.0f, time * 3.0f);
         float level = device.mix.getCurrentValue() / 100.0f;
 
-        const auto bar = [&] (float ms, float height, bool up, bool down)
+        dots::Grid grid (g, r, display::pitch);
+        const int middle = grid.rows / 2;
+
+        const auto bar = [&] (float ms, float height, bool up, bool down, juce::Colour c)
         {
-            const float x = r.getX() + 2.0f + ms / seconds * (r.getWidth() - 6.0f), h = height * r.getHeight() * 0.46f;
-            g.fillRoundedRectangle (juce::Rectangle<float>::leftTopRightBottom (x, up ? r.getCentreY() - h : r.getCentreY(),
-                                                                                x + 3.0f, down ? r.getCentreY() + h : r.getCentreY()), 1.5f);
+            const int column = juce::roundToInt (ms / seconds * (float) (grid.columns - 2)), lit = juce::roundToInt (height * (float) middle);
+            grid.add (column, up ? middle - lit : middle, 2, (up ? lit : 0) + (down ? lit : 0) + 1);
+            grid.fill (c);
         };
 
-        g.setColour (colours::outline);
-        g.fillRect (r.getX(), r.getCentreY(), r.getWidth(), 1.0f);
-        g.setColour (colours::textMid);
-        bar (0.0f, 1.0f, true, true);
+        bar (0.0f, 1.0f, true, true, display::dim());
 
         for (int i = 1; i <= 60 && time * (float) i < seconds && level > 0.01f; ++i)
         {
             const bool bounce = device.pingPong.isOn();
-            g.setColour (colour.withAlpha (juce::jlimit (0.25f, 1.0f, 0.3f + level)));
-            bar (time * (float) i, level, ! bounce || i % 2 == 1, ! bounce || i % 2 == 0);
+            bar (time * (float) i, level, ! bounce || i % 2 == 1, ! bounce || i % 2 == 0,
+                 colour.withAlpha (juce::jlimit (0.25f, 1.0f, 0.3f + level)));
 
             // Col rimbalzo la ripetizione si abbassa solo tornando a sinistra
             if (! bounce || i % 2 == 0)

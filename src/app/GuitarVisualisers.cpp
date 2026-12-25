@@ -65,9 +65,9 @@ public:
         for (int db : { -48, -36, -24, -12, 0 })
         {
             const float x = block.getX() + block.getWidth() * proportion ((float) db);
-            g.setColour (colours::outline);
+            g.setColour (display::grid());
             g.fillRect (x, block.getY() - 6.0f, 1.0f, 4.0f);
-            g.setColour (colours::textDim);
+            g.setColour (display::dim());
             g.drawText (juce::String (db), juce::Rectangle<float> (x - 14.0f, block.getY(), 28.0f, 11.0f), juce::Justification::centred);
         }
     }
@@ -98,7 +98,7 @@ private:
         auto labels = r.removeFromTop (juce::jmin (18.0f, r.getHeight() - 9.0f));
         auto bar = r.removeFromTop (9.0f);
 
-        g.setColour (colours::textDim);
+        g.setColour (display::dim());
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.drawText (name, labels, juce::Justification::centredLeft);
 
@@ -106,18 +106,18 @@ private:
         {
             auto lamp = labels.removeFromRight (30.0f).withSizeKeepingCentre (30.0f, 12.0f);
             labels.removeFromRight (5.0f);
-            g.setColour (colours::record);
+            g.setColour (display::alarm());
             g.fillRoundedRectangle (lamp, 3.0f);
-            g.setColour (theme::textOn (colours::record));
+            g.setColour (theme::textOn (display::alarm()));
             g.setFont (fonts::ui (11.0f, fonts::Weight::semibold));
             g.drawText ("CLIP", lamp, juce::Justification::centred);
         }
 
-        g.setColour (level.clipped ? colours::record : colours::textMid);
+        g.setColour (level.clipped ? display::alarm() : display::dim());
         g.setFont (fonts::mono (10.5f));
         g.drawText (dbText (level.highest), labels, juce::Justification::centredRight);
 
-        g.setColour (colours::panelLight);
+        g.setColour (display::grid());
         g.fillRoundedRectangle (bar, 3.0f);
 
         const float filled = bar.getWidth() * proportion (level.db);
@@ -140,14 +140,14 @@ private:
                 }
             };
 
-            zone (-60.0f, -6.0f, colours::play);
-            zone (-6.0f, 0.0f, colours::warning);
-            zone (0.0f, 6.0f, colours::record);
+            zone (-60.0f, -6.0f, display::good());
+            zone (-6.0f, 0.0f, display::warning());
+            zone (0.0f, 6.0f, display::alarm());
         }
 
         if (level.highest > -60.0f)
         {
-            g.setColour (colours::text);
+            g.setColour (display::text());
             g.fillRect (juce::jmin (bar.getRight() - 1.5f, bar.getX() + bar.getWidth() * proportion (level.highest)), bar.getY(), 1.5f, bar.getHeight());
         }
     }
@@ -182,7 +182,7 @@ public:
         auto r = plotArea().reduced (2.0f, 1.0f);
         const auto& note = reading.note;
         const bool inTune = note && std::abs (note->cents) <= 5.0f;
-        const auto main = (! note ? colours::textDim : inTune ? colours::play : colours::warning).withAlpha (reading.faded ? 0.5f : 1.0f);
+        const auto main = (! note ? display::dim() : inTune ? display::good() : display::warning()).withAlpha (reading.faded ? 0.5f : 1.0f);
 
         auto strings = r.removeFromBottom (20.0f);
         r.removeFromBottom (6.0f);
@@ -192,7 +192,7 @@ public:
         {
             auto top = r.withHeight (12.0f);
             g.setFont (fonts::mono (10.5f));
-            g.setColour (colours::textMid);
+            g.setColour (display::dim());
             g.drawText (juce::String (reading.frequency, 1) + " Hz", top, juce::Justification::centredLeft);
             const int cents = juce::roundToInt (note->cents);
             g.setColour (main);
@@ -208,12 +208,12 @@ public:
             g.setFont (bigFont);
             g.drawText (name, juce::Rectangle<float> (x - 2.0f, r.getY(), w + 4.0f, r.getHeight()), juce::Justification::centred, false);
             g.setFont (smallFont);
-            g.setColour (colours::textDim);
+            g.setColour (display::dim());
             g.drawText (octave, juce::Rectangle<float> (x + w + 3.0f, r.getBottom() - 24.0f, 24.0f, 18.0f), juce::Justification::centredLeft, false);
         }
         else
         {
-            g.setColour (colours::textDim);
+            g.setColour (display::dim());
             g.setFont (fonts::ui (11.5f));
             g.drawFittedText (reading.running ? "Suona una corda" : juce::String::fromUTF8 ("In attesa dell'audio"),
                               r.toNearestInt(), juce::Justification::centred, 2);
@@ -224,7 +224,7 @@ public:
         {
             const bool major = c % 25 == 0;
             const float h = major ? 12.0f : 7.0f;
-            g.setColour (std::abs (c) <= 5 ? colours::play.withAlpha (0.8f) : colours::outline);
+            g.setColour (std::abs (c) <= 5 ? display::good().withAlpha (0.8f) : display::grid());
             g.fillRect (xForCents (scale, (float) c) - 0.5f, scale.getCentreY() - h / 2.0f, 1.0f, h);
         }
 
@@ -244,9 +244,9 @@ public:
         {
             auto cell = strings.removeFromLeft (w).reduced (1.5f, 0.0f);
             const bool lit = note && note->midi == open[i];
-            g.setColour (lit ? main : colours::panelLight);
+            g.setColour (lit ? main : display::grid());
             g.fillRoundedRectangle (cell, 5.0f);
-            g.setColour (lit ? theme::textOn (main) : colours::textDim);
+            g.setColour (lit ? theme::textOn (main) : display::dim());
             g.drawText (labels[i], cell, juce::Justification::centred);
         }
     }
@@ -302,7 +302,7 @@ public:
         auto r = square();
         const float threshold = gate.threshold.getCurrentValue(), reduction = gate.reduction.getCurrentValue();
 
-        g.setColour (colours::divider.brighter (0.15f));
+        g.setColour (display::grid());
 
         for (float db = -60.0f; db < 0.0f; db += 20.0f)
         {
@@ -310,7 +310,7 @@ public:
             g.fillRect (r.getX(), yFor (r, db), r.getWidth(), 1.0f);
         }
 
-        g.setColour (colours::outline);
+        g.setColour (display::grid());
         g.drawLine ({ r.getBottomLeft(), r.getTopRight() }, 1.0f);
 
         // Fascia dell'isteresi: qui il gate resta com'era
@@ -318,28 +318,14 @@ public:
         g.setColour (colour.withAlpha (0.1f));
         g.fillRect (juce::Rectangle<float>::leftTopRightBottom (xFor (r, closeAt), r.getY(), xFor (r, threshold), r.getBottom()));
 
-        juce::Path curve;
-        const float tx = xFor (r, threshold);
-        curve.startNewSubPath (r.getX(), yFor (r, minDb + reduction));
-
         // Sotto la soglia il suono esce ridotto; il fondo del disegno e' -80 dB
-        const float kneeIn = juce::jmin (threshold, minDb - reduction);
+        const float tx = xFor (r, threshold);
 
-        if (kneeIn > minDb)
-            curve.lineTo (xFor (r, kneeIn), r.getBottom());
-
-        curve.lineTo (tx, yFor (r, threshold + reduction));
-        curve.lineTo (tx, yFor (r, threshold));
-        curve.lineTo (r.getRight(), r.getY());
-
-        auto area = curve;
-        area.lineTo (r.getBottomRight());
-        area.lineTo (r.getBottomLeft());
-        area.closeSubPath();
-        g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.28f), 0.0f, r.getY(), colour.withAlpha (0.03f), 0.0f, r.getBottom(), false));
-        g.fillPath (area);
-        g.setColour (colour);
-        g.strokePath (curve, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        dots::curve (g, r, display::pitch, colour, [&] (float x)
+        {
+            const float in = minDb * (1.0f - x);
+            return 1.0f - juce::jmax (minDb * 1.2f, in < threshold ? in + reduction : in) / minDb;
+        });
 
         const juce::Point<float> handle (tx, yFor (r, threshold));
         const bool hot = dragged || (isMouseOver() && std::abs ((float) getMouseXYRelative().x - tx) < 12.0f);
@@ -350,23 +336,23 @@ public:
             g.fillEllipse (juce::Rectangle<float> (24.0f, 24.0f).withCentre (handle));
         }
 
-        g.setColour (hot ? colours::text : theme::line (colour, 0.4f));
+        g.setColour (hot ? display::text() : colour.brighter (0.4f));
         g.fillEllipse (juce::Rectangle<float> (hot ? 12.0f : 10.0f, hot ? 12.0f : 10.0f).withCentre (handle));
 
         // Il livello che entra adesso, sulla curva
         if (running && level > minDb)
         {
             const float out = juce::jmax (minDb, level + juce::jmax (reduction, gainDb));
-            g.setColour (colours::text);
+            g.setColour (display::text());
             g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ xFor (r, juce::jmin (0.0f, level)), yFor (r, juce::jmin (0.0f, out)) }));
         }
 
         // Testo a destra del quadrato
         auto info = plotArea().withLeft (r.getRight() + 9.0f);
         auto state = info.removeFromTop (16.0f);
-        g.setColour (! running ? colours::outline : open ? colours::play : colours::textDim);
+        g.setColour (! running ? display::grid() : open ? display::good() : display::dim());
         g.fillEllipse (state.removeFromLeft (8.0f).withSizeKeepingCentre (8.0f, 8.0f));
-        g.setColour (running ? colours::text : colours::textDim);
+        g.setColour (running ? display::text() : display::dim());
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.drawText (! running ? "Fermo" : open ? "Aperto" : "Chiuso", state.withTrimmedLeft (4.0f), juce::Justification::centredLeft);
 
@@ -374,9 +360,9 @@ public:
         {
             info.removeFromTop (8.0f);
             g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
-            g.setColour (colours::textDim);
+            g.setColour (display::dim());
             g.drawText (name, info.removeFromTop (12.0f), juce::Justification::centredLeft);
-            g.setColour (colours::textMid);
+            g.setColour (display::dim());
             g.setFont (fonts::mono (10.5f));
             g.drawText (value, info.removeFromTop (14.0f), juce::Justification::centredLeft);
         };

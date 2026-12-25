@@ -336,7 +336,7 @@ void ParameterControl::paint (juce::Graphics& g)
     auto r = getLocalBounds().withTrimmedTop (knobHeight());
     g.setColour (macro >= 0 ? colours::accent : colours::textDim);
     g.setFont (fonts::ui (large ? 13.0f : 11.0f));
-    g.drawText (title.isNotEmpty() ? title : large ? param->getParameterName() : param->getParameterShortName (10), r.removeFromTop (lineHeight()), juce::Justification::centred, true);
+    g.drawFittedText (title.isNotEmpty() ? title : large ? param->getParameterName() : param->getParameterShortName (10), r.removeFromTop (lineHeight()), juce::Justification::centred, 1, 0.82f);
 
     // Una scelta mostra gia' il valore sul pulsante
     if (editor == nullptr && ! (spec != nullptr && spec->kind == devices::ParameterSpec::Kind::choice))
