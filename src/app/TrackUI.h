@@ -19,7 +19,7 @@ namespace sonora::trackui
 inline juce::Colour colourOf (tracktion::Track& t)
 {
     auto c = t.getColour();
-    return c.isTransparent() ? colours::accent : c;
+    return c.isTransparent() ? colours::accent : c.withMultipliedSaturation (0.80f);
 }
 
 inline juce::PopupMenu colourMenu (std::function<void (juce::Colour)> onPick)
@@ -83,19 +83,19 @@ inline void drawHeader (juce::Graphics& g, juce::Rectangle<float> r, juce::Colou
         return;
 
     const auto card = r.withTrimmedBottom (4.0f).reduced (1.5f, 0.0f);
-    g.setColour (colour.withAlpha (theme::current() == theme::Kind::light ? 0.34f : 0.26f));
-    g.fillRoundedRectangle (card, metrics::radius);
+    g.setColour (colours::raisedTop);
+    g.fillRoundedRectangle (card, metrics::radius + 2.0f);
     g.setColour (theme::fill (colour));
-    g.drawRoundedRectangle (card.reduced (1.0f), metrics::radius, 2.0f);
+    g.drawRoundedRectangle (card.reduced (0.75f), metrics::radius + 2.0f, 1.5f);
 }
 
 /** Tassello del colore della traccia con la sua icona. */
 inline void drawTile (juce::Graphics& g, juce::Rectangle<float> r, tracktion::AudioTrack& t)
 {
     const auto colour = colourOf (t);
-    g.setColour (colour);
-    g.fillRoundedRectangle (r, 5.0f);
-    icons::draw (g, iconOf (t), r.withSizeKeepingCentre (r.getWidth() * 0.6f, r.getHeight() * 0.6f), theme::textOn (colour));
+    g.setColour (colour.withAlpha (0.20f));
+    g.fillRoundedRectangle (r, 7.0f);
+    icons::draw (g, iconOf (t), r.withSizeKeepingCentre (r.getWidth() * 0.6f, r.getHeight() * 0.6f), theme::readable (colour));
 }
 
 /** Da -60 a +6 dB lungo una corsa: a meta' circa -12 dB, come i fader del mixer. */

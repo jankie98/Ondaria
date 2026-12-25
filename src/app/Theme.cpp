@@ -4,6 +4,8 @@
     SPDX-License-Identifier: AGPL-3.0-or-later
 */
 
+#include <array>
+#include <bit>
 #include "Theme.h"
 #include "Dots.h"
 #include "SonoraFonts.h"
@@ -67,19 +69,35 @@ namespace
                      ledOff, edge, shadow, display, displayText, displayDim, dotOff, displayGrid, displayWarm;
     };
 
-    constexpr Palette darkPalette  { 0xff1c1d20, 0xff212226, 0xff2b2c31, 0xff36383e, 0xff3f4148, 0xff303237, 0xff4b4e57, 0xff141518,
-                                     0xffececee, 0xffc8cad0, 0xffaeb1b9, 0xff86a6ff, 0xff52dc8b, 0xffff7d80, 0xfff5b34a, 0xff3c3f48,
-                                     0xff3e4046, 0xff313338, 0xff303136, 0xff292a2e, 0xff5a5c65, 0xff36373d, 0xff0c0d0f,
-                                     0xff5c5f69, 0x14ffffff, 0x70000000, 0xff101114, 0xffeeeff2, 0xffaeb1b9, 0xff26282d,
-                                     0xff34363d, 0xffff8432 };
+// Tre livelli piatti: sfondo, scheda, comando. Un solo accento, l'arancione dei display
+    constexpr Palette darkPalette  { 0xff17181b, 0xff17181c, 0xff212226, 0xff2b2d32, 0xff34363c, 0xff25262a, 0xff40434b, 0xff1c1d21,
+                                     0xfff2f2f4, 0xffb9bcc4, 0xff989ba4, 0xffff9352, 0xff4fd890, 0xffff6767, 0xfff5c451, 0xff363940,
+                                     0xff2d2f35, 0xff2d2f34, 0xff212227, 0xff212228, 0xff494c55, 0xff494c54, 0xff0e0f11,
+                                     0xff4d5059, 0x0affffff, 0x70000000, 0xff0f1012, 0xffeeeff3, 0xffa3a6af, 0xff25272c,
+                                     0xff2c2e34, 0xffff8a3c };
 
-    // Chiaro: grigio neutro e opaco. Testi e accenti stanno almeno a 4.5:1 su sfondo e pannelli,
-    // 4.2:1 sulle righe sotto il mouse
-    constexpr Palette lightPalette { 0xffcfd0d2, 0xffc9cacd, 0xffdadbdd, 0xffd2d3d5, 0xffe4e5e6, 0xffb9babd, 0xff9b9da1, 0xffbfc0c3,
-                                     0xff17181a, 0xff303236, 0xff43454a, 0xff2a45b8, 0xff0c5628, 0xff9c1212, 0xff743a04, 0xffc6cee8,
-                                     0xffe9eaeb, 0xffdadbdd, 0xffe2e3e4, 0xffd8d9db, 0xfffdfdfe, 0xffe3e4e6, 0xff3a3b3f,
-                                     0xff8e9095, 0xccffffff, 0x54303238, 0xff45484f, 0xfff2f3f6, 0xffc5c8cf, 0xff53575f,
-                                     0xff62666f, 0xffffa157 };
+    // Chiaro: sfondo grigio, schede piu' chiare, comandi quasi bianchi
+    constexpr Palette lightPalette { 0xffd9dade, 0xffd9dadf, 0xffeaebee, 0xffdfe0e4, 0xffd3d5da, 0xffcbcdd2, 0xffa3a6ad, 0xffcfd1d6,
+                                     0xff16171b, 0xff42454c, 0xff5b5e67, 0xff9e3f00, 0xff0c5f2c, 0xffa31616, 0xff6b4a00, 0xffc4c7ce,
+                                     0xfff6f6f8, 0xfff6f6f9, 0xffeaebef, 0xffeaebed, 0xfffdfdfe, 0xfffdfdff, 0xff3a3b40,
+                                     0xffa9acb4, 0x12000000, 0x54303238, 0xff3a3d44, 0xfff2f3f7, 0xffbcc0c8, 0xff4c5058,
+                                     0xff565a63, 0xffffa157 };
+
+    /** I colori si traducono da un tema all'altro per valore: ogni voce deve essere diversa da tutte le altre. */
+    constexpr bool allDifferent()
+    {
+        constexpr size_t n = sizeof (Palette) / sizeof (juce::uint32);
+        const auto a = std::bit_cast<std::array<juce::uint32, n>> (darkPalette), b = std::bit_cast<std::array<juce::uint32, n>> (lightPalette);
+
+        for (size_t i = 0; i < n; ++i)
+            for (size_t j = 0; j < n; ++j)
+                if ((j > i && (a[i] == a[j] || b[i] == b[j])) || (i != j && a[i] == b[j]))
+                    return false;
+
+        return true;
+    }
+
+    static_assert (allDifferent());
 }
 
 theme::Kind theme::current()        { return currentTheme; }
@@ -547,7 +565,7 @@ void SonoraLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
     {
         const float angle = startAngle + (float) mark * (endAngle - startAngle);
         g.setColour (colour);
-        g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre (bounds.getCentre().translated (0.0f, -0.5f).getPointOnCircumference (size * 0.5f - 1.5f, angle)));
+        g.fillEllipse (juce::Rectangle<float> (3.0f, 3.0f).withCentre (bounds.getCentre().translated (0.0f, -0.5f).getPointOnCircumference (size * 0.5f - 2.0f, angle)));
     }
 }
 

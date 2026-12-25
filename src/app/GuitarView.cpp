@@ -1544,7 +1544,6 @@ private:
         {
             const bool isCabinet = dynamic_cast<devices::CabinetDevice*> (plugin.get()) != nullptr;
             auto c = getLocalBounds().withTrimmedBottom (4).withSizeKeepingCentre (getWidth() - 8, 74).translated (0, 8);
-            surface::dotted (g, 8.0f, (float) getWidth() - 8.0f, (float) headerHeight);
             icons::draw (g, isCabinet ? icons::space() : icons::amp(), c.removeFromTop (34).withSizeKeepingCentre (27, 27).toFloat(), on ? colours::text : colours::textDim);
             g.setColour (on ? colours::text : colours::textMid);
             g.setFont (fonts::ui (13.0f, fonts::Weight::semibold));
@@ -1556,7 +1555,6 @@ private:
 
         void paintEffect (juce::Graphics& g, bool on)
         {
-            surface::dotted (g, 8.0f, (float) getWidth() - 8.0f, (float) headerHeight);
 
             // Le tre righe del menu
             const auto bars = menuArea.toFloat().withSizeKeepingCentre (14.0f, 9.0f);

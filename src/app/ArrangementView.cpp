@@ -32,11 +32,11 @@ namespace
     constexpr int rulerHeight = 24;
     constexpr int headerWidth = 228;
     constexpr int masterHeight = 40;
-    constexpr int laneGap = 4;
+    constexpr int laneGap = 6;
     constexpr int resizeEdge = 6;
-    constexpr int clipTitleHeight = 16;
+    constexpr int clipTitleHeight = 20;
     constexpr int fadeHandleSize = 10;
-    constexpr int padding = 14;
+    constexpr int padding = 16;
     constexpr int scrollBarSize = 8;
     constexpr double wheelPixels = 224.0;       // come le liste di JUCE
     constexpr int automationHeight = 52;
@@ -66,7 +66,7 @@ namespace
 
         if (! c.state.hasProperty (te::IDs::colour))
             if (auto t = c.getTrack())
-                col = t->getColour();
+                col = trackui::colourOf (*t);
 
         return col.isTransparent() ? colours::accent : col;
     }
@@ -1266,8 +1266,11 @@ void ArrangementView::paint (juce::Graphics& g)
         const int lx1 = xForBeat (loop.getStart().inBeats()), lx2 = xForBeat (loop.getEnd().inBeats());
         auto loopRect = juce::Rectangle<int>::leftTopRightBottom (juce::jmax (lx1, ruler.getX()), ruler.getY(),
                                                                   juce::jmin (lx2, ruler.getRight()), ruler.getBottom());
-        g.setColour ((transport.looping.get() ? colours::accent : colours::textDim).withAlpha (0.35f));
-        g.fillRect (loopRect);
+        const auto loopColour = transport.looping.get() ? theme::fill (colours::accent) : colours::textDim;
+        g.setColour (loopColour.withAlpha (0.10f));
+        g.fillRoundedRectangle (loopRect.toFloat(), 6.0f);
+        g.setColour (loopColour);
+        g.fillRoundedRectangle (loopRect.removeFromTop (3).toFloat(), 1.5f);
     }
 
     drawRulerMarks (g, ruler);
@@ -1493,18 +1496,17 @@ void ArrangementView::drawClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<
         return;
     }
 
-    g.setColour (colour.withAlpha (0.28f));
-    g.fillRoundedRectangle (r.toFloat(), 5.0f);
+    const bool lightTheme = theme::current() == theme::Kind::light;
+    // Trasparente: la griglia si vede anche sotto le clip
+    g.setColour (colour.withAlpha (selected ? (lightTheme ? 0.62f : 0.42f) : lightTheme ? 0.44f : 0.27f));
+    g.fillRoundedRectangle (r.toFloat().reduced (0.75f, 0.0f), 7.0f);
     auto title = r.removeFromTop (clipTitleHeight);
-    g.setColour (colour);
-    g.fillRoundedRectangle (title.toFloat(), 5.0f);
-    g.fillRect (title.withTrimmedTop (8));
 
     if (title.getWidth() >= 36)
     {
-        g.setColour (colours::ink);
+        g.setColour (lightTheme ? theme::line (colour).darker (0.5f) : colour.brighter (0.5f));
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
-        g.drawText (c.getName(), title.reduced (6, 0), juce::Justification::centredLeft, true);
+        g.drawText (c.getName(), title.reduced (9, 0), juce::Justification::centredLeft, true);
     }
 
     auto body = r.reduced (2, 3);

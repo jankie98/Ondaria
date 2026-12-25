@@ -41,9 +41,6 @@ namespace surface
         E' l'unica di tutta l'app, come faderCap e rail per i fader. */
     void dial (juce::Graphics&, juce::Rectangle<float>, float startAngle, float endAngle, float from, float to, juce::Colour, bool hot);
 
-    /** Riga di punti sotto il titolo di una scheda. */
-    void dotted (juce::Graphics&, float x0, float x1, float y);
-
     /** Righe diagonali: qui non c'e' ancora niente, e si puo' aggiungere. */
     void stripes (juce::Graphics&, juce::Rectangle<float>, float radius, bool highlighted = false);
 

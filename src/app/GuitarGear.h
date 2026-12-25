@@ -16,7 +16,7 @@ namespace sonora
     tutte nere nel tema scuro, tutte bianche in quello chiaro. */
 namespace gear
 {
-    const juce::Colour amber { 0xfff2a04a };        ///< spie e scelte accese dell'ampli
+    const juce::Colour amber { 0xffff9352 };        ///< spie e scelte accese dell'ampli
 
     /** Rivestimento di testata e cassa. */
     void covering (juce::Graphics&, juce::Rectangle<float>, float radius = 14.0f);

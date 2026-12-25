@@ -32,7 +32,7 @@ namespace sonora
 namespace
 {
     constexpr int sceneColumnWidth = 158;
-    constexpr int columnGap = 7;
+    constexpr int columnGap = 10;
     constexpr int headerHeight = 36;
     constexpr int stopRowHeight = 22;
     constexpr int baseMixerHeight = 176;        // livello, fader, volume e pulsanti, senza manopole
@@ -43,7 +43,7 @@ namespace
     constexpr int knobsPerRow = 3;
     constexpr int maxSends = 2 * knobsPerRow - 1;   // le altre restano nel menu della traccia
     constexpr int minSlotsHeight = 146;         // quattro slot
-    constexpr int padding = 14;
+    constexpr int padding = 16;
     constexpr int bottomPadding = 8;
     constexpr int scrollBarSize = 8;
     constexpr int launchZone = 28;
@@ -935,17 +935,8 @@ public:
 
         g.drawText (track->getName(), text, juce::Justification::centredLeft, true);
 
-        // Canale del mixer con lo stesso colore in alto
-        auto mixer = mixerArea().toFloat();
-        surface::panel (g, mixer);
-
-        {
-            juce::Graphics::ScopedSaveState s (g);
-            g.reduceClipRegion (mixer.toNearestInt().removeFromTop (3));
-            g.setColour (colour.withAlpha (0.9f));
-            g.fillRoundedRectangle (mixer, 8.0f);
-        }
-
+        // Il colore della traccia nel canale sta sul cursore del fader
+        surface::panel (g, mixerArea().toFloat());
         drawFaderScale (g, volume);
     }
 
