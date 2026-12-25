@@ -30,7 +30,7 @@ public:
             surface::raised (g, getLocalBounds().toFloat(), metrics::radius + 1.0f, false, false);
 
         auto r = getLocalBounds().withSizeKeepingCentre (getWidth(), 34);
-        icons::draw (g, icon, r.removeFromTop (18).withSizeKeepingCentre (15, 15).toFloat(), on ? theme::readable (colours::warning) : colours::textMid);
+        icons::draw (g, icon, r.removeFromTop (18).withSizeKeepingCentre (15, 15).toFloat(), on ? theme::readable (gear::amber) : colours::textMid);
         g.setColour (on ? colours::text : colours::textMid);
         g.setFont (fonts::ui (11.0f, on ? fonts::Weight::semibold : fonts::Weight::regular));
         g.drawText (getName(), r, juce::Justification::centred, false);

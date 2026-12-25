@@ -140,7 +140,7 @@ public:
 
     te::Plugin::Ptr plugin;             ///< vuoto per Ascolto e Muto e accorda
     std::function<bool()> isOn;
-    juce::Colour colour { colours::warning };
+    juce::Colour colour { gear::amber };
 };
 
 /** Il volume della traccia, da prendere con un dito. */
@@ -187,7 +187,7 @@ public:
 
     void mouseUp (const juce::MouseEvent&) override         { endGesture(); }
 
-    juce::Colour colour { colours::warning };
+    juce::Colour colour { gear::amber };
 
 private:
     void endGesture()
@@ -562,7 +562,7 @@ GuitarCompact::GuitarCompact (GuitarRemote& r)
     recordButton.onClick = [this] { remote.record(); };
 
     listenButton.setBaseColour (colours::panelLight);
-    listenButton.setOnColours (colours::warning, colours::ink);
+    listenButton.setOnColours (gear::amber, colours::ink);
     listenButton.setTooltip (juce::String::fromUTF8 ("Senti la chitarra attraverso la catena. Con le casse accese pu\xc3\xb2 fischiare"));
     listenButton.onClick = [this]
     {
@@ -570,7 +570,7 @@ GuitarCompact::GuitarCompact (GuitarRemote& r)
     };
 
     muteButton.setBaseColour (colours::panel);
-    muteButton.setOnColours (colours::warning, colours::ink);
+    muteButton.setOnColours (gear::amber, colours::ink);
     muteButton.setTooltip ("Zittisce la chitarra e lascia acceso l'accordatore");
     muteButton.onClick = [this] { remote.toggleMute(); };
 

@@ -898,7 +898,7 @@ std::unique_ptr<DeviceVisualiser> DeviceVisualiser::create (te::Plugin& p, juce:
         return std::make_unique<ReadoutVisualiser> (c, [echo] { return echo->time.getCurrentValueAsStringWithLabel(); });
 
     if (auto rv = dynamic_cast<te::ReverbPlugin*> (&p))
-        return std::make_unique<ReadoutVisualiser> (c, [rv] { return juce::String (juce::roundToInt (rv->getRoomSize() * 100.0f)) + "%"; });
+        return std::make_unique<ReadoutVisualiser> (c, [rv] { return "Stanza " + rv->roomSizeParam->getCurrentValueAsString(); });
 
     if (auto ch = dynamic_cast<te::ChorusPlugin*> (&p))
         return std::make_unique<ReadoutVisualiser> (c, [ch, hertz] { return hertz (ch->speedHz.get()); });

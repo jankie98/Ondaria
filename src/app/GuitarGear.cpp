@@ -164,7 +164,7 @@ void gear::toggle (juce::Graphics& g, juce::Rectangle<float> r, bool on)
 
 namespace
 {
-    constexpr juce::uint32 yellow = 0xffffd21f, sky = 0xff22c3f3, pink = 0xffff7f93;
+    const auto yellow = getBandColour (0).getARGB(), sky = getBandColour (1).getARGB(), pink = getBandColour (2).getARGB();
 }
 
 void gear::footswitch (juce::Graphics& g, juce::Rectangle<float> r, bool down)
@@ -208,7 +208,7 @@ void gear::jack (juce::Graphics& g, float x0, float x1, float y)
 
 juce::Colour gear::knobColour (juce::Colour own, int index)
 {
-    static const juce::Colour all[] = { juce::Colour (yellow), juce::Colour (sky), juce::Colour (pink), juce::Colour (0xff56d392), juce::Colour (0xffa284f7),
+    static const juce::Colour all[] = { juce::Colour (yellow), juce::Colour (sky), juce::Colour (pink), juce::Colour (0xff56d392), getBandColour (3),
                                         juce::Colour (0xffff9a3c), juce::Colour (0xff2fc9b8), juce::Colour (0xffe57cd8), juce::Colour (0xffa9d84e), juce::Colour (0xff6f8cff), juce::Colour (0xffd98f62), juce::Colour (0xffa9b4c2) };
 
     if (index == 0)

@@ -74,6 +74,7 @@ private:
     View view = View::session;
     juce::String quantisation;
     bool capturable = false;
+    bool moreHint = false;
     bool longQuantisation = false;              ///< c'e' posto per scrivere anche "Lancio"
 
     // Display

@@ -6,6 +6,7 @@
 
 #include "GuitarPanels.h"
 #include "Dots.h"
+#include "GuitarGear.h"
 #include "Surface.h"
 #include "AudioClipEditor.h"
 #include "RecordingUI.h"
@@ -18,7 +19,7 @@ namespace sonora
 
 namespace
 {
-    const juce::Colour guitarColour (0xfff2a04a);
+    const juce::Colour guitarColour = gear::amber;
 
     /** Una scelta della configurazione: si preme, e quella presa ha il contorno acceso. */
     void drawChoice (juce::Graphics& g, juce::Rectangle<int> r, bool over, bool down, bool on)
@@ -303,7 +304,7 @@ public:
         bar.addAll();
         bar.fill (colours::ledOff);
         bar.add (0, 0, lit, bar.rows);
-        bar.fill (theme::readable (colours::play));
+        bar.fill (theme::lit (colours::play));
         r.removeFromRight (12);
 
         g.setColour (colours::text);
@@ -762,16 +763,16 @@ public:
         const bool on = getToggleState();
 
         if (on || over)
-            surface::raised (g, r, 5.0f, over, down, on ? colours::warning : juce::Colour());
+            surface::raised (g, r, 5.0f, over, down, on ? gear::amber : juce::Colour());
 
-        g.setColour (on ? theme::textOn (colours::warning) : filled ? colours::text : colours::textDim);
+        g.setColour (on ? theme::textOn (gear::amber) : filled ? colours::text : colours::textDim);
         g.setFont (fonts::ui (13.0f, on || filled ? fonts::Weight::semibold : fonts::Weight::regular));
         g.drawText (getName(), r, juce::Justification::centred, false);
 
         // Quelle con un suono dentro hanno la spia
         if (filled && ! on)
         {
-            g.setColour (theme::readable (colours::warning));
+            g.setColour (theme::readable (gear::amber));
             g.fillEllipse (juce::Rectangle<float> (3.5f, 3.5f).withCentre ({ r.getCentreX(), r.getBottom() - 5.0f }));
         }
     }

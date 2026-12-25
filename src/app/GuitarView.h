@@ -108,6 +108,7 @@ private:
     void toneFailed (const tone3000::Status&);
     void updateVisibility();
     void addAmpItems (juce::PopupMenu&, tracktion::Plugin::Ptr amp);
+    juce::String getModelInfo (tracktion::Plugin::Ptr) const;       ///< autore e marca di un modello NAM, se li dice
     void addModule (const juce::String& type);
     void removeModule (tracktion::Plugin::Ptr);
     void showPedalMenu (juce::Component& target);

@@ -1861,6 +1861,7 @@ void ArrangementView::timerCallback()
     }
 
     updateScrollBars();
+    updateMeters();         // una corsia aperta o uno scorrimento spostano le intestazioni
     repaint();
 }
 
