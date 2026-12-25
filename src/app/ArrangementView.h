@@ -137,6 +137,9 @@ private:
     void showSnapMenu();
     void showClipMenu (tracktion::Clip&, juce::Point<int>);
     void showLaneAreaMenu (juce::Point<int>);
+    void drawGrid (juce::Graphics&, juce::Rectangle<int> area) const;
+    void drawRulerMarks (juce::Graphics&, juce::Rectangle<int> ruler) const;
+    int barLabelStep() const;
     void drawFades (juce::Graphics&, tracktion::AudioClipBase&, juce::Rectangle<float> body);
     void dropFile (const juce::File&, juce::Point<int>);
     void dropDevice (const DeviceDrag&, juce::Point<int>);
