@@ -5,13 +5,15 @@
 */
 
 #include "ArrangementView.h"
-#include "Surface.h"
-#include "AudioClipEditor.h"
+
 #include "Animation.h"
+#include "AudioClipEditor.h"
 #include "DeviceDrag.h"
+#include "Dots.h"
 #include "FreezeUI.h"
 #include "NotePreview.h"
 #include "RecordingUI.h"
+#include "Surface.h"
 #include "TrackUI.h"
 #include "session/Automation.h"
 #include "session/Names.h"
@@ -26,6 +28,7 @@ namespace sonora
 namespace
 {
     constexpr int toolbarHeight = 40;
+    constexpr int sectionsHeight = 24;
     constexpr int rulerHeight = 24;
     constexpr int headerWidth = 228;
     constexpr int masterHeight = 40;
@@ -185,7 +188,15 @@ ArrangementView::ArrangementView()
                 onTrackSelected (t);
     };
 
-    for (auto* b : { &backButton, &snapButton, &fitButton, &addTrackButton })
+    addSectionButton.setBaseColour (colours::panel);
+    addSectionButton.setTooltip ("Segna una sezione del brano (Intro, Strofa, Ritornello...) dalla testina");
+    addSectionButton.onClick = [this]
+    {
+        if (edit != nullptr)
+            addSection (edit->tempoSequence.toBeats (edit->getTransport().getPosition()));
+    };
+
+    for (auto* b : { &backButton, &snapButton, &fitButton, &addTrackButton, &addSectionButton })
         addAndMakeVisible (b);
 
     for (auto& [c, icon] : { std::pair { Command::split, icons::split() }, { Command::duplicate, icons::duplicate() },
@@ -317,15 +328,21 @@ void ArrangementView::scrollTime (double newStart)
     followPaused = true;
 }
 
+juce::Rectangle<int> ArrangementView::sectionsArea() const
+{
+    return getLocalBounds().reduced (padding, 0).withTrimmedTop (toolbarHeight).removeFromTop (sectionsHeight - 3)
+                           .withTrimmedLeft (headerWidth + 6);
+}
+
 juce::Rectangle<int> ArrangementView::rulerArea() const
 {
-    return getLocalBounds().reduced (padding, 0).withTrimmedTop (toolbarHeight).removeFromTop (rulerHeight)
+    return getLocalBounds().reduced (padding, 0).withTrimmedTop (toolbarHeight + sectionsHeight).removeFromTop (rulerHeight)
                            .withTrimmedLeft (headerWidth + 6);
 }
 
 juce::Rectangle<int> ArrangementView::lanesArea() const
 {
-    return getLocalBounds().reduced (padding, 0).withTrimmedTop (toolbarHeight + rulerHeight + 6)
+    return getLocalBounds().reduced (padding, 0).withTrimmedTop (toolbarHeight + sectionsHeight + rulerHeight + 6)
                            .withTrimmedBottom (padding + masterHeight + 6)
                            .withTrimmedLeft (headerWidth + 6);
 }
@@ -646,16 +663,324 @@ void ArrangementView::drawMaster (juce::Graphics& g)
     g.drawText ("Master", p.name, juce::Justification::centredLeft, true);
     drawVolume (g, p, edit->getMasterVolumePlugin().get(), colours::textMid);
 
-    const auto lane = masterRow().withTrimmedLeft (headerWidth + 6);
-    surface::well (g, lane.toFloat());
+    drawOverview (g);
+}
 
-    const int end = xForBeat (arrangement::getEndOfContent (*edit, 0).inBeats());
+//==============================================================================
+juce::Rectangle<int> ArrangementView::overviewArea() const      { return masterRow().withTrimmedLeft (headerWidth + 6); }
+double ArrangementView::overviewLength() const                  { return juce::jmax (1.0, timeBar.getMaximumRangeLimit()); }
 
-    if (end > lane.getX())
+void ArrangementView::drawOverview (juce::Graphics& g)
+{
+    const auto all = overviewArea().toFloat();
+    surface::display (g, all, 6.0f);
+    const auto area = all.reduced (6.0f, 5.0f);
+    const auto tracks = te::getAudioTracks (*edit);
+    const double length = overviewLength();
+    const auto xFor = [&] (double beat) { return area.getX() + area.getWidth() * (float) (beat / length); };
+
+    // Una fila di puntini per traccia, finche' ci stanno
+    const int rows = juce::jlimit (1, juce::jmax (1, (int) (area.getHeight() / 4.0f)), tracks.size());
+    const float cell = 4.0f, rowHeight = juce::jmin (7.0f, area.getHeight() / (float) rows);
+    dots::Grid grid (g, { area.getX(), area.getCentreY() - rowHeight * (float) rows * 0.5f }, cell, rowHeight, 2.8f);
+    const int columns = (int) (area.getWidth() / grid.cellWidth());
+
+    for (int i = 0; i < tracks.size(); ++i)
     {
-        g.setColour (colours::textDim.withAlpha (0.18f));
-        g.fillRoundedRectangle (lane.withRight (juce::jmin (end, lane.getRight())).reduced (0, 12).toFloat(), 4.0f);
+        const auto colour = theme::lit (trackui::colourOf (*tracks[i]));
+        const int row = i * rows / juce::jmax (1, tracks.size());
+
+        for (const bool muted : { true, false })
+        {
+            for (auto c : arrangement::getClips (*tracks[i]))
+                if (c->isMuted() == muted)
+                {
+                    const int from = (int) (c->getStartBeat().inBeats() / length * columns);
+                    const int to = juce::roundToInt (c->getEndBeat().inBeats() / length * columns);
+                    grid.add (from, row, juce::jlimit (1, juce::jmax (1, columns - from), to - from));
+                }
+
+            grid.fill (colour.withMultipliedAlpha (muted ? 0.35f : 1.0f));
+        }
     }
+
+    for (auto& s : sections::getSections (*edit))
+    {
+        const float x = xFor (s.start.inBeats());
+        g.setColour (theme::lit (s.colour));
+        g.fillRect (x, all.getY() + 2.0f, juce::jmax (1.0f, juce::jmin (xFor (s.getEnd().inBeats()), area.getRight()) - x - 1.0f), 1.5f);
+    }
+
+    // Quello che si vede sopra, e la testina
+    const double visible = lanesArea().getWidth() / pixelsPerBeat;
+    const auto window = juce::Rectangle<float>::leftTopRightBottom (xFor (viewStart) - 3.0f, all.getY() + 1.0f, juce::jmin (area.getRight(), xFor (viewStart + visible)) + 3.0f, all.getBottom() - 1.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.06f));
+    g.fillRoundedRectangle (window, 5.0f);
+    g.setColour (colours::displayText.withAlpha (0.75f));
+    g.drawRoundedRectangle (window.reduced (0.5f), 5.0f, 1.2f);
+    g.fillRect (xFor (edit->tempoSequence.toBeats (edit->getTransport().getPosition()).inBeats()), all.getY() + 4.0f, 1.0f, all.getHeight() - 8.0f);
+}
+
+void ArrangementView::scrollToOverview (int x)
+{
+    const auto area = overviewArea().reduced (6, 0);
+    const double beat = overviewLength() * juce::jlimit (0.0, 1.0, (double) (x - area.getX()) / juce::jmax (1, area.getWidth()));
+    scrollTime (juce::jlimit (0.0, juce::jmax (0.0, overviewLength() - lanesArea().getWidth() / pixelsPerBeat), beat - lanesArea().getWidth() / pixelsPerBeat * 0.5));
+    updateScrollBars();
+    repaint();
+}
+
+//==============================================================================
+juce::Rectangle<int> ArrangementView::sectionRect (const sections::Section& s) const
+{
+    const auto area = sectionsArea();
+    return juce::Rectangle<int>::leftTopRightBottom (xForBeat (s.start.inBeats()), area.getY(), juce::jmax (xForBeat (s.start.inBeats()) + 3, xForBeat (s.getEnd().inBeats()) - 2), area.getBottom());
+}
+
+std::optional<sections::Section> ArrangementView::sectionAtX (int x) const
+{
+    for (auto& s : sections::getSections (*edit))
+        if (x >= xForBeat (s.start.inBeats()) && x < xForBeat (s.getEnd().inBeats()))
+            return s;
+
+    return {};
+}
+
+void ArrangementView::drawSections (juce::Graphics& g)
+{
+    const auto area = sectionsArea();
+    const auto all = sections::getSections (*edit);
+    juce::Graphics::ScopedSaveState state (g);
+    g.reduceClipRegion (area);
+
+    if (all.empty())
+    {
+        g.setColour (colours::textDim);
+        g.setFont (fonts::ui (12.0f));
+        g.drawText ("Trascina qui per segnare una sezione: Intro, Strofa, Ritornello...", area.withTrimmedLeft (6), juce::Justification::centredLeft, true);
+    }
+
+    const auto position = edit->tempoSequence.toBeats (edit->getTransport().getPosition());
+    const auto hovered = area.contains (getMouseXYRelative()) && drag == Drag::none ? sectionAtX (getMouseXYRelative().x) : std::nullopt;
+
+    for (auto& s : all)
+    {
+        auto r = sectionRect (s);
+
+        if (r.getRight() < area.getX() || r.getX() > area.getRight())
+            continue;
+
+        // Quella che suona e' piena, le altre velate
+        const bool moving = drag == Drag::sectionMove && dragMoved && dragSection == s.id;
+        const bool current = position >= s.start && position < s.getEnd();
+        const auto colour = current ? s.colour : s.colour.interpolatedWith (colours::panel, 0.38f);
+        surface::raised (g, r.toFloat(), 4.0f, hovered && hovered->id == s.id, false, colour.withMultipliedAlpha (moving ? 0.45f : 1.0f));
+
+        // Il nome resta leggibile anche quando l'inizio e' fuori dalla vista
+        r = r.withLeft (juce::jmax (r.getX(), area.getX())).reduced (7, 0);
+        g.setColour (theme::textOn (colour).withMultipliedAlpha (moving ? 0.6f : 1.0f));
+        g.setFont (fonts::ui (12.0f, fonts::Weight::semibold));
+        g.drawText (s.name, r, juce::Justification::centredLeft, r.getWidth() > 24);
+    }
+}
+
+/** La sezione che si sta trascinando, sopra a tutto, e il punto dove andra' a finire. */
+void ArrangementView::drawDraggedSection (juce::Graphics& g)
+{
+    const auto s = drag == Drag::sectionMove && dragMoved ? sections::getSection (*edit, dragSection) : std::nullopt;
+
+    if (! s)
+        return;
+
+    const auto area = sectionsArea(), lanes = lanesArea();
+    juce::Graphics::ScopedSaveState state (g);
+    g.reduceClipRegion (juce::Rectangle<int>::leftTopRightBottom (area.getX(), area.getY(), area.getRight(), lanes.getBottom()));
+    const float x = (float) xForBeat (dropPosition.inBeats());
+    g.setColour (colours::text);
+    g.fillRect (x - 1.0f, (float) area.getY(), 2.0f, (float) (lanes.getBottom() - area.getY()));
+    const auto ghost = sectionRect (*s).withX (getMouseXYRelative().x - (dragStart.x - xForBeat (s->start.inBeats()))).toFloat();
+    surface::raised (g, ghost, 4.0f, true, false, s->colour.withAlpha (0.85f));
+    g.setColour (theme::textOn (s->colour));
+    g.setFont (fonts::ui (12.0f, fonts::Weight::semibold));
+    g.drawText (s->name, ghost.reduced (7.0f, 0.0f), juce::Justification::centredLeft, true);
+}
+
+void ArrangementView::addSection (te::BeatPosition at)
+{
+    const double bar = arrangement::barLength (*edit).inBeats();
+    auto start = te::BeatPosition::fromBeats (std::floor (at.inBeats() / bar + 1.0e-6) * bar);
+
+    // Dentro una sezione che c'e' gia': si va avanti fino al primo posto libero
+    while (auto s = sections::getSectionAt (*edit, start))
+        start = s->getEnd();
+
+    edit->getUndoManager().beginNewTransaction ("Nuova sezione");
+
+    if (const int id = sections::add (*edit, start, te::BeatDuration::fromBeats (8.0 * bar)))
+        say (sections::getSection (*edit, id)->name + juce::String::fromUTF8 (" aggiunta: doppio clic per rinominarla \xc2\xb7 trascinala per spostare anche le sue clip"));
+
+    repaint();
+}
+
+void ArrangementView::renameSection (int id)
+{
+    if (auto s = sections::getSection (*edit, id))
+    {
+        auto r = sectionRect (*s).getIntersection (sectionsArea());
+        showRenameBox (*this, r.withWidth (juce::jmax (120, juce::jmin (220, r.getWidth()))).expanded (0, 2), s->name,
+                       [this, safe = juce::Component::SafePointer (this), id] (const juce::String& name)
+        {
+            if (safe == nullptr || edit == nullptr)
+                return;
+
+            edit->getUndoManager().beginNewTransaction ("Rinomina sezione");
+            sections::rename (*edit, id, name);
+            repaint();
+        });
+    }
+}
+
+void ArrangementView::moveOrDuplicateSection (int id, std::optional<te::BeatPosition> newPosition)
+{
+    const auto s = sections::getSection (*edit, id);
+
+    if (! s)
+        return;
+
+    edit->getUndoManager().beginNewTransaction (newPosition ? "Sposta sezione" : "Duplica sezione");
+    const auto r = newPosition ? sections::moveWithContent (*edit, id, *newPosition) : sections::duplicateWithContent (*edit, id);
+    say (r.failed() ? r.getErrorMessage() : s->name + (newPosition ? " spostata" : " ripetuta") + ", con le sue clip e automazioni");
+    updateScrollBars();
+    repaint();
+}
+
+void ArrangementView::showSectionMenu (int id)
+{
+    const auto s = sections::getSection (*edit, id);
+
+    if (! s)
+        return;
+
+    juce::PopupMenu m, names;
+    const auto run = [this, safe = juce::Component::SafePointer (this)] (std::function<void()> action)
+    {
+        return [this, safe, action = std::move (action)]
+        {
+            if (safe != nullptr && edit != nullptr)
+            {
+                action();
+                repaint();
+            }
+        };
+    };
+
+    for (auto& [name, colour] : sections::getCommonNames())
+        names.addItem (name, true, s->name == name, run ([this, id, n = name]
+        {
+            edit->getUndoManager().beginNewTransaction ("Rinomina sezione");
+            sections::rename (*edit, id, n);
+        }));
+
+    names.addSeparator();
+    names.addItem ("Altro nome...", run ([this, id] { renameSection (id); }));
+    m.addSubMenu ("Nome", names);
+    m.addSubMenu ("Colore", trackui::colourMenu ([this, id, safe = juce::Component::SafePointer (this)] (juce::Colour c)
+    {
+        if (safe == nullptr || edit == nullptr)
+            return;
+
+        edit->getUndoManager().beginNewTransaction ("Colore sezione");
+        sections::setColour (*edit, id, c);
+        repaint();
+    }));
+    m.addSeparator();
+    m.addItem ("Suona in loop", run ([this, s]
+    {
+        auto& transport = edit->getTransport();
+        transport.setLoopRange (edit->tempoSequence.toTime (te::BeatRange (s->start, s->getEnd())));
+        transport.looping = true;
+
+        if (! transport.isPlaying())
+            transport.setPosition (transport.getLoopRange().getStart());
+    }));
+    m.addItem ("Duplica con le clip", run ([this, id] { moveOrDuplicateSection (id, std::nullopt); }));
+    m.addSeparator();
+    m.addItem ("Togli l'etichetta (le clip restano)", run ([this, id]
+    {
+        edit->getUndoManager().beginNewTransaction ("Togli sezione");
+        sections::remove (*edit, id);
+    }));
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+}
+
+void ArrangementView::sectionMouseDown (const juce::MouseEvent& e)
+{
+    dragStart = e.getPosition();
+    dragStartBeat = beatForX (e.x);
+    const auto s = sectionAtX (e.x);
+
+    if (! s)
+    {
+        if (! e.mods.isPopupMenu())
+            drag = Drag::sectionNew;
+
+        return;
+    }
+
+    if (e.mods.isPopupMenu())
+        return showSectionMenu (s->id);
+
+    dragSection = s->id;
+    dropPosition = s->start;
+    const auto r = sectionRect (*s);
+    const int edge = juce::jmin (resizeEdge, r.getWidth() / 4);
+    drag = e.x < r.getX() + edge ? Drag::sectionStart : e.x >= r.getRight() - edge ? Drag::sectionEnd : Drag::sectionMove;
+}
+
+void ArrangementView::sectionMouseDrag (const juce::MouseEvent& e)
+{
+    if (! dragMoved && e.getDistanceFromDragStart() < 4)
+        return;
+
+    const auto bar = arrangement::barLength (*edit);
+    const auto at = snap (beatForX (e.x));
+
+    if (drag == Drag::sectionNew)
+    {
+        // La sezione nasce col primo movimento, poi se ne trascina il bordo
+        const auto start = te::BeatPosition::fromBeats (juce::jmax (0.0, std::floor (juce::jmin (dragStartBeat, beatForX (e.x)) / bar.inBeats()) * bar.inBeats()));
+        edit->getUndoManager().beginNewTransaction ("Nuova sezione");
+        dragSection = sections::add (*edit, start, bar);
+        drag = dragSection == 0 ? Drag::none : beatForX (e.x) < dragStartBeat ? Drag::sectionStart : Drag::sectionEnd;
+    }
+    else if (drag == Drag::sectionMove)
+    {
+        dropPosition = sections::getDropPosition (*edit, dragSection, te::BeatPosition::fromBeats (juce::jmax (0.0, beatForX (e.x))));
+    }
+    else if (auto s = sections::getSection (*edit, dragSection))
+    {
+        if (! dragMoved)
+            edit->getUndoManager().beginNewTransaction ("Bordi della sezione");
+
+        const auto minLength = juce::jmin (bar, s->length);
+        sections::setRange (*edit, dragSection, drag == Drag::sectionStart ? at : s->start, drag == Drag::sectionEnd ? at : s->getEnd(), minLength);
+    }
+
+    dragMoved = true;
+    repaint();
+}
+
+void ArrangementView::sectionMouseUp()
+{
+    const auto s = sections::getSection (*edit, dragSection);
+
+    if (drag != Drag::sectionMove || ! s)
+        return;
+
+    if (! dragMoved)
+        edit->getTransport().setPosition (edit->tempoSequence.toTime (s->start));
+    else if (dropPosition != s->start)
+        moveOrDuplicateSection (dragSection, dropPosition);
 }
 
 void ArrangementView::drawAutomationLane (juce::Graphics& g, const AutomationLane& l, juce::Colour colour, bool selected)
@@ -932,6 +1257,8 @@ void ArrangementView::paint (juce::Graphics& g)
     const auto ruler = rulerArea();
     auto tracks = te::getAudioTracks (*edit);
 
+    drawSections (g);
+
     // Righello con le battute e il loop
     surface::well (g, ruler.toFloat(), 4.0f);
 
@@ -1102,6 +1429,7 @@ void ArrangementView::paint (juce::Graphics& g)
     }
 
     drawMaster (g);
+    drawDraggedSection (g);
 
     if (drag == Drag::marquee && dragMoved)
     {
@@ -1435,6 +1763,8 @@ void ArrangementView::resized()
     fitButton.setBounds (bar.removeFromLeft (64));
     bar.removeFromLeft (6);
     backButton.setBounds (bar.removeFromLeft (150));
+
+    addSectionButton.setBounds (juce::Rectangle<int> (padding, sectionsArea().getY(), 90, sectionsHeight - 3));
 
     const auto lanes = lanesArea();
     playhead->setArea (juce::Rectangle<int>::leftTopRightBottom (lanes.getX(), rulerArea().getY(), lanes.getRight(), lanes.getBottom()));
@@ -1856,6 +2186,15 @@ void ArrangementView::mouseDown (const juce::MouseEvent& e)
     const auto pos = e.getPosition();
     auto& ts = edit->tempoSequence;
 
+    if (sectionsArea().contains (pos))
+        return sectionMouseDown (e);
+
+    if (overviewArea().contains (pos))
+    {
+        drag = Drag::overview;
+        return scrollToOverview (pos.x);
+    }
+
     if (rulerArea().contains (pos))
     {
         dragStartBeat = beatForX (pos.x);
@@ -2090,6 +2429,12 @@ void ArrangementView::mouseDrag (const juce::MouseEvent& e)
     auto& ts = edit->tempoSequence;
     const double beat = beatForX (e.x);
 
+    if (drag == Drag::sectionNew || drag == Drag::sectionMove || drag == Drag::sectionStart || drag == Drag::sectionEnd)
+        return sectionMouseDrag (e);
+
+    if (drag == Drag::overview)
+        return scrollToOverview (e.x);
+
     if (drag == Drag::ruler)
     {
         edit->getTransport().setPosition (ts.toTime (snap (beat)));
@@ -2203,6 +2548,9 @@ void ArrangementView::mouseDrag (const juce::MouseEvent& e)
 
 void ArrangementView::mouseUp (const juce::MouseEvent& e)
 {
+    if (edit != nullptr)
+        sectionMouseUp();
+
     if (edit != nullptr && drag == Drag::marquee)
     {
         if (dragMoved)
@@ -2220,6 +2568,7 @@ void ArrangementView::mouseUp (const juce::MouseEvent& e)
     }
 
     drag = Drag::none;
+    dragSection = 0;
     dragParam = nullptr;
     dragVolume = nullptr;
     dragClip = nullptr;
@@ -2270,6 +2619,19 @@ void ArrangementView::mouseDoubleClick (const juce::MouseEvent& e)
         return;
     }
 
+    if (edit != nullptr && sectionsArea().contains (e.getPosition()))
+    {
+        if (auto s = sectionAtX (e.x))
+            renameSection (s->id);
+        else
+            addSection (te::BeatPosition::fromBeats (juce::jmax (0.0, beatForX (e.x))));
+
+        return;
+    }
+
+    if (edit != nullptr && overviewArea().contains (e.getPosition()))
+        return fitToContent();
+
     if (edit == nullptr || ! lanesArea().contains (e.getPosition()))
         return;
 
@@ -2314,6 +2676,14 @@ void ArrangementView::mouseMove (const juce::MouseEvent& e)
             case Zone::fadeIn:
             case Zone::fadeOut:     newCursor = juce::MouseCursor::PointingHandCursor; break;
             case Zone::body:        newCursor = juce::MouseCursor::DraggingHandCursor; break;
+        }
+
+    if (edit != nullptr && sectionsArea().contains (e.getPosition()))
+        if (auto s = sectionAtX (e.x))
+        {
+            const auto r = sectionRect (*s);
+            const int edge = juce::jmin (resizeEdge, r.getWidth() / 4);
+            newCursor = e.x < r.getX() + edge || e.x >= r.getRight() - edge ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::DraggingHandCursor;
         }
 
     if (auto l = automationLaneAt (e.getPosition()); l && e.x >= lanesArea().getX())
@@ -2480,6 +2850,13 @@ juce::String ArrangementView::getHintAt (juce::Point<int> pos)
         return {};
 
     static const juce::String zoomHint = juce::String::fromUTF8 ("  \xc2\xb7  Ctrl+rotella zoom, Shift+rotella scorre");
+
+    if (sectionsArea().contains (pos))
+        return juce::String::fromUTF8 (sectionAtX (pos.x) ? "Sezione: clic per andare al suo inizio \xc2\xb7 trascina per spostarla con le sue clip \xc2\xb7 doppio clic per rinominarla \xc2\xb7 clic destro per loop e copia"
+                                                          : "Trascina per segnare una sezione del brano");
+
+    if (overviewArea().contains (pos))
+        return juce::String::fromUTF8 ("Tutto il brano: trascina per spostarti \xc2\xb7 doppio clic per vederlo intero");
 
     if (rulerArea().contains (pos))
         return juce::String::fromUTF8 ("Righello: clic per spostare la testina \xc2\xb7 trascina per disegnare il loop");

@@ -36,6 +36,8 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Incolla e dividi lavorano alla testina; gli appunti valgono anche in un altro progetto. Trascina file audio o MIDI dal browser o dal sistema per importarli nel punto giusto.
   - Clic sul righello o nel vuoto di una corsia per spostare la testina, Shift+trascina per impostare il loop. Ctrl+rotella per lo zoom, Shift+rotella o la barra sotto le tracce per scorrere il brano, "Adatta" per vedere tutto il brano.
   - L'intestazione di ogni traccia ha nome (doppio clic per cambiarlo), ingresso o tipo, M, S, arma e volume; il clic destro aggiunge colore, automazioni, congela ed elimina. Il Master resta sempre in vista in fondo.
+  - Sezioni (Intro, Strofa, Ritornello...) sopra il righello: "+ Sezione" ne segna una dalla testina, oppure si trascina nel vuoto. Trascinando una sezione si spostano anche le sue clip e le automazioni di tutte le tracce, e il resto scala; dal clic destro si duplica o si suona in loop. I cambi di tempo non si spostano.
+  - Accanto al Master c'è tutto il brano in piccolo: si trascina per spostarsi, doppio clic per vederlo intero.
   - Se una traccia sta suonando le clip della session, il pulsante "Torna all'arrangement" la riporta alla linea del tempo.
 - **Registrazione:**
   - Ogni traccia ha un ingresso (tutti gli ingressi MIDI, un ingresso audio o nessuno), scelto dal menu della traccia, e un pulsante di armamento accanto a M e S.

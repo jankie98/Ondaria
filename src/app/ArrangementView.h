@@ -10,6 +10,7 @@
 
 #include "Widgets.h"
 #include "session/Arrangement.h"
+#include "session/Sections.h"
 
 namespace sonora::recording { class Recorder; }
 namespace sonora::anim { class PlayheadOverlay; }
@@ -90,7 +91,8 @@ public:
     void itemDropped (const SourceDetails&) override;
 
 private:
-    enum class Drag { none, move, trimStart, resize, fadeIn, fadeOut, marquee, volume, ruler, loop, point, curve };
+    enum class Drag { none, move, trimStart, resize, fadeIn, fadeOut, marquee, volume, ruler, loop, point, curve,
+                      sectionNew, sectionMove, sectionStart, sectionEnd, overview };
 
     /** Una corsia di automazione visibile sotto una traccia. */
     struct AutomationLane
@@ -152,6 +154,28 @@ private:
     void scrollBarMoved (juce::ScrollBar*, double newStart) override;
     void scrollTime (double newStart);      ///< spostamento a mano: smette di seguire la testina finche' non torna in vista
     int tracksHeight() const;
+
+    // Sezioni del brano, sopra il righello
+    juce::Rectangle<int> sectionsArea() const;
+    juce::Rectangle<int> sectionRect (const sections::Section&) const;
+    std::optional<sections::Section> sectionAtX (int x) const;
+    void drawSections (juce::Graphics&);
+    void drawDraggedSection (juce::Graphics&);
+    void addSection (tracktion::BeatPosition);
+    void renameSection (int id);
+    void showSectionMenu (int id);
+    void sectionMouseDown (const juce::MouseEvent&);
+    void sectionMouseDrag (const juce::MouseEvent&);
+    void sectionMouseUp();
+    void moveOrDuplicateSection (int id, std::optional<tracktion::BeatPosition> newPosition);
+    int dragSection = 0;
+    tracktion::BeatPosition dropPosition;
+
+    // Tutto il brano in piccolo, accanto al Master
+    juce::Rectangle<int> overviewArea() const;
+    double overviewLength() const;              ///< in beat
+    void drawOverview (juce::Graphics&);
+    void scrollToOverview (int x);
 
     juce::Rectangle<int> rulerArea() const;
     juce::Rectangle<int> lanesArea() const;
@@ -234,7 +258,7 @@ private:
     float dragCurveStart = 0.0f;
 
     FlatButton backButton { "Torna all'arrangement", 12.0f }, snapButton { "Griglia: auto", 12.0f },
-               fitButton { "Adatta", 12.0f }, addTrackButton { "+ Traccia", 12.0f };
+               fitButton { "Adatta", 12.0f }, addTrackButton { "+ Traccia", 12.0f }, addSectionButton { "+ Sezione", 12.0f };
     std::vector<std::unique_ptr<CommandButton>> commandButtons;
     IconButton moreButton { "Altri comandi", icons::more() };
 

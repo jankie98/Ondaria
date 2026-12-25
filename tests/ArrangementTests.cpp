@@ -6,6 +6,8 @@
 #include <tracktion_engine/tracktion_engine.h>
 
 #include "session/Arrangement.h"
+#include "session/Automation.h"
+#include "session/Sections.h"
 #include "session/Session.h"
 #include "session/Tasks.h"
 
@@ -265,6 +267,122 @@ struct ArrangementTests final : public juce::UnitTest
             auto& notes = dynamic_cast<te::MidiClip*> (joined[0])->getSequence().getNotes();
             expectEquals (notes.size(), 2);
             near (notes[1]->getStartBeat(), 9.0);
+        }
+
+        beginTest ("Sezioni: non si coprono, si rinominano, si allungano fino alla vicina");
+        {
+            namespace sec = sonora::sections;
+            um.beginNewTransaction();
+            const int intro = sec::add (*edit, 0_bp, 16_bd);
+            const int verse = sec::add (*edit, 24_bp, 16_bd);
+            const int chorus = sec::add (*edit, 16_bp, 100_bd);
+            expect (intro != 0 && verse != 0 && chorus != 0);
+            expectEquals (sec::add (*edit, 20_bp, 4_bd), 0);
+            auto all = sec::getSections (*edit);
+            expectEquals ((int) all.size(), 3);
+            expect (all[1].id == chorus && all[1].length == 8_bd, "Si ferma dove comincia la prossima");
+            expectEquals (all[0].name, juce::String ("Intro"));
+
+            sec::rename (*edit, verse, "Strofa 2");
+            sec::rename (*edit, chorus, "Strofa");
+            expect (sec::getSection (*edit, verse)->colour == sec::getSection (*edit, chorus)->colour);
+            sec::rename (*edit, chorus, "  ");
+            expectEquals (sec::getSection (*edit, chorus)->name, juce::String ("Strofa"));
+
+            sec::setRange (*edit, chorus, 4_bp, 60_bp, 4_bd);
+            expect (sec::getSection (*edit, chorus)->start == 16_bp && sec::getSection (*edit, chorus)->getEnd() == 24_bp);
+            sec::setRange (*edit, chorus, 16_bp, 17_bp, 4_bd);
+            expect (sec::getSection (*edit, chorus)->length == 4_bd);
+            expect (sec::getSectionAt (*edit, 21_bp) == std::nullopt && sec::getSectionAt (*edit, 24_bp)->id == verse);
+
+            expect (sec::getDropPosition (*edit, intro, 38_bp) == 40_bp);
+            expect (sec::getDropPosition (*edit, intro, 26_bp) == 24_bp);
+            expect (sec::getDropPosition (*edit, intro, 9_bp) == 0_bp);
+            sec::remove (*edit, chorus);
+            expectEquals ((int) sec::getSections (*edit).size(), 2);
+            edit->undo();
+            expect (sec::getSections (*edit).empty());
+        }
+
+        beginTest ("Spostare e duplicare una sezione porta con se' clip e automazioni");
+        {
+            namespace sec = sonora::sections;
+            namespace au = sonora::automation;
+            clear();
+            um.beginNewTransaction();
+            const int a = sec::add (*edit, 0_bp, 8_bd, "A"), b = sec::add (*edit, 8_bp, 8_bd, "B");
+            sec::add (*edit, 16_bp, 8_bd, "C");
+            arr::createMidiClip (t1, 0_bp, 2)->setName ("a");
+            arr::createMidiClip (t1, 8_bp, 2)->setName ("b");
+            arr::createMidiClip (t2, 16_bp, 2)->setName ("c");
+            arr::createMidiClip (t2, 4_bp, 2)->setName ("ab");      // a cavallo di A e B
+
+            auto volume = t1.getVolumePlugin()->volParam;
+            const auto at = [&] (double beat) { return edit->tempoSequence.toTime (te::BeatPosition::fromBeats (beat)); };
+            au::addPoint (*volume, at (8.0), 0.2f);
+            au::addPoint (*volume, at (12.0), 0.9f);
+            au::addPoint (*volume, at (16.0), 0.2f);
+
+            const auto layout = [&] (te::AudioTrack& t)
+            {
+                auto clips = arr::getClips (t);
+                std::sort (clips.begin(), clips.end(), [] (auto x, auto y) { return x->getStartBeat() < y->getStartBeat(); });
+                juce::StringArray s;
+
+                for (auto c : clips)
+                    s.add (c->getName() + juce::String (juce::roundToInt (c->getStartBeat().inBeats())) + "-" + juce::String (juce::roundToInt (c->getEndBeat().inBeats())));
+
+                return s.joinIntoString (" ");
+            };
+
+            const auto names = [&]
+            {
+                juce::StringArray s;
+
+                for (auto& x : sec::getSections (*edit))
+                    s.add (x.name + juce::String (juce::roundToInt (x.start.inBeats())));
+
+                return s.joinIntoString (" ");
+            };
+
+            const auto before1 = layout (t1), before2 = layout (t2);
+            um.beginNewTransaction();
+            expect (sec::moveWithContent (*edit, a, 16_bp).wasOk());
+            expectEquals (names(), juce::String ("B0 A8 C16"));
+            expectEquals (layout (t1), juce::String ("b0-8 a8-16"));
+            expectEquals (layout (t2), juce::String ("ab0-4 ab12-16 c16-24"));
+            expectWithinAbsoluteError (au::normalisedValueAt (*volume, at (4.0)), 0.9f, 0.01f);
+            expectWithinAbsoluteError (au::normalisedValueAt (*volume, at (10.0)), 0.2f, 0.01f);
+
+            um.beginNewTransaction();
+            expect (sec::moveWithContent (*edit, a, 0_bp).wasOk());
+            expectEquals (names(), juce::String ("A0 B8 C16"));
+            expectEquals (layout (t1), juce::String ("a0-8 b8-16"));
+            expectWithinAbsoluteError (au::normalisedValueAt (*volume, at (12.0)), 0.9f, 0.01f);
+
+            um.beginNewTransaction();
+            expect (sec::duplicateWithContent (*edit, b).wasOk());
+            expectEquals (names(), juce::String ("A0 B8 B16 C24"));
+            expectEquals (layout (t1), juce::String ("a0-8 b8-16 b16-24"));
+            expectEquals (layout (t2), juce::String ("ab4-8 ab8-12 ab16-20 c24-32"));
+            expectWithinAbsoluteError (au::normalisedValueAt (*volume, at (12.0)), 0.9f, 0.01f);
+            expectWithinAbsoluteError (au::normalisedValueAt (*volume, at (20.0)), 0.9f, 0.01f);
+            auto all = sec::getSections (*edit);
+            expect (all[1].id != all[2].id);
+
+            for (int i = 0; i < 3; ++i)
+                edit->undo();
+
+            expectEquals (names(), juce::String ("A0 B8 C16"));
+            expectEquals (layout (t1), before1);
+            expectEquals (layout (t2), before2);
+            expectWithinAbsoluteError (au::normalisedValueAt (*volume, at (12.0)), 0.9f, 0.01f);
+            au::clear (*volume);
+
+            for (auto& s : sec::getSections (*edit))
+                sec::remove (*edit, s.id);
+
+            clear();
         }
 
         beginTest ("Audio: dissolvenze, taglio, inizio del file e unione");
