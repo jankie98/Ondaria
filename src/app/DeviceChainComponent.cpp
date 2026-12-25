@@ -9,6 +9,7 @@
 #include "DeviceDrag.h"
 #include "DeviceVisualiser.h"
 #include "FreezeUI.h"
+#include "GuitarGear.h"
 #include "ParameterControl.h"
 #include "PluginIsolation.h"
 #include "Settings.h"
@@ -200,9 +201,14 @@ public:
             if (visualiser != nullptr)
                 k->setTitle (visualiser->controlName (*param));
 
-            k->setColour (colour);
             addAndMakeVisible (k);
         }
+
+        // Ogni manopola il suo colore, lo stesso che ha in Guitar Studio
+        const auto knobColours = gear::coloursFor (*plugin, knobParams);
+
+        for (int i = 0; i < knobs.size(); ++i)
+            knobs[i]->setColour (knobColours[(size_t) i]);
 
         refresh();
     }

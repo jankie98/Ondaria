@@ -146,46 +146,51 @@ void surface::led (juce::Graphics& g, juce::Point<float> centre, float diameter,
 
 void surface::dial (juce::Graphics& g, juce::Rectangle<float> r, float startAngle, float endAngle, float from, float to, juce::Colour c, bool hot)
 {
-    const auto disc = r.reduced (r.getWidth() * 0.05f + 1.0f).translated (0.0f, -0.5f);
-    const auto centre = disc.getCentre();
-    const float size = disc.getWidth(), band = juce::jlimit (3.0f, 9.0f, size * 0.13f);
-    const float radius = size * 0.5f - juce::jmax (2.0f, size * 0.07f) - band * 0.5f;
-
-    // Il corpo, con l'ombra che lo stacca dalla scheda
-    g.setColour (colours::shadow.withMultipliedAlpha (0.28f));
-
-    for (float drop : { 1.0f, 2.0f, 3.0f })
-        g.fillEllipse (disc.expanded (0.4f * drop).translated (0.0f, drop));
-
-    g.setGradientFill (juce::ColourGradient::vertical (hot ? colours::knobTop.brighter (0.08f) : colours::knobTop, disc.getY(), colours::knobBottom, disc.getBottom()));
-    g.fillEllipse (disc);
-    g.setGradientFill (juce::ColourGradient::vertical (colours::edge, disc.getY(), colours::edge.withAlpha (0.0f), centre.y));
-    g.drawEllipse (disc.reduced (0.5f), 1.0f);
-
-    // L'anello: grigio per la corsa, pieno per il valore, con una tacca dove finisce
+    // Dal centro in fuori: il cappuccio con la lancetta, l'arco del valore che lo abbraccia, le tacche a punti
+    const auto centre = r.getCentre().translated (0.0f, -0.5f);
+    const float outer = r.getWidth() * 0.5f, cap = outer * 0.68f, band = juce::jmax (2.5f, outer * 0.16f), radius = cap + band * 0.5f;
+    const auto angleFor = [&] (float v) { return startAngle + v * (endAngle - startAngle); };
     const auto arc = [&] (float a, float b, juce::Colour colour)
     {
         juce::Path p;
-        p.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, startAngle + a * (endAngle - startAngle), startAngle + b * (endAngle - startAngle), true);
+        p.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, angleFor (a), angleFor (b), true);
         g.setColour (colour);
         g.strokePath (p, juce::PathStrokeType (band));
     };
 
-    arc (0.0f, 1.0f, colours::ledOff.withMultipliedAlpha (0.38f));
+    if (outer >= 13.0f)
+    {
+        constexpr int marks = 11;
+        const float size = juce::jmax (1.4f, outer * 0.065f);
+        g.setColour (colours::text.withMultipliedAlpha (0.75f));
+
+        for (int i = 0; i < marks; ++i)
+            g.fillEllipse (juce::Rectangle<float> (size, size).withCentre (centre.getPointOnCircumference (outer - size * 0.5f, angleFor ((float) i / (float) (marks - 1)))));
+    }
+
+    arc (0.0f, 1.0f, colours::ledOff.withMultipliedAlpha (0.22f));
 
     if (std::abs (to - from) > 0.002f)
         arc (juce::jmin (from, to), juce::jmax (from, to), hot ? c.brighter (0.15f) : c);
 
-    if (size >= 34.0f)
-    {
-        g.setColour (c.withMultipliedAlpha (0.55f));
-        g.drawEllipse (juce::Rectangle<float> (radius * 2.0f - band - 4.0f, radius * 2.0f - band - 4.0f).withCentre (centre), 1.0f);
-    }
+    // Il cappuccio, con l'ombra che lo stacca dalla scheda
+    const auto disc = juce::Rectangle<float> (cap * 2.0f, cap * 2.0f).withCentre (centre);
+    g.setColour (colours::shadow.withMultipliedAlpha (0.24f));
 
-    const float angle = startAngle + to * (endAngle - startAngle);
+    for (float drop : { 1.0f, 2.0f, 3.2f })
+        g.fillEllipse (disc.expanded (0.35f * drop).translated (0.0f, drop * juce::jmin (1.0f, outer / 20.0f)));
+
+    g.setGradientFill (juce::ColourGradient::vertical (hot ? colours::knobTop.brighter (0.08f) : colours::knobTop, disc.getY(), colours::knobBottom, disc.getBottom()));
+    g.fillEllipse (disc);
+    g.setGradientFill (juce::ColourGradient::vertical (colours::edge, disc.getY(), colours::shadow.withMultipliedAlpha (0.35f), disc.getBottom()));
+    g.drawEllipse (disc.reduced (0.5f), 1.0f);
+
+    const float angle = angleFor (to);
+    juce::Path hand;
+    hand.startNewSubPath (centre.getPointOnCircumference (cap * 0.12f, angle));
+    hand.lineTo (centre.getPointOnCircumference (cap * 0.80f, angle));
     g.setColour (colours::text);
-    g.drawLine ({ centre.getPointOnCircumference (radius - band * 0.5f - 1.0f, angle), centre.getPointOnCircumference (radius + band * 0.5f + 1.0f, angle) },
-                juce::jmax (2.0f, size * 0.055f));
+    g.strokePath (hand, juce::PathStrokeType (juce::jmax (1.8f, outer * 0.085f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 void surface::dotted (juce::Graphics& g, float x0, float x1, float y)
@@ -271,22 +276,42 @@ void surface::curve (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c
         g.fillPath (area);
     }
 
-    // Sul grigio chiaro la linea e' scura e il colore lo porta il riempimento
-    g.setColour (theme::current() == theme::Kind::light ? colours::displayText : c);
+    g.setColour (c);
     g.strokePath (line, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
-void surface::faderCap (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour line, bool vertical)
+void surface::rail (juce::Graphics& g, juce::Rectangle<float> r, float position, bool vertical, juce::Colour fill)
 {
-    g.setColour (colours::shadow.withMultipliedAlpha (0.6f));
-    g.fillRoundedRectangle (r.translated (0.0f, 1.0f), 3.0f);
-    g.fillRoundedRectangle (r.expanded (0.5f, 0.0f).translated (0.0f, 2.0f), 3.0f);
-    fillVertical (g, r, 3.0f, colours::capTop, colours::capBottom);
-    topEdge (g, r, 3.0f, juce::Colours::white.withAlpha (0.25f));
+    const float radius = juce::jmin (r.getWidth(), r.getHeight()) * 0.5f;
+    g.setColour (colours::edge);
+    g.fillRoundedRectangle (r.translated (0.0f, 1.0f), radius);
+
+    // In piedi la guida e' tutta scura; sdraiata e' scura fino al cursore, e il resto e' grigio
+    g.setColour (vertical ? colours::slot : colours::ledOff.withMultipliedAlpha (0.55f));
+    g.fillRoundedRectangle (r, radius);
+
+    if (vertical && fill.isTransparent())
+        return;
+
+    const auto done = vertical ? r.withTop (juce::jlimit (r.getY(), r.getBottom(), position)) : r.withRight (juce::jlimit (r.getX(), r.getRight(), position));
+    g.setColour (fill.isTransparent() ? colours::slot : fill);
+    g.fillRoundedRectangle (done, radius);
+}
+
+void surface::faderCap (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour line, bool vertical, bool hot)
+{
+    const float radius = 4.0f;
+    g.setColour (colours::shadow.withMultipliedAlpha (0.35f));
+
+    for (float drop : { 1.0f, 2.0f, 3.0f })
+        g.fillRoundedRectangle (r.expanded (0.3f * drop, 0.0f).translated (0.0f, drop), radius);
+
+    fillVertical (g, r, radius, hot ? colours::knobTop.brighter (0.08f) : colours::knobTop, colours::knobBottom);
+    g.setGradientFill (juce::ColourGradient::vertical (colours::edge, r.getY(), colours::shadow.withMultipliedAlpha (0.4f), r.getBottom()));
+    g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f);
 
     g.setColour (line);
-    g.fillRoundedRectangle (vertical ? r.reduced (3.0f, 0.0f).withSizeKeepingCentre (r.getWidth() - 6.0f, 2.0f)
-                                     : r.withSizeKeepingCentre (2.0f, r.getHeight() - 6.0f), 1.0f);
+    g.fillRoundedRectangle (vertical ? r.withSizeKeepingCentre (r.getWidth() - 7.0f, 3.0f) : r.withSizeKeepingCentre (3.5f, r.getHeight() - 6.0f), 1.5f);
 }
 
 } // namespace sonora

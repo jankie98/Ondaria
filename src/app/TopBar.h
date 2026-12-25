@@ -14,10 +14,10 @@
 namespace sonora
 {
 
-/** Barra superiore: menu, viste, annulla, trasporto, display con posizione e tempo,
-    quantizzazione del lancio e palette comandi.
+/** Barra superiore, in tre gruppi: menu, trasporto e display a sinistra; le viste al centro; a destra
+    i comandi della vista aperta, metronomo e loop, annulla, gli altri comandi e la palette.
 
-    Quando la finestra e' stretta niente sparisce: quello che non ci sta passa nel menu "...".
+    Niente sparisce: quello che non serve alla vista o non ci sta e' nel menu "...".
 */
 class TopBar final : public juce::Component,
                      private juce::Timer
@@ -46,6 +46,7 @@ public:
 
 private:
     class RecordButton;
+    class DisplayButton;
 
     void timerCallback() override;
     void showTimeSigMenu();
@@ -63,19 +64,22 @@ private:
     IconButton playButton { "Riproduci (Spazio)", icons::play() }, stopButton { "Stop (di nuovo: torna all'inizio)", icons::stop() },
                captureButton { "Cattura quello che hai appena suonato (Ctrl+Shift+C)", icons::capture() },
                automationButton { "Scrivi automazioni: i movimenti delle manopole mentre il brano suona diventano punti", icons::automation() },
-               loopButton { "Loop: ripete il tratto segnato sul righello", icons::loop() }, metronomeButton { "Metronomo", icons::metronome() };
+               loopButton { "Loop: ripete il tratto segnato sul righello", icons::loop() }, metronomeButton { "Metronomo", icons::metronome() },
+               moreButton { "Altri comandi", icons::more() }, paletteButton { "Palette comandi: cerca azioni, device e plugin (Ctrl+K)", icons::command() };
     std::unique_ptr<RecordButton> recordButton;
     DragNumber tempo { 20.0, 999.0, 0.01, 2 };
-    FlatButton timeSigButton { "4/4", 11.0f }, quantisationButton { "1 battuta", 12.0f };
-    FlatButton tapButton { "TAP", 11.0f };
-    FlatButton paletteButton { "Ctrl K", 11.5f };
-    IconButton moreButton { "Altri comandi della barra", icons::more() };
+    FlatButton quantisationButton { "1 battuta", 12.0f };
     TapTempo taps;
 
+    View view = View::session;
+    juce::String quantisation;
+    bool capturable = false;
+    bool longQuantisation = false;              ///< c'e' posto per scrivere anche "Lancio"
+
     // Display
-    juce::Rectangle<int> displayArea, positionArea, clockArea, separatorArea, bpmArea;
-    juce::String positionText, clockText;
-    int beat = -1, beatsPerBar = 4;             ///< beat: quello che suona, -1 da fermo
+    std::unique_ptr<DisplayButton> positionButton, tapButton, timeSigButton;
+    bool showClock = false;                     ///< minuti e secondi invece delle battute
+    juce::Rectangle<int> displayArea, separators[2];
 };
 
 } // namespace sonora

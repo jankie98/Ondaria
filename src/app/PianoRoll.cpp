@@ -276,7 +276,7 @@ public:
         }
 
         auto vel = velocityArea();
-        surface::display (g, vel.toFloat(), 4.0f);
+        surface::well (g, vel.toFloat(), 4.0f);
         g.setColour (colours::textMid);
         g.setFont (fonts::ui (11.0f));
         g.drawText ("Forza", juce::Rectangle<int> (0, vel.getY(), keysWidth - 4, vel.getHeight()), juce::Justification::centredRight);
@@ -290,9 +290,9 @@ public:
         for (auto n : c->getSequence().getNotes())
         {
             const auto column = inside.withX ((float) xForBeat (n->getStartBeat().inBeats())).withWidth (4.0f);
-            g.setColour (colours::dotOff);
+            g.setColour (colours::ledOff.withAlpha (0.4f));
             g.fillRoundedRectangle (column, 2.0f);
-            g.setColour (isSelected (n) ? colours::displayText : theme::lit (colour));
+            g.setColour (isSelected (n) ? colours::text : theme::line (colour));
             g.fillRoundedRectangle (column.withTrimmedTop (column.getHeight() * (1.0f - (float) n->getVelocity() / 127.0f)), 2.0f);
         }
 

@@ -245,7 +245,7 @@ void SamplePreview::resized()
 void SamplePreview::paint (juce::Graphics& g)
 {
     surface::panel (g, getLocalBounds().toFloat());
-    surface::display (g, display.toFloat(), 5.0f);
+    surface::well (g, display.toFloat(), 5.0f);
 
     const auto wave = display.toFloat().reduced (6.0f, 4.0f);
     const float played = isPlaying() && previewLength > 0_td
@@ -253,13 +253,13 @@ void SamplePreview::paint (juce::Graphics& g)
 
     if (file == juce::File())
     {
-        g.setColour (colours::displayDim);
+        g.setColour (colours::textMid);
         g.setFont (fonts::ui (11.0f));
         g.drawText ("Scegli un campione per ascoltarlo", display, juce::Justification::centred, true);
     }
     else if (thumbnail != nullptr && length > 0.0)
     {
-        surface::wave (g, wave, theme::lit (colours::accent), [this] (float x0, float x1)
+        surface::wave (g, wave, colours::accent, [this] (float x0, float x1)
         {
             float peak = 0.0f;
 
@@ -280,7 +280,7 @@ void SamplePreview::paint (juce::Graphics& g)
 
         for (auto& n : notes)
         {
-            g.setColour (theme::lit (colours::accent).withMultipliedAlpha (played < 0.0f || n.getX() <= played ? 1.0f : 0.35f));
+            g.setColour (colours::accent.withMultipliedAlpha (played < 0.0f || n.getX() <= played ? 1.0f : 0.35f));
             g.fillRect (wave.getX() + n.getX() * wave.getWidth(), wave.getY() + juce::jlimit (0.0f, 1.0f, n.getY()) * (wave.getHeight() - height),
                         juce::jmax (2.0f, n.getWidth() * wave.getWidth() - 1.0f), height);
         }

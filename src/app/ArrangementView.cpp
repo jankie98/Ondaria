@@ -564,9 +564,9 @@ void ArrangementView::drawVolume (juce::Graphics& g, const HeaderParts& p, te::V
     const float x = bar.getX() + bar.getWidth() * (float) trackui::positionForDb (db);
     const bool active = (drag == Drag::volume && dragVolume.get() == fader) || (isMouseOver() && p.volume.contains (getMouseXYRelative()));
 
-    surface::well (g, bar, 2.5f);
-    surface::faderCap (g, juce::Rectangle<float> (active ? 11.0f : 9.0f, 17.0f)
-                              .withCentre ({ juce::jlimit (bar.getX() + 4.5f, bar.getRight() - 4.5f, x), bar.getCentreY() }), colour, false);
+    const float centre = juce::jlimit (bar.getX() + 5.5f, bar.getRight() - 5.5f, x);
+    surface::rail (g, bar, centre, false);
+    surface::faderCap (g, juce::Rectangle<float> (11.0f, 19.0f).withCentre ({ centre, bar.getCentreY() }), theme::fill (colour), false, active);
 
     g.setColour (colours::textMid);
     g.setFont (fonts::mono (11.0f));
@@ -668,7 +668,7 @@ double ArrangementView::overviewLength() const                  { return juce::j
 void ArrangementView::drawOverview (juce::Graphics& g)
 {
     const auto all = overviewArea().toFloat();
-    surface::display (g, all, 6.0f);
+    surface::well (g, all, 6.0f);
     const auto area = all.reduced (6.0f, 5.0f);
     juce::Array<te::AudioTrack*> tracks;
 
@@ -685,7 +685,7 @@ void ArrangementView::drawOverview (juce::Graphics& g)
 
     for (int i = 0; i < tracks.size(); ++i)
     {
-        const auto colour = theme::lit (trackui::colourOf (*tracks[i]));
+        const auto colour = theme::readable (trackui::colourOf (*tracks[i]));
         const int row = i * rows / juce::jmax (1, tracks.size());
 
         for (const bool muted : { true, false })
@@ -703,7 +703,7 @@ void ArrangementView::drawOverview (juce::Graphics& g)
     for (auto& s : sections::getSections (*edit))
     {
         const float x = xFor (s.start.inBeats());
-        g.setColour (theme::lit (s.colour));
+        g.setColour (theme::readable (s.colour));
         g.fillRect (x, all.getY() + 2.0f, juce::jmax (1.0f, juce::jmin (xFor (s.getEnd().inBeats()), area.getRight()) - x - 1.0f), 1.5f);
     }
 
@@ -712,7 +712,7 @@ void ArrangementView::drawOverview (juce::Graphics& g)
     const auto window = juce::Rectangle<float>::leftTopRightBottom (xFor (viewStart) - 3.0f, all.getY() + 1.0f, juce::jmin (area.getRight(), xFor (viewStart + visible)) + 3.0f, all.getBottom() - 1.0f);
     g.setColour (juce::Colours::white.withAlpha (0.06f));
     g.fillRoundedRectangle (window, 5.0f);
-    g.setColour (colours::displayText.withAlpha (0.75f));
+    g.setColour (colours::text.withAlpha (0.75f));
     g.drawRoundedRectangle (window.reduced (0.5f), 5.0f, 1.2f);
     g.fillRect (xFor (edit->tempoSequence.toBeats (edit->getTransport().getPosition()).inBeats()), all.getY() + 4.0f, 1.0f, all.getHeight() - 8.0f);
 }

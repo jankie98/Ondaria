@@ -25,7 +25,7 @@ namespace surface
     /** Pannello, scheda, intestazione. */
     void panel (juce::Graphics&, juce::Rectangle<float>, float radius = 8.0f);
 
-    /** Incavo: contenitore di schede, campo di testo, slot vuoto, corsa di un fader. */
+    /** Incavo: contenitore di schede, campo di testo, slot vuoto. */
     void well (juce::Graphics&, juce::Rectangle<float>, float radius = metrics::radius, juce::Colour fill = {});
 
     /** Display: quello che la macchina mostra. Sopra si disegna con colours::displayText e theme::lit. */
@@ -37,7 +37,8 @@ namespace surface
     /** Spia rotonda: piena se accesa, un anello vuoto se spenta. */
     void led (juce::Graphics&, juce::Point<float> centre, float diameter, juce::Colour, bool on);
 
-    /** Manopola: un disco morbido con un anello che si colora da from a to (0..1). */
+    /** Manopola: cappuccio con la lancetta, tacche a punti e un arco che si colora da from a to (0..1).
+        E' l'unica di tutta l'app, come faderCap e rail per i fader. */
     void dial (juce::Graphics&, juce::Rectangle<float>, float startAngle, float endAngle, float from, float to, juce::Colour, bool hot);
 
     /** Riga di punti sotto il titolo di una scheda. */
@@ -54,7 +55,10 @@ namespace surface
     void curve (juce::Graphics&, juce::Rectangle<float>, juce::Colour, const std::function<float (float x)>& yAt, float fillTo = 0.0f);
 
     /** Cursore di un fader, con la riga del colore dato. */
-    void faderCap (juce::Graphics&, juce::Rectangle<float>, juce::Colour line, bool vertical);
+    void faderCap (juce::Graphics&, juce::Rectangle<float>, juce::Colour line, bool vertical, bool hot = false);
+
+    /** La guida di un fader; position e' il centro del cursore. Con fill si colora la parte percorsa. */
+    void rail (juce::Graphics&, juce::Rectangle<float>, float position, bool vertical, juce::Colour fill = {});
 }
 
 } // namespace sonora

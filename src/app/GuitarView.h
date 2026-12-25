@@ -77,6 +77,7 @@ public:
 private:
     class InputColumn;
     class OutputColumn;
+    class AmpBar;
     class ModulePanel;
     class ChainStrip;
 
@@ -106,7 +107,7 @@ private:
     void loadTone (const tone3000::Tone&, const tone3000::Model&, tracktion::Plugin* replacing = nullptr);
     void toneFailed (const tone3000::Status&);
     void updateVisibility();
-    void placePresetControls();
+    void addAmpItems (juce::PopupMenu&, tracktion::Plugin::Ptr amp);
     void addModule (const juce::String& type);
     void removeModule (tracktion::Plugin::Ptr);
     void showPedalMenu (juce::Component& target);
@@ -137,6 +138,7 @@ private:
     ToneWelcome toneWelcome;
     IconButton previousButton, nextButton, saveButton, compactButton, liveButton;
     std::unique_ptr<PresetDisplay> title;
+    std::unique_ptr<AmpBar> ampBar;
     VariantStrip variants;
     std::unique_ptr<TunerStrip> tuner;
     std::unique_ptr<InputColumn> input;

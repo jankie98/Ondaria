@@ -21,7 +21,7 @@ namespace sonora
 namespace
 {
     constexpr float cardRadius = 12.0f;
-    constexpr int gap = 10, inputWidth = 116, outputWidth = 154, boardHeight = 236, recordHeight = 138, headerHeight = 40;
+    constexpr int gap = 10, sideWidth = 136, boardHeight = 236, recordHeight = 138, headerHeight = 40;
 
     void drawCard (juce::Graphics& g, juce::Rectangle<int> r)
     {
@@ -604,6 +604,117 @@ private:
 };
 
 //==============================================================================
+/** L'ampli della catena, nella riga in alto accanto al preset: i canali e le sue azioni. Dove lo
+    spazio e' poco, e con un modello NAM, e' un solo pulsante con l'elenco. */
+class GuitarView::AmpBar final : public juce::Component
+{
+public:
+    explicit AmpBar (GuitarView& v) : view (v)
+    {
+        list.setTooltip ("L'ampli: canale e altre azioni");
+        list.onClick = [this] { showMenu (list); };
+        more.onClick = [this] { showMenu (more); };
+        addChildComponent (list);
+        addChildComponent (more);
+    }
+
+    /** Dal timer della vista. Dice se l'ampli e' cambiato, e quindi la larghezza che gli serve. */
+    bool refresh (te::AudioTrack* track)
+    {
+        auto now = track != nullptr ? guitar::getAmp (*track) : nullptr;
+        const bool changed = now != plugin.get();
+
+        if (changed)
+        {
+            voices.clear();
+            plugin = now;
+            amp = dynamic_cast<devices::AmpDevice*> (now);
+
+            for (int i = 0; amp != nullptr && i < amp->voice.spec.choices.size(); ++i)
+            {
+                auto b = std::make_unique<FlatButton> (amp->voice.spec.choices[i], 12.0f);
+                b->setOnColours (gear::amber, colours::ink);
+                b->setTextColour (colours::textMid);
+                b->onClick = [this, i] { chooseVoice (i); };
+                addChildComponent (*b);
+                voices.push_back (std::move (b));
+            }
+
+            resized();
+        }
+
+        for (int i = 0; i < (int) voices.size(); ++i)
+            voices[(size_t) i]->setToggleState (amp->voice.getChoice() == i, juce::dontSendNotification);
+
+        list.setButtonText (plugin != nullptr ? guitar::getModuleSummary (*plugin) : juce::String());
+        return changed;
+    }
+
+    bool hasAmp() const                 { return plugin != nullptr; }
+
+    /** Quanto spazio vuole, con o senza tutti i canali in vista. */
+    int widthFor (bool open) const      { return plugin == nullptr ? 0 : open && amp != nullptr ? 256 : open ? 150 : 104; }
+
+    void paint (juce::Graphics& g) override
+    {
+        if (isOpen())
+            surface::well (g, voicesArea().toFloat(), 8.0f);
+    }
+
+    void resized() override
+    {
+        const bool open = isOpen();
+        list.setVisible (plugin != nullptr && ! open);
+        list.setBounds (getLocalBounds());
+        more.setVisible (open);
+        more.setBounds (getLocalBounds().removeFromRight (30).withSizeKeepingCentre (28, 28));
+        auto r = voicesArea().reduced (3);
+
+        for (int i = 0; i < (int) voices.size(); ++i)
+        {
+            voices[(size_t) i]->setVisible (open);
+            voices[(size_t) i]->setBounds (r.removeFromLeft (r.getWidth() / ((int) voices.size() - i)));
+        }
+    }
+
+private:
+    bool isOpen() const                             { return amp != nullptr && getWidth() >= 220; }
+    juce::Rectangle<int> voicesArea() const         { return getLocalBounds().withTrimmedRight (34); }
+
+    void chooseVoice (int i)
+    {
+        if (amp != nullptr)
+            changeParameter (amp->voice, (float) i, "Voce dell'ampli");
+    }
+
+    void showMenu (juce::Component& target)
+    {
+        if (plugin == nullptr)
+            return;
+
+        juce::PopupMenu m;
+
+        if (amp != nullptr && ! isOpen())
+        {
+            for (int i = 0; i < amp->voice.spec.choices.size(); ++i)
+                m.addItem (amp->voice.spec.choices[i], true, amp->voice.getChoice() == i, [this, i] { chooseVoice (i); });
+
+            m.addSeparator();
+        }
+
+        view.addAmpItems (m, plugin);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target).withDeletionCheck (*this));
+    }
+
+    GuitarView& view;
+    te::Plugin::Ptr plugin;
+    devices::AmpDevice* amp = nullptr;
+    std::vector<std::unique_ptr<FlatButton>> voices;
+    MenuButton list;
+    IconButton more { "Altre azioni", icons::more() };
+};
+
+//==============================================================================
 /** Il modulo scelto, in grande. Un ampli e' una testata con la sua cassa accanto; gli altri moduli
     aprono qui tutti i loro controlli. */
 class GuitarView::ModulePanel final : public juce::Component
@@ -636,9 +747,7 @@ public:
         back.setTooltip ("Torna all'ampli (Esc)");
         back.onClick = [this] { view.showAmp(); };
 
-        more.onClick = [this] { showHeadMenu(); };
-
-        for (auto c : std::initializer_list<juce::Component*> { &power, &remove, &openWindow, &back, &headPower, &more })
+        for (auto c : std::initializer_list<juce::Component*> { &power, &remove, &openWindow, &back, &headPower })
             addChildComponent (c);
     }
 
@@ -648,7 +757,6 @@ public:
             return;
 
         // Prima i controlli, poi il device a cui sono attaccati
-        voices.clear();
         controls.clear();
         visualiser.reset();
         picture.reset();
@@ -664,13 +772,10 @@ public:
         power.setVisible (p != nullptr && ! head);
         remove.setVisible (p != nullptr && ! head);
         headPower.setVisible (head);
-        more.setVisible (head);
         back.setVisible (p != nullptr && ! guitar::isAmp (*p));
-        openWindow.setVisible (nam != nullptr || dynamic_cast<te::ExternalPlugin*> (p) != nullptr);
+        openWindow.setVisible (! head && (nam != nullptr || dynamic_cast<te::ExternalPlugin*> (p) != nullptr));
         openWindow.setButtonText (nam != nullptr ? "Importa un .nam" : "Apri la sua finestra");
-        openWindow.setTextColour (head ? colours::text : colours::textMid);
         resized();
-        view.placePresetControls();
         repaint();
     }
 
@@ -703,9 +808,6 @@ public:
 
         if (picture != nullptr)
             picture->refresh();
-
-        for (int i = 0; i < (int) voices.size(); ++i)
-            voices[(size_t) i]->setToggleState (amp->voice.getChoice() == i, juce::dontSendNotification);
 
         const bool on = plugin->isEnabled();
         power.setToggleState (on, juce::dontSendNotification);
@@ -772,7 +874,11 @@ public:
     void mouseUp (const juce::MouseEvent& e) override
     {
         if (e.mods.isPopupMenu() && isHead())
-            showHeadMenu();
+        {
+            juce::PopupMenu m;
+            view.addAmpItems (m, plugin);
+            m.showMenuAsync (juce::PopupMenu::Options().withDeletionCheck (*this));
+        }
     }
 
     void resized() override
@@ -796,9 +902,6 @@ public:
         if (openWindow.isVisible())
             openWindow.setBounds (header.removeFromRight (140).reduced (0, 2));
 
-        // Senza ampli in vista il preset resta raggiungibile da qui
-        presetArea = header.removeFromRight (juce::jlimit (0, 330, header.getWidth() - 130)).reduced (0, 1);
-        header.removeFromRight (8);
         titleArea = header;
         r.removeFromTop (10);
         body = r;
@@ -815,10 +918,12 @@ public:
         // Le manopole stanno in basso, su tutte le righe che servono; sopra il disegno
         const int count = (int) controls.size();
         const bool named = nam != nullptr && tonePanel == nullptr;
-        const bool hasPicture = visualiser != nullptr || tonePanel != nullptr || named;
         const int cellWidth = juce::jlimit (66, 104, r.getWidth() / juce::jmax (1, juce::jmin (count, 8)));
         const int perRow = juce::jmax (1, r.getWidth() / cellWidth);
         const int numRows = (count + perRow - 1) / perRow;
+
+        // Il disegno resta se gli avanza un'altezza che si legge, altrimenti lo spazio e' delle manopole
+        const bool hasPicture = tonePanel != nullptr || named || (visualiser != nullptr && r.getHeight() - 64 * numRows > 70);
         const int maxRow = juce::jmin (112, (hasPicture ? r.getHeight() * 6 / 10 : r.getHeight()) / juce::jmax (1, numRows));
         const int rowHeight = juce::jmax (64, maxRow);
         auto knobs = hasPicture ? r.removeFromBottom (juce::jmin (r.getHeight(), rowHeight * numRows)) : r;
@@ -844,13 +949,10 @@ public:
 
         if (visualiser != nullptr)
         {
-            visualiser->setVisible (room);
+            visualiser->setVisible (room && hasPicture);
             visualiser->setBounds (r);
         }
     }
-
-    /** Dove GuitarView mette il preset con le sue frecce. */
-    juce::Rectangle<int> getPresetArea() const      { return presetArea; }
 
 private:
     /** La spia e la levetta d'accensione della testata. */
@@ -892,32 +994,6 @@ private:
 
         for (int i = 0, n = (int) controls.size(); i < n; ++i)
             controls[(size_t) i]->setBounds (p.getX() + p.getWidth() * i / n, p.getY() + 5, p.getWidth() / n, p.getHeight() - 9);
-
-        // Il preset con le sue frecce, che amplificatore e' e i canali: al centro in altezza
-        const bool low = screen.getHeight() < 140;
-        const int display = low ? 36 : 46, note = low && ! voices.empty() ? 0 : 20, buttons = 32;
-        auto left = screen.reduced (screen.getWidth() < 340 ? 6 : 20, 0);
-        left = left.withSizeKeepingCentre (left.getWidth(), juce::jmin (left.getHeight(), display + note + 10 + buttons));
-        presetArea = left.removeFromTop (display);
-        presetArea = presetArea.withSizeKeepingCentre (juce::jmin (presetArea.getWidth(), 500), display);
-        noteArea = left.removeFromTop (note + 2);
-        left.removeFromTop (8);
-        left = left.withHeight (buttons);
-
-        // I tre canali e, accanto, le altre azioni dell'ampli
-        const int choices = juce::jmin (left.getWidth(), 270 + 36);
-        left = left.withSizeKeepingCentre (choices, buttons);
-        more.setBounds (left.removeFromRight (30).withSizeKeepingCentre (28, 28));
-        left.removeFromRight (6);
-        voicesArea = left;
-
-        if (openWindow.isVisible())
-            openWindow.setBounds (voicesArea.withSizeKeepingCentre (132, 28));
-
-        auto v = voicesArea.reduced (3);
-
-        for (int i = 0; i < (int) voices.size(); ++i)
-            voices[(size_t) i]->setBounds (v.removeFromLeft ((v.getWidth()) / ((int) voices.size() - i)));
     }
 
     void paintHead (juce::Graphics& g)
@@ -929,21 +1005,15 @@ private:
         g.setColour (colours::outline.withAlpha (0.6f));
         g.fillRect (plateArea.toFloat().withHeight (1.0f));
 
-        const auto problem = nam != nullptr ? nam->getProblem() : juce::String();
-        const auto note = nam == nullptr ? juce::String ("Ampli di Ondaria") : problem.isNotEmpty() ? "Non suona: " + problem
-                              : nam->hasModel() ? guitar::getModuleSummary (*plugin) + ", " + nam->getAbout() : juce::String ("Importa un file .nam, o scegline uno da Ampli");
+        // Il frontale resta vuoto: ci scrive solo un modello che manca o che non suona
+        if (nam == nullptr || (nam->hasModel() && nam->getProblem().isEmpty()))
+            return;
 
-        if (noteArea.getHeight() > 8)
-        {
-            g.setColour (problem.isNotEmpty() ? theme::readable (colours::warning) : colours::textMid);
-            g.setFont (fonts::ui (12.0f));
-            g.drawText (shownOn ? note : juce::String ("Spento: la chitarra passa pulita"), noteArea, juce::Justification::centred, true);
-        }
-
-        if (! voices.empty())
-        {
-            surface::well (g, voicesArea.toFloat(), 8.0f);
-        }
+        const auto problem = nam->getProblem();
+        g.setColour (problem.isNotEmpty() ? theme::readable (colours::warning) : colours::textMid);
+        g.setFont (fonts::ui (13.0f));
+        g.drawFittedText (problem.isNotEmpty() ? "Non suona: " + problem : juce::String ("Importa un file .nam, o scegline uno da Ampli"),
+                          screen.reduced (20, 8), juce::Justification::centred, 2);
     }
 
     void paintModelName (juce::Graphics& g, juce::Rectangle<float> r) const
@@ -960,16 +1030,6 @@ private:
         g.setFont (fonts::ui (12.0f));
         g.drawText (problem.isNotEmpty() ? "Non suona: " + problem : nam->hasModel() ? nam->getAbout() : juce::String ("Importa un file .nam, o scegline uno da Effetti"),
                     lines, juce::Justification::centred, true);
-    }
-
-    void showHeadMenu()
-    {
-        juce::PopupMenu m;
-        m.addItem (plugin->isEnabled() ? "Spegni l'ampli" : "Accendi l'ampli", [this] { headPower.onClick(); });
-        m.addItem ("Importa un modello NAM...", [this] { view.importModels(); });
-        m.addSeparator();
-        m.addItem ("Togli dalla catena", [this] { view.removeModule (plugin); });
-        m.showMenuAsync (juce::PopupMenu::Options().withDeletionCheck (*this));
     }
 
     void updateTone()
@@ -1027,41 +1087,41 @@ private:
             updateTone();
         }
 
+        std::vector<te::AutomatableParameter::Ptr> params;
         const auto addControl = [&] (te::AutomatableParameter::Ptr p)
         {
             auto c = std::make_unique<ParameterControl> (p, te::RackType::Ptr());
 
             c->setLarge (true);
-            c->setColour (gear::knobColour (gear::lookOf (plugin->getPluginType()).colour, (int) controls.size()));
+            params.push_back (p);
             addAndMakeVisible (*c);
             controls.push_back (std::move (c));
         };
 
         if (amp != nullptr)
-        {
-            for (int i = 0; i < amp->voice.spec.choices.size(); ++i)
-            {
-                auto b = std::make_unique<FlatButton> (amp->voice.spec.choices[i], 12.0f);
-                b->setOnColours (gear::amber, colours::ink);
-                b->setTextColour (colours::textMid);
-                b->onClick = [this, i] { changeParameter (amp->voice, (float) i, "Voce dell'ampli"); };
-                addAndMakeVisible (*b);
-                voices.push_back (std::move (b));
-            }
-
             for (auto p : { &amp->gain, &amp->bass, &amp->mid, &amp->treble, &amp->presence, &amp->master })
                 addControl (p);
-        }
 
         if (nam != nullptr)
             for (auto p : { &nam->input, &nam->bass, &nam->mid, &nam->treble, &nam->level, &nam->normalise })
                 addControl (p);
 
+        const auto paint = [&]
+        {
+            const auto knobColours = gear::coloursFor (*plugin, params);
+
+            for (size_t i = 0; i < controls.size(); ++i)
+                controls[i]->setColour (knobColours[i]);
+        };
+
         if (isHead())
+        {
+            paint();
             return addPicture();
+        }
 
         if (nam != nullptr)
-            return;
+            return paint();
 
         if (auto cab = dynamic_cast<devices::CabinetDevice*> (plugin.get()))
         {
@@ -1080,23 +1140,23 @@ private:
         for (auto p : plugin->getAutomatableParameters())
             if ((int) controls.size() < 16 && (picture == nullptr || p != &dynamic_cast<devices::CabinetDevice&> (*plugin).model))
                 addControl (p);     // il tipo di cassa si sceglie gia' con Cambia
+
+        paint();
     }
 
     GuitarView& view;
     te::Plugin::Ptr plugin;
     devices::AmpDevice* amp = nullptr;
     devices::NamDevice* nam = nullptr;
-    IconButton power { "Accendi o spegni il modulo", icons::power() }, remove { "Togli il modulo dalla catena", icons::close() },
-               more { "Altre azioni", icons::more() };
+    IconButton power { "Accendi o spegni il modulo", icons::power() }, remove { "Togli il modulo dalla catena", icons::close() };
     HeadPower headPower;
     FlatButton openWindow { "Apri la sua finestra", 12.0f }, back { "Ampli", 12.0f };
-    std::vector<std::unique_ptr<FlatButton>> voices;
     std::vector<std::unique_ptr<ParameterControl>> controls;
     std::unique_ptr<DeviceVisualiser> visualiser;
     std::unique_ptr<CabinetPicture> picture;
     devices::CabinetDevice* pictured = nullptr;         ///< solo per confronto: potrebbe non esserci piu'
     std::unique_ptr<TonePanel> tonePanel;
-    juce::Rectangle<int> titleArea, body, screen, voicesArea, headArea, plateArea, presetArea, noteArea;
+    juce::Rectangle<int> titleArea, body, screen, headArea, plateArea;
     juce::String shownSummary;
     bool shownOn = true;
 };
@@ -1173,35 +1233,30 @@ public:
 
     te::Plugin* getSelected() const     { return selected.get(); }
 
-    void paint (juce::Graphics& g) override
-    {
-        surface::well (g, getLocalBounds().toFloat(), cardRadius);
-    }
-
     void resized() override
     {
-        viewport.setBounds (getLocalBounds().reduced (4, 0));
+        viewport.setBounds (getLocalBounds());
         const int n = cards.size(), available = viewport.getWidth() - 2 * margin;
         int wanted = addWidth;
 
         for (auto* c : cards)
-            wanted += c->getWantedWidth (getHeight());
+            wanted += c->getWantedWidth();
 
-        // Prima si stringono un poco le schede, poi si scorre
-        const float scale = juce::jlimit (0.86f, 1.0f, (float) (available - n * minLink) / (float) juce::jmax (1, wanted));
+        // Le schede riempiono la riga; se non ci stanno si stringono un poco, poi si scorre
+        const float scale = juce::jlimit (0.84f, 1.25f, (float) (available - n * minLink) / (float) juce::jmax (1, wanted));
         const int content = juce::roundToInt ((float) wanted * scale);
         const int link = juce::jlimit (minLink, 40, (available - content) / juce::jmax (1, n));
         const int total = content + n * link + 2 * margin;
         const bool scrolls = total > viewport.getWidth();
         row.setSize (juce::jmax (viewport.getWidth(), total), getHeight() - (scrolls ? 8 : 0));
 
-        const int top = 11, height = row.getHeight() - top - (scrolls ? 4 : 8);
+        const int height = row.getHeight() - (scrolls ? 2 : 0);
         int x = juce::jmax (margin, (row.getWidth() - total) / 2 + margin);
 
         for (auto* c : cards)
         {
-            const int w = juce::roundToInt ((float) c->getWantedWidth (getHeight()) * scale);
-            const juce::Rectangle<int> area (x, top, w, height);
+            const int w = juce::roundToInt ((float) c->getWantedWidth() * scale);
+            const juce::Rectangle<int> area (x, 0, w, height);
 
             if (c != dragging)
                 c->setBounds (area);
@@ -1211,12 +1266,12 @@ public:
             x += w + link;
         }
 
-        addButton.setBounds (x, top, juce::roundToInt ((float) addWidth * scale), height);
+        addButton.setBounds (x, 0, juce::roundToInt ((float) addWidth * scale), height);
         row.repaint();
     }
 
 private:
-    static constexpr int margin = 20, minLink = 16, addWidth = 76, partWidth = 84, cardWidth = 160, wideWidth = 200;
+    static constexpr int margin = 12, minLink = 15, addWidth = 56, partWidth = 74;
 
     /** Sotto le schede: il percorso del segnale, dall'ingresso all'uscita. */
     struct Row final : public juce::Component
@@ -1225,27 +1280,16 @@ private:
 
         void paint (juce::Graphics& g) override
         {
-            float x = 2.0f;
+            // Lo spinotto d'ingresso, quelli tra una scheda e l'altra e quello d'uscita
+            float x = 0.0f;
 
             for (auto* c : strip->cards)
             {
-                link (g, x, (float) c->getX(), (float) c->getBounds().getCentreY());
-                x = (float) c->getRight();
+                gear::jack (g, x, (float) c->getX() + 1.5f, (float) c->getBounds().getCentreY());
+                x = (float) c->getRight() - 1.5f;
             }
 
-            link (g, x, (float) strip->addButton.getX(), (float) strip->addButton.getBounds().getCentreY());
-        }
-
-        static void link (juce::Graphics& g, float x0, float x1, float y)
-        {
-            if (x1 - x0 < 6.0f)
-                return;
-
-            g.setColour (colours::textMid);
-            g.fillRect (x0, y - 1.0f, x1 - x0 - 3.0f, 2.0f);
-            juce::Path arrow;
-            arrow.addTriangle (x1 - 7.0f, y - 4.5f, x1 - 7.0f, y + 4.5f, x1 - 1.0f, y);
-            g.fillPath (arrow);
+            gear::jack (g, x, (float) strip->addButton.getX(), (float) strip->addButton.getBounds().getCentreY());
         }
     };
 
@@ -1278,27 +1322,16 @@ private:
             }
 
             effect = gear::effectFor (*p);
-            setTooltip (effect.about + ". Clic per tutti i controlli, clic sulla spia per accenderlo o escluderlo, trascina per cambiare l'ordine");
-
-            // Solo una curva vera, calcolata come la calcola l'effetto: gli altri mostrano le manopole e basta
-            if (! hasImage() && (dynamic_cast<te::EqualiserPlugin*> (p) != nullptr || dynamic_cast<te::CompressorPlugin*> (p) != nullptr
-                                  || dynamic_cast<devices::NoiseGateDevice*> (p) != nullptr || dynamic_cast<devices::OverdriveDevice*> (p) != nullptr))
-                graph = DeviceVisualiser::create (*p, effect.colour);
+            setTooltip (effect.about + ". Clic per tutti i controlli, clic sull'interruttore per accenderlo o escluderlo, trascina per cambiare l'ordine");
 
             isModel = dynamic_cast<devices::NamDevice*> (p) != nullptr;
-
-            if (graph != nullptr)
-            {
-                // Sull'EQ si trascinano i punti; gli altri lasciano passare il clic alla scheda
-                graph->setCompact (true);
-                graph->setInterceptsMouseClicks (dynamic_cast<te::EqualiserPlugin*> (p) != nullptr, false);
-                addAndMakeVisible (*graph);
-            }
 
             for (auto& control : effect.controls)
             {
                 auto c = std::make_unique<ParameterControl> (control.param, te::RackType::Ptr());
                 c->setTitle (control.name);
+                c->setNameOnly (true);
+                c->setFader (effect.faders);
                 addAndMakeVisible (*c);
                 controls.push_back (std::move (c));
             }
@@ -1308,17 +1341,13 @@ private:
 
         bool isPart() const             { return part; }
 
-        /** Senza niente da mostrare sopra, le manopole si dividono tutta l'altezza e la scheda si stringe. */
-        int getWantedWidth (int height) const
+        int getWantedWidth() const
         {
             if (part)
                 return partWidth;
 
-            if (hasDisplay (height))
-                return controls.size() > 2 ? wideWidth : cardWidth;
-
-            const int columns = getColumns (height);
-            return juce::jmax (cardWidth, 22 + columns * (columns > 2 ? 52 : 62));
+            const int n = (int) controls.size();
+            return effect.faders ? 146 : n > 2 ? 158 : n > 1 || hasDisplay() ? 128 : 104;
         }
 
         /** Falso se il modello caricato e' passato da effetto ad ampli o viceversa. */
@@ -1326,34 +1355,34 @@ private:
 
         void refresh()
         {
-            const auto now = guitar::getModuleSummary (*plugin) + (plugin->isEnabled() ? "+" : "-");
+            const auto now = guitar::getModuleSummary (*plugin) + (plugin->isEnabled() ? "+" : "-") + readout();
 
             if (std::exchange (shown, now) != now)
                 updateState();
 
+            // Il mouse puo' uscire passando da una manopola, senza che la scheda lo sappia
+            if (const bool over = isMouseOver (true); std::exchange (hovered, over) != over)
+                repaint();
+
             for (auto& c : controls)
                 c->refresh();
-
-            if (graph != nullptr && graph->isVisible())
-                graph->refresh();
         }
 
         void paint (juce::Graphics& g) override
         {
             const bool on = plugin->isEnabled();
             const auto area = getLocalBounds().toFloat();
-            const auto colour = part ? gear::amber : effect.colour;
             surface::panel (g, area, cardRadius);
 
             if (strip.selected == plugin)
-                surface::ring (g, area.withTrimmedBottom (4.0f).reduced (1.5f, 0.0f), cardRadius, colour, 2.0f);
-            else if (isMouseOver (true) || strip.dragging == this)
+                surface::ring (g, area.withTrimmedBottom (4.0f).reduced (1.5f, 0.0f), cardRadius, gear::amber, 2.0f);
+            else if (hovered || strip.dragging == this)
             {
                 g.setColour (colours::textDim);
                 g.drawRoundedRectangle (area.withTrimmedBottom (4.0f).reduced (2.0f, 0.5f), cardRadius, 1.0f);
             }
 
-            surface::led (g, ledCentre(), 12.0f, colour, on);
+            surface::led (g, ledCentre(), 11.0f, gear::amber, on);
             part ? paintPart (g, on) : paintEffect (g, on);
         }
 
@@ -1362,52 +1391,39 @@ private:
             if (part)
                 return;
 
-            auto r = getLocalBounds().withTrimmedBottom (4).reduced (11, 9);
-            header = r.removeFromTop (30);
-            r.removeFromTop (7);
+            // Dall'alto: spia, menu e nome; il display se c'e'; i comandi; l'interruttore a pedale.
+            // Nella scheda bassa tutto si stringe e la spia dell'interruttore lascia il posto
+            auto r = getLocalBounds().withTrimmedBottom (4).reduced (9, 0);
+            const bool low = r.getHeight() < 180;
+            header = r.removeFromTop (headerHeight);
+            nameArea = r.removeFromTop (low ? 19 : 30).withTrimmedTop (low ? 3 : 5);
+            menuArea = header.withLeft (header.getRight() - 22);
+            const int pedal = low ? 26 : 38;
+            auto foot = r.removeFromBottom (low ? 34 : 62);
+            footswitch = foot.removeFromBottom (pedal + (low ? 5 : 11)).withSizeKeepingCentre (pedal, pedal);
+            footLed = low ? juce::Rectangle<int>() : foot.withSizeKeepingCentre (10, 10);
+            r.removeFromTop (2);
+
+            display = {};
+
+            if (hasDisplay())
+            {
+                display = r.removeFromTop (hasImage() ? r.getHeight() * 45 / 100 : 24);
+                display = display.withSizeKeepingCentre (juce::jmin (display.getWidth(), hasImage() ? 170 : 124), display.getHeight());
+                r.removeFromTop (4);
+            }
 
             const int n = (int) controls.size();
+            const int cell = juce::jmin (effect.faders ? 40 : 78, r.getWidth() / juce::jmax (1, n));
+            r = r.withSizeKeepingCentre (cell * n, juce::jmin (r.getHeight(), effect.faders ? 130 : juce::jmin (cell, 72) + 14));
 
-            const bool curve = hasDisplay (strip.getHeight());
-
-            if (graph != nullptr)
-                graph->setVisible (curve);
-
-            if (curve)
-            {
-                // Il nome e il valore si leggono sempre; il grafico prende quello che resta
-                auto knobs = r.removeFromBottom (juce::jlimit (54, 68, r.getHeight() * 55 / 100));
-                r.removeFromBottom (6);
-
-                for (int i = 0; i < n; ++i)
-                    controls[(size_t) i]->setBounds (knobs.getX() + knobs.getWidth() * i / n, knobs.getY(), knobs.getWidth() / n, knobs.getHeight());
-            }
-            else if (n > 0)
-            {
-                const int columns = getColumns (strip.getHeight()), rows = (n + columns - 1) / columns;
-
-                for (int row = 0; row < rows; ++row)
-                {
-                    // Una riga piu' corta sta al centro
-                    const int inRow = juce::jmin (columns, n - row * columns), w = r.getWidth() / columns;
-                    auto line = juce::Rectangle<int> (r.getX(), r.getY() + r.getHeight() * row / rows, r.getWidth(), r.getHeight() / rows).withSizeKeepingCentre (w * inRow, juce::jmin (84, r.getHeight() / rows));
-
-                    for (int i = 0; i < inRow; ++i)
-                        controls[(size_t) (row * columns + i)]->setBounds (line.removeFromLeft (w));
-                }
-
-                r = {};
-            }
-
-            display = r;
-
-            if (graph != nullptr)
-                graph->setBounds (display);
+            for (auto& c : controls)
+                c->setBounds (r.removeFromLeft (cell));
         }
 
         void mouseMove (const juce::MouseEvent& e) override
         {
-            setMouseCursor (switchArea().contains (e.position) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+            setMouseCursor (isSwitch (e.position) || menuArea.contains (e.getPosition()) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
         }
 
         void mouseEnter (const juce::MouseEvent&) override      { repaint(); }
@@ -1417,11 +1433,14 @@ private:
         {
             pressed = false;
 
-            if (e.mods.isPopupMenu())
+            if (e.mods.isPopupMenu() || (! part && menuArea.contains (e.getPosition())))
                 return showMenu();
 
-            if (switchArea().contains (e.position))
+            if (isSwitch (e.position))
+            {
+                stepped = ! part;
                 return toggle();
+            }
 
             pressed = true;
             startX = getX();
@@ -1451,6 +1470,9 @@ private:
 
         void mouseUp (const juce::MouseEvent&) override
         {
+            if (std::exchange (stepped, false))
+                repaint();
+
             if (strip.dragging == this)
                 strip.endDrag (*this);
             else if (pressed)
@@ -1466,27 +1488,16 @@ private:
         juce::String key() const        { return juce::String (guitar::getSource (*plugin).model.id); }
         bool hasImage() const           { return guitar::getSource (*plugin).isValid(); }
 
-        /** Una curva, l'immagine di un pedale o il nome del modello. */
-        bool hasDisplay (int height) const
-        {
-            // Una curva schiacciata non si legge: nella finestra bassa lo spazio va alle manopole
-            return graph != nullptr ? height >= 180 : hasImage() || isModel;
-        }
+        /** Il valore da leggere sul display, se l'effetto ne ha uno. */
+        juce::String readout() const    { return effect.readout != nullptr ? effect.readout->getCurrentValueAsStringWithLabel() : juce::String(); }
 
-        /** Due righe di manopole se ci stanno in altezza. */
-        int getColumns (int height) const
-        {
-            const int n = juce::jmax (1, (int) controls.size());
-            return height >= 190 ? (n + 1) / 2 : n;
-        }
+        /** Un valore, l'immagine di un pedale o il nome del modello: le curve stanno nel pannello sopra. */
+        bool hasDisplay() const         { return effect.readout != nullptr || hasImage() || isModel; }
 
         /** Escluso: tutto sbiadito, ma ancora da leggere e da regolare. */
         void updateState()
         {
             const bool on = plugin->isEnabled();
-
-            if (graph != nullptr)
-                graph->setAlpha (on ? 1.0f : 0.4f);
 
             for (size_t i = 0; i < controls.size(); ++i)
             {
@@ -1518,13 +1529,18 @@ private:
             m.showMenuAsync (juce::PopupMenu::Options().withDeletionCheck (*this));
         }
 
-        juce::Rectangle<float> switchArea() const   { return juce::Rectangle<float> (32.0f, 32.0f).withCentre (ledCentre()); }
-        juce::Point<float> ledCentre() const        { return { (float) getWidth() - (part ? 17.0f : 19.0f), part ? 17.0f : 23.0f }; }
+        bool isSwitch (juce::Point<float> p) const
+        {
+            return juce::Rectangle<float> (30.0f, 28.0f).withCentre (ledCentre()).contains (p) || (! part && footswitch.expanded (4).toFloat().contains (p));
+        }
+
+        juce::Point<float> ledCentre() const        { return { part ? (float) getWidth() * 0.5f : 16.0f, (float) headerHeight * 0.5f }; }
 
         void paintPart (juce::Graphics& g, bool on)
         {
             const bool isCabinet = dynamic_cast<devices::CabinetDevice*> (plugin.get()) != nullptr;
-            auto c = getLocalBounds().withTrimmedBottom (4).withSizeKeepingCentre (getWidth() - 12, 74).translated (0, 6);
+            auto c = getLocalBounds().withTrimmedBottom (4).withSizeKeepingCentre (getWidth() - 8, 74).translated (0, 8);
+            surface::dotted (g, 8.0f, (float) getWidth() - 8.0f, (float) headerHeight);
             icons::draw (g, isCabinet ? icons::space() : icons::amp(), c.removeFromTop (34).withSizeKeepingCentre (27, 27).toFloat(), on ? colours::text : colours::textDim);
             g.setColour (on ? colours::text : colours::textMid);
             g.setFont (fonts::ui (13.0f, fonts::Weight::semibold));
@@ -1536,30 +1552,25 @@ private:
 
         void paintEffect (juce::Graphics& g, bool on)
         {
-            // Simbolo su una piastrella del suo colore; escluso, la piastrella si spegne ma il colore resta
-            auto r = header;
-            const auto tile = r.removeFromLeft (30).toFloat();
-            const auto fill = theme::fill (effect.colour);
-            g.setColour (on ? fill : fill.withAlpha (0.16f));
-            g.fillRoundedRectangle (tile, 8.0f);
+            surface::dotted (g, 8.0f, (float) getWidth() - 8.0f, (float) headerHeight);
 
-            if (! on)
-            {
-                g.setColour (theme::line (effect.colour).withAlpha (0.7f));
-                g.drawRoundedRectangle (tile.reduced (0.75f), 8.0f, 1.5f);
-            }
+            // Le tre righe del menu
+            const auto bars = menuArea.toFloat().withSizeKeepingCentre (14.0f, 9.0f);
+            g.setColour (isMouseOver() && menuArea.contains (getMouseXYRelative()) ? colours::text : colours::textDim);
 
-            icons::draw (g, effect.icon, tile.withSizeKeepingCentre (17.0f, 17.0f), on ? theme::textOn (effect.colour) : theme::line (effect.colour));
+            for (float y : { 0.0f, 3.75f, 7.5f })
+                g.fillRect (bars.getX(), bars.getY() + y, bars.getWidth(), 1.3f);
 
-            r = r.withTrimmedLeft (8).withTrimmedRight (18);
             g.setColour (on ? colours::text : colours::textMid);
-            g.setFont (fonts::ui (13.0f, fonts::Weight::semibold));
-            g.drawFittedText (guitar::getModuleName (*plugin), r.removeFromTop (16), juce::Justification::centredLeft, 1, 0.8f);
-            g.setColour (colours::textMid);
-            g.setFont (fonts::ui (11.0f));
-            g.drawText (on ? effect.role : juce::String ("Escluso"), r, juce::Justification::centredLeft, true);
+            g.setFont (fonts::ui (footLed.isEmpty() ? 13.0f : 15.0f, fonts::Weight::semibold));
+            g.drawFittedText (guitar::getModuleName (*plugin), nameArea, juce::Justification::centred, 1, 0.75f);
 
-            if (display.isEmpty() || graph != nullptr)
+            if (! footLed.isEmpty())
+                surface::led (g, footLed.toFloat().getCentre(), 10.0f, gear::amber, on);
+
+            gear::footswitch (g, footswitch.toFloat(), stepped);
+
+            if (display.isEmpty())
                 return;
 
             const auto area = display.toFloat();
@@ -1573,9 +1584,9 @@ private:
                 return;
             }
 
-            // Un modello caricato da file: il suo nome
-            surface::display (g, area, 7.0f);
-            dots::text (g, dots::fit (guitar::getModuleSummary (*plugin), 2.0f, area.getWidth() - 14.0f), area, 2.0f,
+            // Il valore, o il nome di un modello caricato da file
+            surface::display (g, area, 5.0f);
+            dots::text (g, dots::fit (isModel ? guitar::getModuleSummary (*plugin) : readout(), 2.0f, area.getWidth() - 12.0f), area, 2.0f,
                         colours::displayWarm.withMultipliedAlpha (on ? 1.0f : 0.5f), juce::Justification::centred, juce::Colour());
         }
 
@@ -1583,11 +1594,11 @@ private:
         const juce::String modelKey;
         gear::Effect effect;
         std::vector<std::unique_ptr<ParameterControl>> controls;
-        std::unique_ptr<DeviceVisualiser> graph;
-        juce::Rectangle<int> header, display;
+        static constexpr int headerHeight = 27;
+        juce::Rectangle<int> header, nameArea, menuArea, display, footswitch, footLed;
         juce::String shown;
         int startX = 0;
-        bool pressed = false, isModel = false;
+        bool pressed = false, stepped = false, hovered = false, isModel = false;
     };
 
     int selectedIndex() const
@@ -1647,7 +1658,7 @@ GuitarView::GuitarView (te::Engine& e)
       saveButton ("Salva il preset", icons::folder()),
       compactButton ("Finestra compatta: resta sopra alle altre", icons::miniWindow()),
       liveButton (juce::String::fromUTF8 ("Modalit\xc3\xa0 live a schermo intero (F11)"), icons::expand()),
-      title (std::make_unique<PresetDisplay>()), tuner (std::make_unique<TunerStrip>()),
+      title (std::make_unique<PresetDisplay>()), ampBar (std::make_unique<AmpBar> (*this)), tuner (std::make_unique<TunerStrip>()),
       input (std::make_unique<InputColumn> (*this)), output (std::make_unique<OutputColumn> (*this)),
       panel (std::make_unique<ModulePanel> (*this)), chain (std::make_unique<ChainStrip> (*this)),
       setup (e), recordBar (e), live (*this)
@@ -1705,7 +1716,7 @@ GuitarView::GuitarView (te::Engine& e)
     recordBar.onStatus = [this] (const juce::String& s) { notice (s); };
     recordBar.onProblem = [this] (const juce::String& s) { notice (s); problem (s); };
 
-    for (auto c : std::initializer_list<juce::Component*> { &browser, &previousButton, &nextButton, &saveButton, &compactButton, &liveButton, title.get(), &variants, tuner.get(),
+    for (auto c : std::initializer_list<juce::Component*> { &browser, &previousButton, &nextButton, &saveButton, &compactButton, &liveButton, title.get(), ampBar.get(), &variants, tuner.get(),
                                                             input.get(), output.get(), panel.get(), chain.get(), &recordBar })
         addAndMakeVisible (c);
 
@@ -1800,6 +1811,9 @@ void GuitarView::timerCallback()
     chain->refresh();
     panel->refresh();
 
+    if (ampBar->refresh (track))
+        resized();
+
     if (tick % 2 == 0)
         tuner->refresh (track);
 
@@ -1847,6 +1861,7 @@ void GuitarView::trackChanged()
     browser.setTrack (track);
     recordBar.setTrack (track, recorder);
     variants.refresh (track);
+    ampBar->refresh (track);
     input->refresh();
     tuner->refresh (track);
 
@@ -1886,13 +1901,12 @@ void GuitarView::updateVisibility()
         toneWelcome.setVisible (false);
     }
 
-    for (auto c : std::initializer_list<juce::Component*> { &compactButton, &liveButton, tuner.get(), &browser })
+    for (auto c : std::initializer_list<juce::Component*> { &previousButton, title.get(), &nextButton, &saveButton, ampBar.get(), &variants,
+                                                            &compactButton, &liveButton, tuner.get(), &browser })
         c->setVisible (ready);
 
     for (auto c : std::initializer_list<juce::Component*> { input.get(), output.get(), panel.get(), chain.get(), &recordBar })
         c->setVisible (ready && ! showingTones);
-
-    placePresetControls();
 
     toneList.setVisible (ready && showingTones);
 }
@@ -2161,6 +2175,21 @@ void GuitarView::showSaveMenu()
     juce::PopupMenu m;
     addSaveItems (m);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (saveButton));
+}
+
+void GuitarView::addAmpItems (juce::PopupMenu& m, te::Plugin::Ptr amp)
+{
+    m.addItem (amp->isEnabled() ? "Spegni l'ampli" : "Accendi l'ampli", [this, amp]
+    {
+        if (! canEdit())
+            return;
+
+        amp->edit.getUndoManager().beginNewTransaction ("Accendi o spegni " + guitar::getModuleName (*amp));
+        amp->setEnabled (! amp->isEnabled());
+    });
+    m.addItem ("Importa un modello NAM...", [this] { importModels(); });
+    m.addSeparator();
+    m.addItem ("Togli dalla catena", [this, amp] { removeModule (amp); });
 }
 
 void GuitarView::addSaveItems (juce::PopupMenu& m)
@@ -2527,14 +2556,36 @@ void GuitarView::resized()
 
     r.reduce (13, 11);
     auto header = r.removeFromTop (headerHeight);
-    const auto square = [] (juce::Rectangle<int> a) { return a.withSizeKeepingCentre (36, 36); };
-    liveButton.setBounds (square (header.removeFromRight (36)));
+    const bool tight = header.getWidth() < 960;
+    const int side = tight ? 32 : 36, space = tight ? 8 : 12;
+    const auto square = [side] (juce::Rectangle<int> a) { return a.withSizeKeepingCentre (side, 36); };
+    liveButton.setBounds (square (header.removeFromRight (side)));
     header.removeFromRight (6);
-    compactButton.setBounds (square (header.removeFromRight (36)));
-    header.removeFromRight (10);
-    variants.setBounds (header.removeFromRight (juce::jmin (200, header.getWidth() / 2)).reduced (0, 2));
-    header.removeFromRight (10);
-    tuner->setBounds (header.removeFromLeft (juce::jmin (460, header.getWidth())));
+    compactButton.setBounds (square (header.removeFromRight (side)));
+    header.removeFromRight (space);
+
+    // Il preset, l'ampli, le varianti e l'accordatore. Dove non ci stanno interi si stringono i canali
+    // dell'ampli (un elenco), poi la cartella: si salva anche dal menu del preset
+    const int width = header.getWidth();
+    const bool roomy = width >= 1060, folder = ! tight;
+    previousButton.setBounds (square (header.removeFromLeft (side)));
+    header.removeFromLeft (6);
+
+    const int ampWidth = ampBar->widthFor (roomy), variantsWidth = tight || (roomy && width < 1160) ? 138 : 200;
+    const int fixed = 6 + side + (folder ? 6 + side : 0) + (ampWidth > 0 ? space + ampWidth : 0) + space + variantsWidth + space;
+    const int free = header.getWidth() - fixed;
+    const int tunerWidth = juce::jlimit (180, 420, tight ? free - 228 : free / 2);
+    title->setBounds (header.removeFromLeft (juce::jmin (360, free - tunerWidth)).reduced (0, 1));
+    header.removeFromLeft (6);
+    nextButton.setBounds (square (header.removeFromLeft (side)));
+    header.removeFromLeft (folder ? 6 : space);
+    saveButton.setBounds (folder ? square (header.removeFromLeft (side)) : juce::Rectangle<int>());
+    header.removeFromLeft (folder ? space : 0);
+    ampBar->setBounds (header.removeFromLeft (ampWidth).reduced (0, 2));
+    header.removeFromLeft (ampWidth > 0 ? space : 0);
+    tuner->setBounds (header.removeFromRight (tunerWidth).reduced (0, 1));
+    header.removeFromRight (space);
+    variants.setBounds (header.removeFromLeft (variantsWidth).reduced (0, 2));
 
     r.removeFromTop (gap);
     toneList.setBounds (r);
@@ -2544,42 +2595,11 @@ void GuitarView::resized()
     r.removeFromBottom (gap);
     chain->setBounds (r.removeFromBottom (juce::jlimit (168, boardHeight, r.getHeight() * 42 / 100)));
     r.removeFromBottom (gap);
-    input->setBounds (r.removeFromLeft (inputWidth));
+    input->setBounds (r.removeFromLeft (sideWidth));
     r.removeFromLeft (gap);
-    output->setBounds (r.removeFromRight (outputWidth));
+    output->setBounds (r.removeFromRight (sideWidth));
     r.removeFromRight (gap);
     panel->setBounds (r);
-    placePresetControls();
-}
-
-void GuitarView::placePresetControls()
-{
-    // Stanno dentro l'ampli, ma sono di questa vista: il preset riguarda tutta la catena
-    auto r = panel->getPresetArea() + panel->getPosition();
-    const int side = juce::jmin (r.getWidth() < 320 ? 30 : 36, r.getHeight());
-    const auto square = [side] (juce::Rectangle<int> a) { return a.withSizeKeepingCentre (side, side); };
-    previousButton.setBounds (square (r.removeFromLeft (side)));
-    r.removeFromLeft (6);
-    const bool folder = r.getWidth() >= 280;
-
-    if (folder)
-    {
-        saveButton.setBounds (square (r.removeFromRight (side)));
-        r.removeFromRight (6);
-    }
-
-    nextButton.setBounds (square (r.removeFromRight (side)));
-    r.removeFromRight (6);
-    title->setBounds (r);
-
-    // Con un effetto aperto in una finestra stretta non ci starebbe: si torna all'ampli
-    const bool fits = r.getWidth() >= 90 && panel->isVisible();
-
-    for (auto* c : std::initializer_list<juce::Component*> { &previousButton, title.get(), &nextButton, &saveButton })
-    {
-        c->setVisible (fits && (folder || c != &saveButton));
-        c->toFront (false);
-    }
 }
 
 } // namespace sonora

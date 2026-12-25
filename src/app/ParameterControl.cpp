@@ -57,7 +57,7 @@ void KnobSlider::mouseDrag (const juce::MouseEvent& e)
     // A piccoli passi, cosi' premere o lasciare Maiusc a meta' corsa non fa saltare il valore
     const auto delta = e.position - lastDrag;
     lastDrag = e.position;
-    dragValue = juce::jlimit (0.0, 1.0, dragValue + (delta.x - delta.y) * (e.mods.isShiftDown() ? 0.0004 : 0.004));
+    dragValue = juce::jlimit (0.0, 1.0, dragValue + (delta.x - delta.y) * (isVertical() ? 1.0 / juce::jmax (24, getHeight() - 14) : 0.004) * (e.mods.isShiftDown() ? 0.1 : 1.0));
     setValue (proportionOfLengthToValue (dragValue), juce::sendNotificationSync);
 }
 
@@ -237,6 +237,23 @@ void ParameterControl::setLarge (bool b)
     repaint();
 }
 
+void ParameterControl::setNameOnly (bool b)
+{
+    nameOnly = b;
+    resized();
+    repaint();
+}
+
+void ParameterControl::setFader (bool b)
+{
+    // Il cursore segue il trascinamento da dove si trova, senza saltare sotto il mouse
+    slider.setSliderStyle (b ? juce::Slider::LinearVertical : juce::Slider::RotaryHorizontalVerticalDrag);
+    slider.setSliderSnapsToMousePosition (! b);
+    slider.getProperties().set (filledFader, b);
+    resized();
+    repaint();
+}
+
 void ParameterControl::beginGesture (bool newUndoStep)
 {
     if (newUndoStep)
@@ -287,6 +304,9 @@ void ParameterControl::refresh()
     if (button == nullptr && ! slider.isMouseButtonDown())
         slider.setValue (param->getCurrentNormalisedValue(), juce::dontSendNotification);
 
+    if (nameOnly && std::exchange (hot, isMouseOver (true) || slider.isMouseButtonDown()) != (isMouseOver (true) || slider.isMouseButtonDown()))
+        repaint();
+
     auto text = param->getCurrentValueAsStringWithLabel();
     const int newMacro = rack != nullptr ? racks::getMacroFor (*rack, *param) : -1;
 
@@ -315,6 +335,7 @@ void ParameterControl::refresh()
     {
         slider.setTooltip (tip);
         slider.setColour (juce::Slider::rotarySliderFillColourId, macro >= 0 ? colours::accent : colour);
+        slider.setColour (juce::Slider::trackColourId, macro >= 0 ? colours::accent : colour);
     }
 
     repaint();
@@ -342,12 +363,26 @@ void ParameterControl::paint (juce::Graphics& g)
 
     auto r = getLocalBounds().withTrimmedTop (knobHeight());
 
-    g.setColour (macro >= 0 ? colours::accent : colours::textDim);
+    const bool isChoice = spec != nullptr && spec->kind == devices::ParameterSpec::Kind::choice;
+
+    if (nameOnly && hot && ! isChoice)
+    {
+        if (editor == nullptr)
+        {
+            g.setColour (colours::text);
+            g.setFont (fonts::mono (10.5f));
+            drawValue (g);
+        }
+
+        return;
+    }
+
+    g.setColour (macro >= 0 ? colours::accent : nameOnly ? colours::text : colours::textDim);
     g.setFont (fonts::ui (large ? 13.0f : 11.0f));
     g.drawFittedText (title.isNotEmpty() ? title : large ? param->getParameterName() : param->getParameterShortName (10), r.removeFromTop (lineHeight()), juce::Justification::centred, 1, 0.72f);
 
     // Una scelta mostra gia' il valore sul pulsante
-    if (editor == nullptr && ! (spec != nullptr && spec->kind == devices::ParameterSpec::Kind::choice))
+    if (editor == nullptr && ! nameOnly && ! isChoice)
     {
         g.setColour (colours::textMid);
         g.setFont (fonts::mono (large ? 12.0f : 10.5f));
@@ -358,7 +393,7 @@ void ParameterControl::paint (juce::Graphics& g)
 void ParameterControl::resized()
 {
     auto top = getLocalBounds().removeFromTop (knobHeight());
-    slider.setBounds (top.withSizeKeepingCentre (knobHeight(), knobHeight()));
+    slider.setBounds (slider.isVertical() ? top.withSizeKeepingCentre (juce::jmin (26, getWidth()), top.getHeight()) : top.withSizeKeepingCentre (knobHeight(), knobHeight()));
 
     if (button != nullptr)
         button->setBounds (top.withSizeKeepingCentre (spec->kind == devices::ParameterSpec::Kind::toggle ? 34 : getWidth() - 2, large ? 30 : 24));

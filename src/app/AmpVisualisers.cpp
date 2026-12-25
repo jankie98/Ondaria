@@ -282,56 +282,6 @@ private:
 };
 
 //==============================================================================
-/** Delay stereo: le ripetizioni nel tempo, sopra il lato sinistro e sotto il destro. */
-class EchoVisualiser final : public DeviceVisualiser
-{
-public:
-    EchoVisualiser (devices::EchoDevice& d, juce::Colour c) : DeviceVisualiser (c), device (d) {}
-
-    void refresh() override
-    {
-        if (watch.changed (device))
-            repaint();
-    }
-
-    void paint (juce::Graphics& g) override
-    {
-        paintBackground (g);
-        auto r = plotArea().reduced (2.0f);
-        const float time = device.time.getCurrentValue(), feedback = device.feedback.getCurrentValue() / 100.0f;
-        const float seconds = juce::jmax (2000.0f, time * 3.0f);
-        float level = device.mix.getCurrentValue() / 100.0f;
-
-        dots::Grid grid (g, r, display::pitch);
-        const int middle = grid.rows / 2;
-
-        const auto bar = [&] (float ms, float height, bool up, bool down, juce::Colour c)
-        {
-            const int column = juce::roundToInt (ms / seconds * (float) (grid.columns - 2)), lit = juce::roundToInt (height * (float) middle);
-            grid.add (column, up ? middle - lit : middle, 2, (up ? lit : 0) + (down ? lit : 0) + 1);
-            grid.fill (c);
-        };
-
-        bar (0.0f, 1.0f, true, true, display::dim());
-
-        for (int i = 1; i <= 60 && time * (float) i < seconds && level > 0.01f; ++i)
-        {
-            const bool bounce = device.pingPong.isOn();
-            bar (time * (float) i, level, ! bounce || i % 2 == 1, ! bounce || i % 2 == 0,
-                 colour.withAlpha (juce::jlimit (0.25f, 1.0f, 0.3f + level)));
-
-            // Col rimbalzo la ripetizione si abbassa solo tornando a sinistra
-            if (! bounce || i % 2 == 0)
-                level *= feedback;
-        }
-    }
-
-private:
-    devices::EchoDevice& device;
-    ParameterWatch watch;
-};
-
-//==============================================================================
 std::unique_ptr<DeviceVisualiser> createAmpVisualiser (te::Plugin& p, juce::Colour c)
 {
     if (auto overdrive = dynamic_cast<devices::OverdriveDevice*> (&p))
@@ -345,9 +295,6 @@ std::unique_ptr<DeviceVisualiser> createAmpVisualiser (te::Plugin& p, juce::Colo
 
     if (auto cabinet = dynamic_cast<devices::CabinetDevice*> (&p))
         return std::make_unique<CabinetVisualiser> (*cabinet, c);
-
-    if (auto echo = dynamic_cast<devices::EchoDevice*> (&p))
-        return std::make_unique<EchoVisualiser> (*echo, c);
 
     return {};
 }

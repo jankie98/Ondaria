@@ -14,11 +14,11 @@ namespace sonora
 {
 
 /** Disegno dal vivo di un device integrato dentro la sua scheda: curva dell'EQ
-    e del filtro (con i punti da trascinare), curva del compressore, ripetizioni
-    del delay, coda del riverbero, LFO in movimento, inviluppo del synth.
+    e del filtro (con i punti da trascinare), curva del compressore, inviluppo del
+    synth. Chi non ha una curva vera mostra solo un valore: tempo del delay, stanza, velocita'.
 
     Sta su un display, scuro in tutti i temi: si disegna con display::..., non con i colori
-    dell'interfaccia. Le curve sono a puntini; i punti da trascinare e il testo restano pieni.
+    dell'interfaccia.
 */
 class DeviceVisualiser : public juce::Component,
                          public juce::SettableTooltipClient
@@ -67,7 +67,6 @@ namespace display
     inline juce::Colour warning()       { return theme::lit (colours::warning); }
     inline juce::Colour alarm()         { return theme::lit (colours::record); }
 
-    constexpr float pitch = 3.0f;       ///< passo dei puntini nelle curve
 }
 
 /** Il colore di una banda dell'EQ, da 0 (bassi) a 3 (alti): lo stesso sul punto e sulla sua manopola. */
@@ -76,7 +75,7 @@ juce::Colour getBandColour (int band);
 /** I disegni di gain, accordatore e noise gate (nullptr per gli altri device). */
 std::unique_ptr<DeviceVisualiser> createGuitarVisualiser (tracktion::Plugin&, juce::Colour);
 
-/** Lo stesso per overdrive, ampli, cabinet e delay stereo. */
+/** Lo stesso per overdrive, ampli e cabinet. */
 std::unique_ptr<DeviceVisualiser> createAmpVisualiser (tracktion::Plugin&, juce::Colour);
 
 } // namespace sonora
