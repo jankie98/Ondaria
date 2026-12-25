@@ -1598,18 +1598,20 @@ private:
 
         void paintEffect (juce::Graphics& g, bool on)
         {
-            // Simbolo su una piastrella del suo colore; escluso, resta solo il contorno
+            // Simbolo su una piastrella del suo colore; escluso, la piastrella si spegne ma il colore resta
             auto r = header;
             const auto tile = r.removeFromLeft (30).toFloat();
             const auto fill = theme::fill (effect.colour);
-            g.setColour (on ? fill : colours::textDim);
+            g.setColour (on ? fill : fill.withAlpha (0.16f));
+            g.fillRoundedRectangle (tile, 8.0f);
 
-            if (on)
-                g.fillRoundedRectangle (tile, 8.0f);
-            else
+            if (! on)
+            {
+                g.setColour (theme::line (effect.colour).withAlpha (0.7f));
                 g.drawRoundedRectangle (tile.reduced (0.75f), 8.0f, 1.5f);
+            }
 
-            icons::draw (g, effect.icon, tile.withSizeKeepingCentre (17.0f, 17.0f), on ? theme::textOn (effect.colour) : colours::textDim);
+            icons::draw (g, effect.icon, tile.withSizeKeepingCentre (17.0f, 17.0f), on ? theme::textOn (effect.colour) : theme::line (effect.colour));
 
             r = r.withTrimmedLeft (8).withTrimmedRight (18);
             g.setColour (on ? colours::text : colours::textMid);
@@ -1627,6 +1629,8 @@ private:
             if (! on)
             {
                 surface::stripes (g, area, 7.0f);
+                g.setColour (theme::fill (effect.colour).withAlpha (0.12f));
+                g.fillRoundedRectangle (area, 7.0f);
                 return;
             }
 
