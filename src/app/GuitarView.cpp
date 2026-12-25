@@ -59,6 +59,10 @@ namespace
 
         for (int db : { 0, -12, -24, -48 })
         {
+            // In poco spazio i segni si toccherebbero
+            if (db == -12 && meter.getHeight() < 80)
+                continue;
+
             const float y = (float) meter.getBottom() - (float) meter.getHeight() * ((float) db + 60.0f) / 66.0f;
             g.drawText (juce::String (db), juce::Rectangle<float> ((float) x, y - 6.0f, 26.0f, 12.0f), juce::Justification::centredLeft);
         }
@@ -285,7 +289,7 @@ private:
 };
 
 //==============================================================================
-/** Livello, ascolto e volume di quello che esce. */
+/** Ascolto, livello e volume di quello che esce, disposti come nella colonna Ingresso. */
 class GuitarView::OutputColumn final : public juce::Component
 {
 public:
@@ -345,8 +349,6 @@ public:
 
         if (volume != nullptr)
             volume->refresh();
-
-        meter.refresh();
     }
 
     void setLatency (const juce::String& s)
@@ -359,28 +361,30 @@ public:
     {
         drawCard (g, getLocalBounds());
         drawColumnTitle (g, "Uscita", titleArea);
+        drawMeterScale (g, meter.getBounds(), meter.getRight() + 8);
         g.setFont (fonts::ui (11.0f));
         g.setColour (warning ? theme::readable (colours::warning) : colours::textMid);
-        g.drawFittedText (! hasInput ? juce::String ("Serve un ingresso audio")
-                          : warning  ? juce::String::fromUTF8 ("L'ampli non si sente: Ascolto \xc3\xa8 spento") : "Ritardo stimato " + latency,
-                          noteArea, juce::Justification::centredTop, 2, 1.0f);
+        g.drawFittedText (! hasInput ? juce::String ("Serve un ingresso")
+                          : warning  ? juce::String ("L'ampli non si sente") : "Ritardo " + latency,
+                          noteArea, juce::Justification::centred, 1, 0.9f);
     }
 
     void resized() override
     {
-        const bool low = getHeight() < 270;
-        auto r = getLocalBounds().reduced (10, low ? 8 : 12);
-        const int space = low ? 5 : 8;
+        // Le stesse misure dell'ingresso: pulsante, livello e manopola restano alla stessa altezza
+        auto r = getLocalBounds().reduced (10, 12);
         titleArea = r.removeFromTop (18);
-        r.removeFromTop (space);
-        meter.setBounds (r.removeFromTop (low ? 56 : 84));
-        r.removeFromTop (space);
-        listen.setBounds (r.removeFromTop (low ? 28 : 32));
-        r.removeFromTop (space - 1);
-        noteArea = r.removeFromTop (low && ! warning ? 14 : 28).expanded (6, 0);
+        r.removeFromTop (8);
+        listen.setBounds (r.removeFromTop (30));
+        r.removeFromTop (8);
+        const int knob = juce::jlimit (36, 52, (r.getHeight() - 32) / 3);
 
-        if (volume != nullptr)
-            volume->setBounds (r.removeFromBottom (juce::jmin (94, r.getHeight())));
+        if (auto area = r.removeFromBottom (32 + knob); volume != nullptr)
+            volume->setBounds (area.expanded (0, 3));   // la manopola grande come il trim
+
+        noteArea = r.removeFromBottom (20).expanded (6, 0);
+        r.removeFromBottom (2);
+        meter.setBounds (r.withSizeKeepingCentre (14, juce::jmin (r.getHeight(), 260)).translated (-15, 0));
     }
 
 private:
@@ -416,101 +420,9 @@ private:
         }
     };
 
-    /** Livello ad arco, da -40 a +3 dB, con il picco degli ultimi secondi in cifre. */
-    class Arc final : public juce::Component
-    {
-    public:
-        ~Arc() override         { setMeasurer (nullptr); }
-
-        void setMeasurer (te::LevelMeasurer* m)
-        {
-            if (measurer != nullptr)
-                measurer->removeClient (client);
-
-            measurer = m;
-
-            if (measurer != nullptr)
-                measurer->addClient (client);
-
-            level = peak = -100.0f;
-            repaint();
-        }
-
-        void refresh()
-        {
-            float now = -100.0f;
-
-            if (measurer != nullptr)
-                for (int c = 0; c < 2; ++c)
-                    now = juce::jmax (now, client.getAndClearAudioLevel (c).dB);
-
-            level = juce::jmax (now, level - 1.6f, -100.0f);
-            const auto time = juce::Time::getMillisecondCounter();
-
-            if (now >= peak || time - peakTime > 3000)
-            {
-                peak = juce::jmax (now, -100.0f);
-                peakTime = time;
-            }
-
-            const auto text = peak <= -60.0f ? juce::String ("--") : juce::String (peak, 1);
-
-            if (const int lit = columnsFor (level); std::exchange (shownLit, lit) != lit || text != shownText)
-            {
-                shownText = text;
-                repaint();
-            }
-        }
-
-        void paint (juce::Graphics& g) override
-        {
-            const auto r = getLocalBounds().toFloat();
-            surface::display (g, r, 8.0f);
-            const bool low = r.getHeight() < 76.0f;
-            const float radius = juce::jmin (r.getWidth() * 0.42f, r.getHeight() * (low ? 0.86f : 0.74f));
-            const juce::Point<float> centre (r.getCentreX(), r.getY() + 10.0f + radius);
-
-            for (int i = 0; i < columns; ++i)
-            {
-                const float db = first + (last - first) * (float) i / (float) (columns - 1);
-                const auto c = db > 0.0f ? colours::record : db > -12.0f ? colours::warning : colours::play;
-                g.setColour (i < shownLit ? theme::lit (c) : colours::dotOff.brighter (0.12f));
-                const float angle = juce::degreesToRadians (-78.0f + 156.0f * (float) i / (float) (columns - 1));
-
-                for (float inset : { 0.0f, 6.0f })
-                    g.fillEllipse (juce::Rectangle<float> (4.2f, 4.2f).withCentre (centre.getPointOnCircumference (radius - inset, angle)));
-            }
-
-            dots::text (g, shownText, r.withTrimmedTop (r.getHeight() * 0.5f).withTrimmedBottom (low ? 6.0f : 10.0f), 2.0f,
-                        peak > 0.0f ? theme::lit (colours::record) : colours::displayText, juce::Justification::centred, juce::Colour());
-
-            if (low)
-                return;
-
-            g.setColour (colours::displayDim);
-            g.setFont (fonts::mono (10.5f));
-            const auto labels = getLocalBounds().reduced (8, 4).removeFromBottom (13);
-            g.drawText (juce::String ((int) first), labels, juce::Justification::centredLeft);
-            g.drawText ("+" + juce::String ((int) last), labels, juce::Justification::centredRight);
-        }
-
-    private:
-        static constexpr int columns = 23;
-        static constexpr float first = -40.0f, last = 3.0f;
-
-        static int columnsFor (float db)    { return db < first ? 0 : juce::jlimit (0, columns, 1 + (int) ((db - first) / (last - first) * (float) (columns - 1))); }
-
-        te::LevelMeasurer* measurer = nullptr;
-        te::LevelMeasurer::Client client;
-        float level = -100.0f, peak = -100.0f;
-        juce::uint32 peakTime = 0;
-        int shownLit = 0;
-        juce::String shownText { "--" };
-    };
-
     GuitarView& view;
     ListenButton listen;
-    Arc meter;
+    LevelMeter meter;
     std::unique_ptr<ParameterControl> volume;
     juce::Rectangle<int> titleArea, noteArea;
     juce::String latency { "-" };
