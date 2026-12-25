@@ -156,6 +156,9 @@ public:
                                bool highlighted, bool down) override;
     juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override;
 
+    void drawTableHeaderBackground (juce::Graphics&, juce::TableHeaderComponent&) override;
+    void drawTableHeaderColumn (juce::Graphics&, juce::TableHeaderComponent&, const juce::String& name, int columnId,
+                                int width, int height, bool isMouseOver, bool isMouseDown, int columnFlags) override;
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
 
     void fillTextEditorBackground (juce::Graphics&, int width, int height, juce::TextEditor&) override;

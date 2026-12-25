@@ -1073,7 +1073,8 @@ private:
     void build()
     {
         const auto colour = view.track->getColour();
-        power.setActiveColour (colour);
+        power.setActiveColour (gear::amber);
+        power.setLed (true);
 
         if (guitar::getSource (*plugin).isValid())
         {
@@ -1089,15 +1090,14 @@ private:
         }
 
         std::vector<te::AutomatableParameter::Ptr> params;
-        const auto addControl = [&] (te::AutomatableParameter::Ptr p)
+        const auto add = [&] (std::unique_ptr<ParameterControl> c, te::AutomatableParameter::Ptr p)
         {
-            auto c = std::make_unique<ParameterControl> (p, te::RackType::Ptr());
-
             c->setLarge (true);
             params.push_back (p);
             addAndMakeVisible (*c);
             controls.push_back (std::move (c));
         };
+        const auto addControl = [&] (te::AutomatableParameter::Ptr p) { add (std::make_unique<ParameterControl> (p, te::RackType::Ptr()), p); };
 
         if (amp != nullptr)
             for (auto p : { &amp->gain, &amp->bass, &amp->mid, &amp->treble, &amp->presence, &amp->master })
@@ -1141,6 +1141,9 @@ private:
         for (auto p : plugin->getAutomatableParameters())
             if ((int) controls.size() < 16 && (picture == nullptr || p != &dynamic_cast<devices::CabinetDevice&> (*plugin).model))
                 addControl (p);     // il tipo di cassa si sceglie gia' con Cambia
+
+        for (auto& v : gear::plainValuesOf (*plugin))
+            add (std::make_unique<ParameterControl> (v), nullptr);
 
         paint();
     }
@@ -1329,7 +1332,7 @@ private:
 
             for (auto& control : effect.controls)
             {
-                auto c = std::make_unique<ParameterControl> (control.param, te::RackType::Ptr());
+                auto c = gear::makeControl (control);
                 c->setTitle (control.name);
                 c->setNameOnly (true);
                 c->setFader (effect.faders);

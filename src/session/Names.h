@@ -22,4 +22,8 @@ namespace sonora::names
 
     /** Il nome di un device da mostrare. */
     juce::String of (const tracktion::Plugin&);
+
+    /** Un nome letto male, con le lettere accentate spezzate in due (succede con alcuni
+        plugin LV2), torna com'era. Gli altri restano uguali. */
+    juce::String repaired (const juce::String&);
 }

@@ -20,6 +20,7 @@
 #include "AudioSettingsPanel.h"
 #include "PianoRoll.h"
 #include "PluginBrowserComponent.h"
+#include "PluginManagerPanel.h"
 #include "SessionView.h"
 #include "StatusBar.h"
 #include "TopBar.h"
@@ -112,6 +113,7 @@ private:
     void captureNow();
     void showExport();
     void showDiagnostics();
+    void showPluginManager();
     void updateDiagnostics();
 
     /** Sessioni di riferimento e prova di durata. */
@@ -160,6 +162,7 @@ private:
     tracktion::TimeRange enduranceOldLoop;
     DiagnosticsPanel diagnosticsPanel { monitor };
     AudioSettingsPanel audioSettings { engine };
+    std::unique_ptr<PluginManagerPanel> pluginManager;
 
     IconButton keyboardButton { "Tastiera MIDI su schermo", icons::keyboard() };
     FlatButton collapseButton { "Riduci", 12.0f };

@@ -8,10 +8,10 @@
 #include "Surface.h"
 #include "DeviceDrag.h"
 #include "Settings.h"
-#include "PluginManagerPanel.h"
 #include "devices/AmpDevices.h"
 #include "devices/NamDevice.h"
 #include "devices/GuitarDevices.h"
+#include "session/Names.h"
 
 namespace te = tracktion;
 
@@ -89,7 +89,7 @@ namespace
 
     juce::String makerOf (const juce::PluginDescription& d)
     {
-        const auto maker = d.manufacturerName.trim();
+        const auto maker = names::repaired (d.manufacturerName.trim());
         return maker.isEmpty() ? juce::String ("Produttore sconosciuto") : maker;
     }
 }
@@ -189,7 +189,7 @@ PluginBrowserComponent::PluginBrowserComponent (te::Engine& e) : engine (e)
     addChildComponent (preview);
 
     manageButton.setBaseColour (colours::panel);
-    manageButton.onClick = [this] { openPluginManager(); };
+    manageButton.onClick = [this] { if (onManagePlugins) onManagePlugins(); };
     addAndMakeVisible (manageButton);
 
     groupingButton.setBaseColour (colours::panel);
@@ -850,7 +850,7 @@ juce::String PluginBrowserComponent::getTooltipForRow (int row)
         return item.file.getFullPathName() + "\nTrascinalo su uno slot o nell'arrangement. Doppio clic per ascoltarlo";
 
     const auto& d = item.device;
-    return d.name + " - " + d.manufacturerName + " (" + d.pluginFormatName + ")\nDoppio clic per aggiungerlo alla traccia, o trascinalo dove vuoi";
+    return d.name + " - " + names::repaired (d.manufacturerName) + " (" + d.pluginFormatName + ")\nDoppio clic per aggiungerlo alla traccia, o trascinalo dove vuoi";
 }
 
 juce::var PluginBrowserComponent::getDragSourceDescription (const juce::SparseSet<int>& selected)
@@ -941,26 +941,6 @@ void PluginBrowserComponent::returnKeyPressed (int row)
         onPluginChosen (item.device);
         noteUsed (item.device);
     }
-}
-
-void PluginBrowserComponent::openPluginManager()
-{
-    auto& pm = engine.getPluginManager();
-    auto deadMansPedal = engine.getPropertyStorage().getAppPrefsFolder().getChildFile ("plugin-scan-in-corso.txt");
-
-    auto content = std::make_unique<PluginManagerPanel> (pm.pluginFormatManager, pm.knownPluginList, deadMansPedal);
-    content->setSize (760, 520);
-
-    juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (content.release());
-    options.dialogTitle = "Gestisci plugin";
-    options.dialogBackgroundColour = colours::background;
-    options.escapeKeyTriggersCloseButton = true;
-    options.useNativeTitleBar = true;
-    options.resizable = true;
-
-    managerWindow.reset (options.create());
-    managerWindow->setVisible (true);
 }
 
 } // namespace sonora

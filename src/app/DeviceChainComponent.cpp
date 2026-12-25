@@ -204,6 +204,12 @@ public:
             addAndMakeVisible (k);
         }
 
+        for (auto& v : gear::plainValuesOf (*plugin))
+        {
+            addAndMakeVisible (knobs.add (new ParameterControl (v)));
+            knobParams.push_back (nullptr);
+        }
+
         // Ogni manopola il suo colore, lo stesso che ha in Guitar Studio
         const auto knobColours = gear::coloursFor (*plugin, knobParams);
 
@@ -408,7 +414,7 @@ private:
 
     bool isShown (int knob) const
     {
-        return visualiser == nullptr || visualiser->showsControl (*knobParams[(size_t) knob]);
+        return visualiser == nullptr || knobParams[(size_t) knob] == nullptr || visualiser->showsControl (*knobParams[(size_t) knob]);
     }
 
     te::RackType::Ptr rack;

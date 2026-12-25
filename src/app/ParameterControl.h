@@ -41,6 +41,23 @@ private:
 };
 
 //==============================================================================
+/** Un valore di un device del motore che non e' un parametro automatizzabile (la velocita' del
+    phaser). Si regola con la stessa manopola, senza automazione ne' macro. */
+struct PlainValue
+{
+    juce::String name;
+    juce::CachedValue<float>* value = nullptr;      ///< vive quanto owner
+    tracktion::Plugin::Ptr owner;
+    juce::NormalisableRange<float> range;
+    float defaultValue = 0.0f;
+    juce::String unit;
+    float displayScale = 1.0f;                      ///< 100 per scrivere una frazione in percento
+    int decimals = 1;
+
+    juce::String text() const       { return juce::String (*value * displayScale, decimals); }
+};
+
+//==============================================================================
 /** Controllo di un parametro automatizzabile, uguale per i device di Ondaria, quelli del
     motore e i plugin esterni: nome, valore da scrivere con un clic, annulla.
 
@@ -52,6 +69,7 @@ class ParameterControl final : public juce::Component
 {
 public:
     ParameterControl (tracktion::AutomatableParameter::Ptr, tracktion::RackType::Ptr);
+    explicit ParameterControl (PlainValue);
     ~ParameterControl() override;
 
     void setColour (juce::Colour);
@@ -88,7 +106,11 @@ private:
     }
 
     juce::Rectangle<int> valueArea() const      { return { 0, knobHeight() + (nameOnly ? 0 : lineHeight()), getWidth(), lineHeight() }; }
+    void setUpSlider();
     void beginGesture (bool newUndoStep);
+    void moveTo (float proportion);
+    juce::String getParameterName() const       { return param != nullptr ? param->getParameterName() : plain.name; }
+    juce::String getValueText() const           { return param != nullptr ? param->getCurrentValueAsString() : plain.text(); }
     void endGesture();
     void change (float newValue);
     void resetToDefault();
@@ -98,7 +120,8 @@ private:
     bool canTypeValue() const;
     void drawValue (juce::Graphics&) const;
 
-    tracktion::AutomatableParameter::Ptr param;
+    tracktion::AutomatableParameter::Ptr param;     ///< nullptr: e' un PlainValue
+    PlainValue plain;
     const devices::ParameterSpec* spec = nullptr;   ///< nullptr: non e' un device di Ondaria
     tracktion::RackType::Ptr rack;
     juce::String title;
