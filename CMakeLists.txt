@@ -310,6 +310,8 @@ target_sources (Sonora PRIVATE
     src/app/SessionView.cpp
     src/app/SessionView.h
     src/app/SonoraBehaviour.h
+    src/app/SamplePreview.cpp
+    src/app/SamplePreview.h
     src/app/StatusBar.cpp
     src/app/StatusBar.h
     src/app/Surface.cpp

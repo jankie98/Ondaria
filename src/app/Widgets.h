@@ -101,6 +101,13 @@ namespace icons
 
     Icon command();                     ///< cursore di un terminale: la palette comandi
     Icon more();                        ///< tre puntini
+    Icon microphone();
+    Icon split();                       ///< onda tagliata in due
+    Icon duplicate();
+    Icon copy();
+    Icon paste();
+    Icon mute();                        ///< altoparlante barrato
+    Icon sidePanel();                   ///< finestra con la colonna a sinistra: la libreria
 
     /** Disegna un'icona nel rettangolo dato. */
     void draw (juce::Graphics&, const Icon&, juce::Rectangle<float>, juce::Colour);
@@ -236,12 +243,12 @@ public:
         riproduzione): lo dimentica senza toccarlo. */
     void forgetMeasurer()                       { measurer = nullptr; }
 
-    /** Una barra sola, per un ingresso mono. */
+    /** Una barra sola: il canale piu' forte. */
     void setMono (bool b)                       { mono = b; repaint(); }
     void setHorizontal (bool b)                 { horizontal = b; repaint(); }
 
     /** Il livello mostrato adesso, il piu' alto dei canali. */
-    float getLevelDb() const                    { return juce::jmax (levels[0], mono ? -100.0f : levels[1]); }
+    float getLevelDb() const                    { return juce::jmax (levels[0], levels[1]); }
 
     void paint (juce::Graphics&) override;
 

@@ -126,6 +126,9 @@ private:
     juce::Array<tracktion::Clip*> editableClips();
     void splitAt (const juce::Array<tracktion::Clip*>&, tracktion::BeatPosition);
     void updateCommandBar();
+    void showCommandMenu();
+    void updateMeters();
+    juce::Array<tracktion::Clip*> clipsAtPlayhead();     ///< sulla traccia scelta, quando non c'e' una selezione
     void say (const juce::String&);
 
     void timerCallback() override;
@@ -185,7 +188,7 @@ private:
     /** Le parti di un'intestazione: nome in alto, controlli in basso. */
     struct HeaderParts
     {
-        juce::Rectangle<int> all, name, automation, mute, solo, arm, volume, db;
+        juce::Rectangle<int> all, tile, name, automation, mute, solo, arm, volume, meter, db;
     };
 
     HeaderParts headerParts (int laneIndex) const;
@@ -233,6 +236,17 @@ private:
     FlatButton backButton { "Torna all'arrangement", 12.0f }, snapButton { "Griglia: auto", 12.0f },
                fitButton { "Adatta", 12.0f }, addTrackButton { "+ Traccia", 12.0f };
     std::vector<std::unique_ptr<CommandButton>> commandButtons;
+    IconButton moreButton { "Altri comandi", icons::more() };
+
+    /** Livelli nelle intestazioni. Il contenitore li taglia dove finiscono le corsie. */
+    struct HeaderMeter
+    {
+        juce::ReferenceCountedObjectPtr<tracktion::LevelMeterPlugin> plugin;
+        LevelMeter meter;
+    };
+
+    juce::Component meterArea;
+    std::map<tracktion::EditItemID, std::unique_ptr<HeaderMeter>> meters;
     juce::Rectangle<int> commandLabel;
     juce::String commandText;
 };
