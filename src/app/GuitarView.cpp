@@ -1361,6 +1361,7 @@ GuitarView::GuitarView (te::Engine& e)
     setup.onPlay = [this] (const GuitarPreferences& p) { play (p); };
     setup.onShowAudioSettings = [this] { if (onShowAudioSettings) onShowAudioSettings(); };
     recordBar.onStatus = [this] (const juce::String& s) { notice (s); };
+    recordBar.onProblem = [this] (const juce::String& s) { notice (s); problem (s); };
 
     for (auto c : std::initializer_list<juce::Component*> { &browser, &previousButton, &nextButton, &saveButton, &compactButton, &liveButton, title.get(), tuner.get(),
                                                             input.get(), output.get(), panel.get(), chain.get(), &recordBar })
@@ -1623,6 +1624,12 @@ void GuitarView::status (const juce::String& s)
         onStatus (s);
 }
 
+void GuitarView::problem (const juce::String& s)
+{
+    if (onProblem)
+        onProblem (s);
+}
+
 void GuitarView::notice (const juce::String& s)
 {
     status (s);
@@ -1863,7 +1870,7 @@ void GuitarView::chooseCabinet (const juce::File& file)
     const auto r = guitar::useCabinetFile (*track, file, &module);
 
     if (r.failed())
-        return status (r.getErrorMessage());
+        return problem (r.getErrorMessage());
 
     chain->refresh();
     select (module.get());
@@ -1880,7 +1887,7 @@ void GuitarView::chooseModel (const juce::File& file)
     const auto r = guitar::useNamModel (*track, file, &module);
 
     if (r.failed())
-        return status (r.getErrorMessage());
+        return problem (r.getErrorMessage());
 
     chain->refresh();
     select (module.get());

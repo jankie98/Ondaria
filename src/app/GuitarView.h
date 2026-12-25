@@ -33,6 +33,9 @@ public:
     void setRecorder (recording::Recorder*);
 
     std::function<void (const juce::String&)> onStatus;
+    std::function<void (const juce::String&)> onProblem;    ///< resta scritto finche' non lo si chiude
+
+    void focusSearch()                          { browser.focusSearch(); }
     std::function<void()> onShowAudioSettings;
 
     /** Registra la chitarra o ferma la presa. False se la chitarra non e' ancora pronta. */
@@ -102,6 +105,7 @@ private:
     void addModule (const juce::String& type);
     void select (tracktion::Plugin*);
     void status (const juce::String&);
+    void problem (const juce::String&);
 
     /** Come status, ma si legge anche in modalita' live e nella finestra compatta. */
     void notice (const juce::String&);

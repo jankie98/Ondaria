@@ -157,6 +157,7 @@ set (SONORA_SESSION_SOURCES
     src/session/NamLibrary.h
     src/session/PluginInstall.cpp
     src/session/PluginInstall.h
+    src/session/TapTempo.h
     src/session/Tone3000.cpp
     src/session/Tone3000.h
     src/session/Presets.cpp
@@ -309,6 +310,8 @@ target_sources (Sonora PRIVATE
     src/app/SessionView.cpp
     src/app/SessionView.h
     src/app/SonoraBehaviour.h
+    src/app/StatusBar.cpp
+    src/app/StatusBar.h
     src/app/Surface.cpp
     src/app/Surface.h
     src/app/Theme.cpp

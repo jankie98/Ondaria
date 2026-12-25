@@ -21,6 +21,7 @@
 #include "PianoRoll.h"
 #include "PluginBrowserComponent.h"
 #include "SessionView.h"
+#include "StatusBar.h"
 #include "TopBar.h"
 #include "host/SandboxedPlugin.h"
 #include "session/Automation.h"
@@ -118,6 +119,11 @@ private:
     endurance::Sample takeSample() const;
     void status (const juce::String&);
 
+    /** Come status, ma resta scritto finche' non lo si chiude. */
+    void problem (const juce::String&);
+    void focusSearch();
+    juce::String recordTarget() const;
+
     tracktion::Engine& engine;
     std::unique_ptr<capture::Capturer> capturer;      // ascolta sempre, anche cambiando progetto
     std::unique_ptr<tracktion::Edit> edit;
@@ -127,6 +133,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
 
     TopBar topBar;
+    StatusBar statusBar;
     PluginBrowserComponent browser;
     SessionView sessionView;
     ArrangementView arrangement;
@@ -156,9 +163,7 @@ private:
     juce::MidiKeyboardState keyboardState;
     juce::MidiKeyboardComponent keyboard { keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard };
 
-    juce::String statusText, hintText;
     juce::TooltipWindow tooltipWindow { this, 700 };
-    juce::uint32 statusTime = 0;
     bool asking = false;
     TopBar::View view = TopBar::View::session;
 

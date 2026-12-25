@@ -195,7 +195,7 @@ public:
             return "Registrazione in corso: clic sul cerchio per fermarla a tempo";
 
         if (slot->getClip() != nullptr)
-            return inLaunch ? "Lancia la clip (Invio)"
+            return inLaunch ? "Lancia la clip (Invio)" + dot + "Maiusc+Invio lancia tutta la scena"
                             : "Clip: doppio clic per lanciarla" + dot + "le note sono nel pannello sotto" + dot
                                 + "Canc elimina" + dot + "clic destro per il menu";
 
@@ -363,33 +363,7 @@ public:
         }
 
         if (e.x < launchZone)
-        {
-            auto rec = view.recorder;
-
-            if (freeze::isFrozen (track))
-            {
-                view.status (freezeui::frozenNotice (track));
-            }
-            else if (auto clip = slot->getClip())
-            {
-                session::launchClip (*clip);
-            }
-            else if (rec != nullptr && rec->getSlotRecordState (*slot) == recording::Recorder::SlotRecordState::recording)
-            {
-                rec->stopSlotRecording (*slot);
-            }
-            else if (rec != nullptr && rec->canRecordInto (*slot))
-            {
-                if (auto res = rec->startSlotRecording (*slot); res.failed())
-                    view.status (res.getErrorMessage());
-                else
-                    view.status ("Registrazione su " + track.getName() + ": clicca di nuovo per fermarla a tempo");
-            }
-            else
-            {
-                session::stopTrack (track);
-            }
-        }
+            view.triggerSlot (track, *slot);
     }
 
     void mouseMove (const juce::MouseEvent&) override   { repaint(); }
@@ -1393,6 +1367,26 @@ te::ClipSlot* SessionView::getSelectedSlot() const
     return nullptr;
 }
 
+void SessionView::triggerSlot (te::AudioTrack& track, te::ClipSlot& slot)
+{
+    if (freeze::isFrozen (track))
+        return status (freezeui::frozenNotice (track));
+
+    if (auto clip = slot.getClip())
+        return session::launchClip (*clip);
+
+    if (recorder != nullptr && recorder->getSlotRecordState (slot) == recording::Recorder::SlotRecordState::recording)
+        return recorder->stopSlotRecording (slot);
+
+    if (recorder == nullptr || ! recorder->canRecordInto (slot))
+        return session::stopTrack (track);
+
+    if (auto res = recorder->startSlotRecording (slot); res.failed() && onProblem != nullptr)
+        onProblem (res.getErrorMessage());
+    else
+        status ("Registrazione su " + track.getName() + ": premi di nuovo per fermarla a tempo");
+}
+
 void SessionView::status (const juce::String& s)
 {
     if (onStatus)
@@ -1561,15 +1555,12 @@ bool SessionView::keyPressed (const juce::KeyPress& key)
     const int trackIndex = tracks.indexOf (getSelectedTrack());
     const int numScenes = edit->getSceneList().getNumScenes();
 
-    if (key == juce::KeyPress::returnKey)
+    if (key.isKeyCode (juce::KeyPress::returnKey))
     {
-        if (auto slot = getSelectedSlot())
-        {
-            if (auto clip = slot->getClip())
-                session::launchClip (*clip);
-            else
-                session::launchScene (*edit, selectedScene);
-        }
+        if (key.getModifiers().isShiftDown())
+            session::launchScene (*edit, selectedScene);
+        else if (auto slot = getSelectedSlot())
+            triggerSlot (*getSelectedTrack(), *slot);
 
         return true;
     }

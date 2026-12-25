@@ -24,7 +24,8 @@ namespace sonora
     - Trascina un file audio o MIDI su uno slot per creare una clip.
     - Trascina un device su una traccia per aggiungerlo, o accanto alle tracce per farne una.
     - "+ Ritorno" crea un effetto condiviso: ogni traccia ha la sua mandata nel mixer.
-    - Invio lancia la clip selezionata, Canc la elimina, frecce per muoversi.
+    - Invio fa quello che fa il pulsante dello slot scelto: lancia, registra o ferma.
+      Maiusc+Invio lancia tutta la scena, Canc elimina la clip, frecce per muoversi.
 */
 class SessionView final : public juce::Component,
                           private juce::Timer,
@@ -53,6 +54,7 @@ public:
 
     /** Messaggi brevi per la barra di stato. */
     std::function<void (const juce::String&)> onStatus;
+    std::function<void (const juce::String&)> onProblem;    ///< resta scritto finche' non lo si chiude
     std::function<void()> onManageInputs;       ///< dal menu Ingresso di una traccia
 
     void paint (juce::Graphics&) override;
@@ -68,6 +70,9 @@ private:
     void timerCallback() override;
     void rebuildIfNeeded (bool force = false);
     tracktion::ClipSlot* getSelectedSlot() const;
+
+    /** Il pulsante a sinistra di uno slot: lancia la clip, registra o ferma la traccia. */
+    void triggerSlot (tracktion::AudioTrack&, tracktion::ClipSlot&);
     void status (const juce::String&);
 
     tracktion::Edit* edit = nullptr;

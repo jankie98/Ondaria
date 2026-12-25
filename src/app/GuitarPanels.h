@@ -149,7 +149,7 @@ public:
     /** Avvia o ferma la presa. */
     void toggle();
 
-    std::function<void (const juce::String&)> onStatus;
+    std::function<void (const juce::String&)> onStatus, onProblem;
 
     void paint (juce::Graphics&) override;
     void resized() override;
