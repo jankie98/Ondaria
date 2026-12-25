@@ -67,6 +67,16 @@ struct NamesTests final : public juce::UnitTest
             expect (italian.contains ("Compressore") && italian.contains ("Soglia") && italian.contains ("Filtro") && italian.contains ("EQ"));
         }
 
+        beginTest ("Accenti letti male");
+        {
+            const auto right = juce::String::fromUTF8 ("R\xc3\xa0""fols");
+            const juce::juce_wchar broken[] { 'R', 0xc3, 0xa0, 'f', 'o', 'l', 's', 0 };
+            expectEquals (sonora::names::repaired (juce::String (juce::CharPointer_UTF32 (broken))), right);
+            expectEquals (sonora::names::repaired (right), right, "quelli giusti non cambiano");
+            expectEquals (sonora::names::repaired ("Tracktion"), juce::String ("Tracktion"));
+            expectEquals (sonora::names::repaired ({}), juce::String());
+        }
+
         beginTest ("Nelle automazioni");
         {
             sonora::chain::insert (track, edit->getPluginCache().createNewPlugin (te::CompressorPlugin::xmlTypeName, {}), {});

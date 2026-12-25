@@ -5,9 +5,89 @@
 */
 
 #include "PluginManagerPanel.h"
+#include "Animation.h"
+#include "Surface.h"
+#include "session/Names.h"
 
 namespace sonora
 {
+
+namespace
+{
+    constexpr int panelWidth = 820, panelHeight = 580, headerHeight = 66;
+}
+
+/** Le righe della lista, coi caratteri e i colori del resto di Ondaria. Le colonne hanno
+    i numeri della lista di JUCE. */
+class PluginManagerPanel::Rows final : public juce::TableListBoxModel
+{
+public:
+    enum Column { name = 1, format, category, maker, description };
+
+    Rows (juce::PluginListComponent& c, juce::KnownPluginList& k) : owner (c), known (k) {}
+
+    int getNumRows() override       { return known.getNumTypes() + known.getBlacklistedFiles().size(); }
+
+    void paintRowBackground (juce::Graphics& g, int row, int width, int height, bool selected) override
+    {
+        if (selected)
+        {
+            g.setColour (colours::selection);
+            g.fillRoundedRectangle (juce::Rectangle<int> (width, height).reduced (2, 1).toFloat(), 5.0f);
+        }
+        else if (row > 0)
+        {
+            g.setColour (colours::divider.withAlpha (0.5f));
+            g.fillRect (10, 0, width - 20, 1);
+        }
+    }
+
+    void paintCell (juce::Graphics& g, int row, int column, int width, int height, bool) override
+    {
+        const int numTypes = known.getNumTypes();
+        const bool excluded = row >= numTypes;
+        juce::String text;
+
+        if (excluded)
+            text = column == name ? juce::File::createFileWithoutCheckingPath (known.getBlacklistedFiles()[row - numTypes]).getFileName()
+                 : column == description ? juce::String ("Non si avvia: escluso") : juce::String();
+        else if (const auto d = known.getTypes()[row]; column == name)
+            text = names::repaired (d.name);
+        else if (column == format)
+            text = d.pluginFormatName;
+        else if (column == category)
+            text = d.category;
+        else if (column == maker)
+            text = names::repaired (d.manufacturerName);
+        else
+            text = d.descriptiveName != d.name && d.descriptiveName.isNotEmpty() ? names::repaired (d.descriptiveName) : d.version;
+
+        g.setColour (excluded ? theme::readable (colours::record) : column == name ? colours::text : colours::textMid);
+        g.setFont (column == format ? fonts::mono (11.0f) : fonts::ui (12.5f, column == name ? fonts::Weight::medium : fonts::Weight::regular));
+        g.drawText (text, juce::Rectangle<int> (width, height).withTrimmedLeft (10).withTrimmedRight (4), juce::Justification::centredLeft, true);
+    }
+
+    void cellClicked (int row, int, const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu())
+            owner.createMenuForRow (row).showMenuAsync (juce::PopupMenu::Options().withMousePosition().withDeletionCheck (owner));
+    }
+
+    void deleteKeyPressed (int) override        { owner.removeSelectedPlugins(); }
+
+    void sortOrderChanged (int column, bool forwards) override
+    {
+        using Known = juce::KnownPluginList;
+
+        if (column != description)
+            known.sort (column == name ? Known::sortAlphabetically : column == format ? Known::sortByFormat
+                        : column == category ? Known::sortByCategory : Known::sortByManufacturer, forwards);
+    }
+
+private:
+    juce::PluginListComponent& owner;
+    juce::KnownPluginList& known;
+};
 
 /** La lista di JUCE; i file trascinati sulla tabella vanno al pannello, che li copia e li analizza. */
 class PluginManagerPanel::List final : public juce::PluginListComponent
@@ -22,8 +102,20 @@ public:
         auto& header = getTableListBox().getHeader();
         const char* names[] { "Nome", "Formato", "Categoria", "Produttore", "Descrizione" };
 
+        const int widths[] { 220, 74, 140, 180, 150 };
+
         for (int i = 0; i < juce::numElementsInArray (names); ++i)
+        {
             header.setColumnName (header.getColumnIdOfIndex (i, false), names[i]);
+            header.setColumnWidth (header.getColumnIdOfIndex (i, false), widths[i]);
+        }
+
+        setTableModel (new Rows (*this, p.known));
+        auto& table = getTableListBox();
+        table.setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
+        table.setHeaderHeight (30);
+        table.setRowHeight (28);
+        header.setStretchToFitActive (true);
     }
 
 private:
@@ -104,6 +196,10 @@ PluginManagerPanel::PluginManagerPanel (juce::AudioPluginFormatManager& f, juce:
     for (auto* b : { &addButton, &searchButton, &moreButton })
         addAndMakeVisible (b);
 
+    closeButton.setIconColour (colours::textMid);
+    closeButton.onClick = [this] { dismiss(); };
+    addAndMakeVisible (closeButton);
+
     addAndMakeVisible (*list);
     addChildComponent (cancelButton);
     addChildComponent (progressBar);
@@ -130,24 +226,84 @@ PluginManagerPanel::~PluginManagerPanel()
     pool.removeAllJobs (true, -1);
 }
 
+void PluginManagerPanel::show()
+{
+    anim::fadeIn (*this, 120);
+    toFront (true);
+    grabKeyboardFocus();
+}
+
+void PluginManagerPanel::dismiss()
+{
+    setVisible (false);
+}
+
+bool PluginManagerPanel::isListScanning() const
+{
+    return list->isScanning();
+}
+
+juce::Rectangle<int> PluginManagerPanel::panelArea() const
+{
+    const auto r = getLocalBounds();
+    const int w = juce::jmin (panelWidth, r.getWidth() - 32), h = juce::jmin (panelHeight, r.getHeight() - 32);
+    return { r.getCentreX() - w / 2, juce::jmax (16, (r.getHeight() - h) / 3), w, h };
+}
+
 void PluginManagerPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (colours::background);
+    g.fillAll (juce::Colours::black.withAlpha (0.45f));
+
+    const auto area = panelArea();
+    juce::DropShadow (juce::Colours::black.withAlpha (0.5f), 28, { 0, 10 }).drawForRectangle (g, area);
+    g.setColour (colours::panelLight);
+    g.fillRoundedRectangle (area.toFloat(), 14.0f);
+
+    auto header = area.reduced (24, 0).removeFromTop (headerHeight).reduced (0, 14);
+    const int num = known.getNumTypes();
+    g.setColour (colours::text);
+    g.setFont (fonts::ui (16.0f, fonts::Weight::semibold));
+    g.drawText ("Gestisci plugin", header.removeFromTop (20), juce::Justification::centredLeft);
+    g.setColour (colours::textDim);
+    g.setFont (fonts::ui (12.0f));
+    g.drawText (num == 0 ? juce::String ("Nessun plugin nella lista") : juce::String (num) + " plugin nella lista", header, juce::Justification::bottomLeft, true);
+
+    surface::well (g, list->getBounds().expanded (4).toFloat(), 9.0f);
+
+    if (dragOver)
+        surface::ring (g, list->getBounds().expanded (4).toFloat(), 9.0f, colours::accent, 2.0f);
+}
+
+void PluginManagerPanel::mouseDown (const juce::MouseEvent& e)
+{
+    if (! panelArea().contains (e.getPosition()))
+        dismiss();
+}
+
+bool PluginManagerPanel::keyPressed (const juce::KeyPress& key)
+{
+    if (key == juce::KeyPress::escapeKey)
+        dismiss();
+
+    return true;   // il pannello e' modale: i tasti non passano sotto
 }
 
 void PluginManagerPanel::resized()
 {
-    auto r = getLocalBounds().reduced (12);
+    auto r = panelArea().reduced (24, 0);
+    closeButton.setBounds (panelArea().removeFromTop (headerHeight).removeFromRight (56).withSizeKeepingCentre (28, 28));
+    r.removeFromTop (headerHeight);
+    r.removeFromBottom (14);
     auto top = r.removeFromTop (30);
 
     addButton.setBounds (top.removeFromLeft (140));
     top.removeFromLeft (8);
     searchButton.setBounds (top.removeFromLeft (168));
     moreButton.setBounds (top.removeFromRight (80));
-    r.removeFromTop (10);
+    r.removeFromTop (14);
 
     auto bottom = r.removeFromBottom (62);
-    r.removeFromBottom (8);
+    r.removeFromBottom (12);
 
     if (job != nullptr)
     {
@@ -158,7 +314,7 @@ void PluginManagerPanel::resized()
     }
 
     status.setBounds (bottom);
-    list->setBounds (r);
+    list->setBounds (r.reduced (4));
 }
 
 void PluginManagerPanel::setStatus (const juce::String& text, juce::Colour c)
@@ -174,6 +330,7 @@ void PluginManagerPanel::setDragOver (bool over)
     {
         dragOver = over;
         list->setAlpha (over ? 0.4f : 1.0f);
+        repaint();
     }
 }
 
@@ -291,6 +448,11 @@ void PluginManagerPanel::showReport (const plugininstall::Report& report, bool s
         lines.add ("Nessun plugin nuovo.");
 
     lines.addArray (report.problems);
+    repaint();
+
+    if (! isVisible() && onStatus != nullptr)
+        onStatus (lines.joinIntoString (" "));
+
     setStatus (lines.joinIntoString ("\n"), report.problems.isEmpty() ? colours::text : colours::warning);
 }
 

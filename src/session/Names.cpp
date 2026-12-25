@@ -116,4 +116,26 @@ juce::String of (const te::Plugin& p)
     return p.getName();
 }
 
+juce::String repaired (const juce::String& s)
+{
+    // Ogni byte del testo UTF-8 e' diventato una lettera: rimessi insieme, si rileggono
+    juce::MemoryBlock bytes;
+    bool accents = false;
+
+    for (auto p = s.getCharPointer(); ! p.isEmpty();)
+    {
+        const auto c = p.getAndAdvance();
+
+        if (c > 0xff)
+            return s;
+
+        accents = accents || c > 0x7f;
+        const auto b = (char) (juce::uint8) c;
+        bytes.append (&b, 1);
+    }
+
+    const auto* data = static_cast<const char*> (bytes.getData());
+    return accents && juce::CharPointer_UTF8::isValidString (data, (int) bytes.getSize()) ? juce::String::fromUTF8 (data, (int) bytes.getSize()) : s;
+}
+
 } // namespace sonora::names

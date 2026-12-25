@@ -193,35 +193,56 @@ ParameterControl::ParameterControl (te::AutomatableParameter::Ptr p, te::RackTyp
     }
     else
     {
-        slider.onDragStart = [this] { beginGesture (true); };
-        slider.onDragEnd = [this] { endGesture(); };
-        slider.onWheel = [this] (double v)
-        {
-            // Una serie di scatti ravvicinati si annulla tutta insieme
-            const auto now = juce::Time::getMillisecondCounter();
-            beginGesture (now - std::exchange (lastWheel, now) > 700);
-            slider.setValue (v, juce::sendNotificationSync);
-            endGesture();
-        };
-        slider.onValueChange = [this] { param->setNormalisedParameter ((float) slider.getValue(), juce::sendNotification); };
-        slider.onReset = [this] { resetToDefault(); };
-        slider.isLocked = [this] { return macro >= 0; };
-        slider.onPopupMenu = [this] { showMenu(); };
-        addAndMakeVisible (slider);
+        setUpSlider();
         typeable = canTypeValue();
-
-        // Con valori sopra e sotto zero l'arco parte dal centro
-        if (spec != nullptr && spec->showPlus)
-            slider.getProperties().set (bipolarKnob, true);
-
-        if (defaultPosition.has_value())
-            slider.getProperties().set (knobDefault, *defaultPosition);
     }
 
     refresh();
 }
 
+ParameterControl::ParameterControl (PlainValue v) : plain (std::move (v))
+{
+    defaultPosition = plain.range.convertTo0to1 (plain.defaultValue);
+    typeable = true;
+    setUpSlider();
+    refresh();
+}
+
 ParameterControl::~ParameterControl() = default;
+
+void ParameterControl::setUpSlider()
+{
+    slider.onDragStart = [this] { beginGesture (true); };
+    slider.onDragEnd = [this] { endGesture(); };
+    slider.onWheel = [this] (double v)
+    {
+        // Una serie di scatti ravvicinati si annulla tutta insieme
+        const auto now = juce::Time::getMillisecondCounter();
+        beginGesture (now - std::exchange (lastWheel, now) > 700);
+        slider.setValue (v, juce::sendNotificationSync);
+        endGesture();
+    };
+    slider.onValueChange = [this] { moveTo ((float) slider.getValue()); };
+    slider.onReset = [this] { resetToDefault(); };
+    slider.isLocked = [this] { return macro >= 0; };
+    slider.onPopupMenu = [this] { showMenu(); };
+    addAndMakeVisible (slider);
+
+    // Con valori sopra e sotto zero l'arco parte dal centro
+    if (spec != nullptr && spec->showPlus)
+        slider.getProperties().set (bipolarKnob, true);
+
+    if (defaultPosition.has_value())
+        slider.getProperties().set (knobDefault, *defaultPosition);
+}
+
+void ParameterControl::moveTo (float proportion)
+{
+    if (param != nullptr)
+        param->setNormalisedParameter (proportion, juce::sendNotification);
+    else
+        *plain.value = plain.range.convertFrom0to1 (proportion);
+}
 
 void ParameterControl::setColour (juce::Colour c)
 {
@@ -257,7 +278,11 @@ void ParameterControl::setFader (bool b)
 void ParameterControl::beginGesture (bool newUndoStep)
 {
     if (newUndoStep)
-        param->getEdit().getUndoManager().beginNewTransaction (param->getParameterName());
+        (param != nullptr ? param->getEdit() : plain.owner->edit).getUndoManager().beginNewTransaction (getParameterName());
+
+    // Un valore semplice sta nello stato del device, che annulla da solo
+    if (param == nullptr)
+        return;
 
     valueBefore = param->getCurrentExplicitValue();
     param->parameterChangeGestureBegin();
@@ -265,6 +290,9 @@ void ParameterControl::beginGesture (bool newUndoStep)
 
 void ParameterControl::endGesture()
 {
+    if (param == nullptr)
+        return;
+
     param->parameterChangeGestureEnd();
     parameters::recordChange (*param, valueBefore);
 }
@@ -272,7 +300,12 @@ void ParameterControl::endGesture()
 void ParameterControl::change (float newValue)
 {
     beginGesture (true);
-    param->setParameter (param->snapToState (param->getValueRange().clipValue (newValue)), juce::sendNotification);
+
+    if (param != nullptr)
+        param->setParameter (param->snapToState (param->getValueRange().clipValue (newValue)), juce::sendNotification);
+    else
+        *plain.value = plain.range.getRange().clipValue (newValue);
+
     endGesture();
     refresh();
 }
@@ -282,7 +315,7 @@ void ParameterControl::resetToDefault()
     if (! defaultPosition.has_value() || macro >= 0)
         return;
 
-    change (param->valueRange.convertFrom0to1 (*defaultPosition));
+    change (param != nullptr ? param->valueRange.convertFrom0to1 (*defaultPosition) : plain.defaultValue);
     slider.setValue (*defaultPosition, juce::dontSendNotification);
 }
 
@@ -302,13 +335,14 @@ bool ParameterControl::canTypeValue() const
 void ParameterControl::refresh()
 {
     if (button == nullptr && ! slider.isMouseButtonDown())
-        slider.setValue (param->getCurrentNormalisedValue(), juce::dontSendNotification);
+        slider.setValue (param != nullptr ? param->getCurrentNormalisedValue()
+                                          : plain.range.convertTo0to1 (plain.range.getRange().clipValue (*plain.value)), juce::dontSendNotification);
 
     if (nameOnly && std::exchange (hot, isMouseOver (true) || slider.isMouseButtonDown()) != (isMouseOver (true) || slider.isMouseButtonDown()))
         repaint();
 
-    auto text = param->getCurrentValueAsStringWithLabel();
-    const int newMacro = rack != nullptr ? racks::getMacroFor (*rack, *param) : -1;
+    auto text = param != nullptr ? param->getCurrentValueAsStringWithLabel() : plain.text() + " " + plain.unit;
+    const int newMacro = rack != nullptr && param != nullptr ? racks::getMacroFor (*rack, *param) : -1;
 
     if (text == valueText && newMacro == macro)
         return;
@@ -316,7 +350,7 @@ void ParameterControl::refresh()
     valueText = text;
     macro = newMacro;
 
-    const auto name = param->getParameterName();
+    const auto name = getParameterName();
     auto tip = macro >= 0 ? name + ": la muove " + racks::getMacroName (*rack, macro) + " (clic destro per toglierla)"
                           : name + (button == nullptr ? ". Maiusc per regolare fine" + juce::String (defaultPosition ? ", doppio clic per il valore iniziale" : "")
                                                       : juce::String())
@@ -379,7 +413,7 @@ void ParameterControl::paint (juce::Graphics& g)
 
     g.setColour (macro >= 0 ? colours::accent : nameOnly ? colours::text : colours::textDim);
     g.setFont (fonts::ui (large ? 13.0f : 11.0f));
-    g.drawFittedText (title.isNotEmpty() ? title : large ? param->getParameterName() : param->getParameterShortName (10), r.removeFromTop (lineHeight()), juce::Justification::centred, 1, 0.72f);
+    g.drawFittedText (title.isNotEmpty() ? title : large || param == nullptr ? getParameterName() : param->getParameterShortName (10), r.removeFromTop (lineHeight()), juce::Justification::centred, 1, 0.72f);
 
     // Una scelta mostra gia' il valore sul pulsante
     if (editor == nullptr && ! nameOnly && ! isChoice)
@@ -423,7 +457,7 @@ void ParameterControl::editValue()
     editor->setJustification (juce::Justification::centred);
     editor->setIndents (2, 1);
     editor->setBorder ({});
-    editor->setText (param->getCurrentValueAsString(), false);
+    editor->setText (getValueText(), false);
     editor->selectAll();
 
     auto finish = [this] (bool apply)
@@ -438,8 +472,11 @@ void ParameterControl::editValue()
         // Solo se e' stato scritto qualcosa di diverso: rileggere il testo arrotonda il valore
         const auto text = old->getText().trim();
 
-        if (apply && text.containsAnyOf ("0123456789") && text != param->getCurrentValueAsString() && macro < 0)
-            change (param->stringToValue (text.replaceCharacter (',', '.')));
+        if (apply && text.containsAnyOf ("0123456789") && text != getValueText() && macro < 0)
+        {
+            const auto number = text.replaceCharacter (',', '.');
+            change (param != nullptr ? param->stringToValue (number) : number.getFloatValue() / plain.displayScale);
+        }
 
         old->setVisible (false);
         juce::MessageManager::callAsync ([old] {});
@@ -473,7 +510,7 @@ void ParameterControl::showChoices()
 
 void ParameterControl::showMenu()
 {
-    if (rack == nullptr)
+    if (rack == nullptr || param == nullptr)
         return;
 
     juce::PopupMenu m, assign;

@@ -45,7 +45,7 @@ namespace gear
     /** Un effetto della catena, con le manopole che contano: le altre si trovano aprendolo. */
     struct Effect : Look
     {
-        struct Control { tracktion::AutomatableParameter::Ptr param; juce::String name; juce::Colour colour; };
+        struct Control { tracktion::AutomatableParameter::Ptr param; juce::String name; juce::Colour colour; PlainValue plain; };
         std::vector<Control> controls;
         bool faders = false;                                    ///< cursori invece di manopole
         tracktion::AutomatableParameter::Ptr readout;           ///< il valore da leggere sul display
@@ -53,8 +53,14 @@ namespace gear
 
     Effect effectFor (tracktion::Plugin&);
 
+    /** Il controllo giusto per una manopola di un effetto. */
+    std::unique_ptr<ParameterControl> makeControl (const Effect::Control&);
+
+    /** Le manopole dei device del motore che non hanno parametri automatizzabili: il phaser. */
+    std::vector<PlainValue> plainValuesOf (tracktion::Plugin&);
+
     /** I colori per i controlli di un device, nello stesso ordine: quelli che stanno anche sul
-        pedale tengono il loro, e nessuno si ripete finche' ci sono tinte. */
+        pedale tengono il loro, e nessuno si ripete finche' ci sono tinte. Un PlainValue ha nullptr al suo posto. */
     std::vector<juce::Colour> coloursFor (tracktion::Plugin&, const std::vector<tracktion::AutomatableParameter::Ptr>&);
 
     /** Interruttore a pedale. */

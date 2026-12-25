@@ -55,7 +55,7 @@ public:
     /** Il brano aperto: l'ascolto dei campioni ne segue il tempo. */
     std::function<tracktion::Edit*()> getEdit;
     std::function<void (const juce::String&)> onProblem;
-    void openPluginManager();
+    std::function<void()> onManagePlugins;
 
     void resized() override;
     void paint (juce::Graphics&) override;
@@ -141,7 +141,6 @@ private:
     std::vector<Row> rows;
     juce::StringArray favourites, recents, closedGroups;
     int hoverRow = -1;
-    std::unique_ptr<juce::DialogWindow> managerWindow;
     std::unique_ptr<juce::FileChooser> chooser;
 };
 

@@ -106,6 +106,7 @@ MainComponent::MainComponent (te::Engine& e)
     topBar.isRecording = [this] { return recorder != nullptr && recorder->isRecording(); };
 
     browser.getEdit = [this] { return edit.get(); };
+    browser.onManagePlugins = [this] { showPluginManager(); };
     browser.onProblem = [this] (const juce::String& s) { problem (s); };
     browser.onOpenChanged = [this] (bool open) { setBrowserCollapsed (! open); };
     browser.onPluginChosen = [this] (const juce::PluginDescription& d) { insertDevice (d); };
@@ -677,6 +678,9 @@ void MainComponent::resized()
     exportPanel.setBounds (r);
     diagnosticsPanel.setBounds (r);
     audioSettings.setBounds (r);
+
+    if (pluginManager != nullptr)
+        pluginManager->setBounds (r);
 
     topBar.setBounds (r.removeFromTop (metrics::topBarHeight));
     statusBar.setBounds (r.removeFromBottom (statusBarHeight));
@@ -1301,7 +1305,7 @@ void MainComponent::showMainMenu()
     m.addItem ("Tema chiaro", true, theme::current() == theme::Kind::light, [this] { toggleTheme(); });
     m.addSubMenu ("Scala interfaccia", scaleMenu());
     m.addItem (juce::String::fromUTF8 ("Modalit\xc3\xa0 performance (F11)"), true, performance::enabled, [this] { togglePerformance(); });
-    m.addItem ("Gestisci e scansiona plugin...", [this] { browser.openPluginManager(); });
+    m.addItem ("Gestisci e scansiona plugin...", [this] { showPluginManager(); });
     m.addSubMenu ("Plugin in un processo separato", isolationMenu());
     m.addSeparator();
     m.addItem ("Esci", [] { juce::JUCEApplication::getInstance()->systemRequestedQuit(); });
@@ -1436,7 +1440,7 @@ void MainComponent::showCommandPalette()
     if (browser.isVisible())
         add (browserCollapsed ? "Apri la libreria" : "Chiudi la libreria", "Ctrl+B", [this] { setBrowserCollapsed (! browserCollapsed); });
 
-    add ("Gestisci e scansiona plugin", {}, [this] { browser.openPluginManager(); });
+    add ("Gestisci e scansiona plugin", {}, [this] { showPluginManager(); });
     add ("Cerca nella libreria, o tra i preset in Guitar Studio", "Ctrl+F", [this] { focusSearch(); });
     add ("Raggruppa i device in un rack", "Ctrl+G", [this] { setDetail (Detail::devices); deviceChain.groupSelection(); });
     add ("Separa il rack", "Ctrl+Maiusc+G", [this] { setDetail (Detail::devices); deviceChain.ungroupSelection(); });
@@ -1675,6 +1679,22 @@ void MainComponent::updateEnduranceTest()
         if (choice == 0)
             juce::SystemClipboard::copyTextToClipboard (report);
     });
+}
+
+void MainComponent::showPluginManager()
+{
+    // Si rifa' ogni volta, coi colori del tema: resta solo quello che sta ancora lavorando
+    if (pluginManager == nullptr || ! pluginManager->isWorking())
+    {
+        auto& pm = engine.getPluginManager();
+        pluginManager = std::make_unique<PluginManagerPanel> (pm.pluginFormatManager, pm.knownPluginList,
+                                                              engine.getPropertyStorage().getAppPrefsFolder().getChildFile ("plugin-scan-in-corso.txt"));
+        pluginManager->onStatus = [this] (const juce::String& s) { status (s); };
+        addChildComponent (*pluginManager);
+        pluginManager->setBounds (getLocalBounds());
+    }
+
+    pluginManager->show();
 }
 
 void MainComponent::showAudioSettings (AudioSettingsPanel::Page page)

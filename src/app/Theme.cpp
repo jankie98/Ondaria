@@ -316,6 +316,35 @@ juce::Font SonoraLookAndFeel::getTextButtonFont (juce::TextButton&, int buttonHe
     return fonts::ui (juce::jmin (13.0f, (float) buttonHeight * 0.5f), fonts::Weight::medium);
 }
 
+void SonoraLookAndFeel::drawTableHeaderBackground (juce::Graphics& g, juce::TableHeaderComponent& header)
+{
+    g.setColour (header.findColour (juce::TableHeaderComponent::outlineColourId));
+    g.fillRect (header.getLocalBounds().removeFromBottom (1));
+}
+
+void SonoraLookAndFeel::drawTableHeaderColumn (juce::Graphics& g, juce::TableHeaderComponent& header, const juce::String& name, int,
+                                               int width, int height, bool isMouseOver, bool, int columnFlags)
+{
+    using Header = juce::TableHeaderComponent;
+    const bool sorted = (columnFlags & (Header::sortedForwards | Header::sortedBackwards)) != 0;
+    const auto font = fonts::ui (12.0f, sorted ? fonts::Weight::semibold : fonts::Weight::regular);
+    auto r = juce::Rectangle<int> (width, height).withTrimmedLeft (10);
+    g.setColour (sorted || isMouseOver ? colours::text : header.findColour (Header::textColourId));
+    g.setFont (font);
+    g.drawText (name, r, juce::Justification::centredLeft, true);
+
+    if (sorted)
+    {
+        const float x = (float) r.getX() + juce::GlyphArrangement::getStringWidth (font, name) + 11.0f, y = (float) height * 0.5f;
+        const float d = (columnFlags & Header::sortedForwards) != 0 ? 1.0f : -1.0f;
+        juce::Path arrow;
+        arrow.startNewSubPath (x - 3.5f, y - 1.75f * d);
+        arrow.lineTo (x, y + 1.75f * d);
+        arrow.lineTo (x + 3.5f, y - 1.75f * d);
+        g.strokePath (arrow, juce::PathStrokeType (1.4f));
+    }
+}
+
 void SonoraLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool highlighted, bool)
 {
     auto r = b.getLocalBounds().toFloat();

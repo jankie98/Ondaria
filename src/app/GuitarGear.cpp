@@ -304,8 +304,13 @@ gear::Effect gear::effectFor (te::Plugin& p)
     const auto first = juce::Colour (k != nullptr ? k->firstKnob : yellow);
     const auto add = [&] (te::AutomatableParameter::Ptr param, const juce::String& name)
     {
-        e.controls.push_back ({ param, name, knobColour (first, (int) e.controls.size()) });
+        e.controls.push_back ({ param, name, knobColour (first, (int) e.controls.size()), {} });
     };
+
+    // Sul pedale le prime due, coi nomi corti: le altre si trovano aprendolo
+    for (auto& v : plainValuesOf (p))
+        if (e.controls.size() < 2)
+            e.controls.push_back ({ nullptr, e.controls.empty() ? juce::String ("Ritmo") : v.name, knobColour (first, (int) e.controls.size()), v });
 
     if (k == nullptr)
     {
@@ -336,16 +341,43 @@ gear::Effect gear::effectFor (te::Plugin& p)
     return e;
 }
 
+std::unique_ptr<ParameterControl> gear::makeControl (const Effect::Control& c)
+{
+    return c.param != nullptr ? std::make_unique<ParameterControl> (c.param, te::RackType::Ptr()) : std::make_unique<ParameterControl> (c.plain);
+}
+
+std::vector<PlainValue> gear::plainValuesOf (te::Plugin& p)
+{
+    if (auto phaser = dynamic_cast<te::PhaserPlugin*> (&p))
+    {
+        juce::NormalisableRange<float> speed (0.05f, 5.0f);
+        speed.setSkewForCentre (0.6f);
+
+        // Sotto un'ottava il filtro non si muove; con una risonanza del 100% fischierebbe da solo
+        return { { juce::String::fromUTF8 ("Velocit\xc3\xa0"), &phaser->rate, &p, speed, 0.4f, "Hz", 1.0f, 2 },
+                 { juce::String::fromUTF8 ("Profondit\xc3\xa0"), &phaser->depth, &p, { 1.0f, 8.0f }, 5.0f, "ott", 1.0f, 1 },
+                 { "Risonanza", &phaser->feedbackGain, &p, { 0.0f, 0.95f }, 0.7f, "%", 100.0f, 0 } };
+    }
+
+    return {};
+}
+
 std::vector<juce::Colour> gear::coloursFor (te::Plugin& p, const std::vector<te::AutomatableParameter::Ptr>& params)
 {
     const auto known = effectFor (p).controls;
     const auto k = findKnown (p.getPluginType());
     const auto first = juce::Colour (k != nullptr ? k->firstKnob : yellow);
-    int next = (int) known.size();
+    int next = (int) known.size(), plain = 0;
     std::vector<juce::Colour> result;
 
     for (auto& param : params)
     {
+        if (param == nullptr)
+        {
+            result.push_back (knobColour (first, plain++));
+            continue;
+        }
+
         const auto it = std::find_if (known.begin(), known.end(), [&param] (auto& c) { return c.param == param; });
         result.push_back (it != known.end() ? it->colour : knobColour (first, next++));
     }

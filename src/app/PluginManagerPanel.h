@@ -12,7 +12,7 @@
 namespace sonora
 {
 
-/** Finestra "Gestisci plugin": la lista dei plugin, con i pulsanti per aggiungerne da un file
+/** Pannello "Gestisci plugin", sopra la finestra come l'export e le impostazioni audio: la lista dei plugin, con i pulsanti per aggiungerne da un file
     o da una cartella (o trascinandoli qui) e per cercare quelli installati nel sistema.
 */
 class PluginManagerPanel final : public juce::Component,
@@ -26,8 +26,17 @@ public:
     /** Copia i plugin contenuti in questi file o cartelle e li analizza; chiede prima di sostituire. */
     void addFrom (const juce::Array<juce::File>&);
 
+    /** Chiuderlo non ferma una ricerca in corso: l'esito arriva nella barra di stato. */
+    void show();
+    void dismiss();
+    bool isWorking() const          { return job != nullptr || isListScanning(); }
+
+    std::function<void (const juce::String&)> onStatus;
+
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    bool keyPressed (const juce::KeyPress&) override;
 
     bool isInterestedInFileDrag (const juce::StringArray&) override     { return job == nullptr; }
     void fileDragEnter (const juce::StringArray&, int, int) override    { setDragOver (true); }
@@ -36,8 +45,11 @@ public:
 
 private:
     class List;
+    class Rows;
     class Job;
 
+    juce::Rectangle<int> panelArea() const;
+    bool isListScanning() const;
     void showAddMenu();
     void showMoreMenu();
     void choose (bool folder);
@@ -54,6 +66,7 @@ private:
     std::unique_ptr<List> list;
     FlatButton addButton { "Aggiungi plugin...", 12.5f }, searchButton { "Cerca plugin installati", 12.5f },
                moreButton { "Altro...", 12.5f }, cancelButton { "Annulla", 12.5f };
+    IconButton closeButton { "Chiudi", icons::close() };
     juce::TextEditor status;
     double progress = 0;
     juce::ProgressBar progressBar { progress };
