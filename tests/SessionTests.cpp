@@ -158,7 +158,15 @@ struct SessionTests final : public juce::UnitTest
             session::launchClip (*t2Clip);
 
             // Scena 0: t1 ha una clip, t2 no.
+            const auto before = session::getSceneState (*edit, 0);
+            expect (before.bars > 0 && ! before.playing && ! before.queued);
             session::launchScene (*edit, 0);
+
+            // Lanciata: in attesa o gia' in corso, e la scena vuota resta vuota
+            const auto after = session::getSceneState (*edit, 0);
+            expect (after.queued != after.playing && after.bars == before.bars);
+            expect (after.beatsToLaunch >= 0.0 && after.beatsToLaunch <= 64.0);
+            expectEquals (session::getSceneState (*edit, 5).bars, 0);
 
             const auto t1State = session::getSlotState (*session::getSlot (t1, 0));
             expect (t1State == SlotState::playQueued || t1State == SlotState::playing);

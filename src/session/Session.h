@@ -86,6 +86,20 @@ SlotState getSlotState (tracktion::ClipSlot&);
 /** Avanzamento (0..1) della clip in riproduzione, se sta suonando. */
 std::optional<float> getPlayProgress (tracktion::Clip&);
 
+/** Fra quanti beat parte la clip in attesa, se il motore ha gia' deciso quando. */
+std::optional<double> getBeatsToLaunch (tracktion::Clip&);
+
+/** Una scena vista tutta insieme: suona quando suonano tutte le sue clip. */
+struct SceneState
+{
+    bool playing = false, queued = false;
+    int bars = 0;                       ///< durata della clip piu' lunga, 0 se la scena e' vuota
+    int currentBar = 0;                 ///< da 1, mentre suona
+    double beatsToLaunch = 0.0;         ///< mentre aspetta
+};
+
+SceneState getSceneState (tracktion::Edit&, int sceneIndex);
+
 /** Il prossimo punto di quantizzazione del lancio, sia come beat monotono (per le
     clip) sia come tempo del progetto senza loop (per le registrazioni).
     Vuoto se il trasporto e' fermo. */

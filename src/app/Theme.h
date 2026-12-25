@@ -103,8 +103,9 @@ namespace performance
 {
     inline bool enabled = false;
 
-    inline int slotHeight()     { return enabled ? 44 : 28; }
-    inline int columnWidth()    { return enabled ? 168 : 132; }
+    inline int slotHeight()     { return enabled ? 44 : 34; }
+    inline int minColumnWidth() { return enabled ? 168 : 144; }
+    inline int maxColumnWidth() { return enabled ? 240 : 204; }
 }
 
 /** Misure ricorrenti, su una griglia da 4 px. */
@@ -113,7 +114,6 @@ namespace metrics
     inline constexpr int topBarHeight   = 62;
     inline constexpr int browserWidth   = 248;
     inline constexpr int detailHeight   = 244;
-    inline constexpr int slotHeight     = 28;
     inline constexpr int gap            = 4;
     inline constexpr float radius       = 6.0f;
 }

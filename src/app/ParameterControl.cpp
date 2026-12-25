@@ -44,7 +44,7 @@ void KnobSlider::mouseDown (const juce::MouseEvent& e)
     if (! ignoreDrag)
     {
         lastDrag = e.position;
-        dragValue = getValue();
+        dragValue = valueToProportionOfLength (getValue());
         juce::Slider::mouseDown (e);
     }
 }
@@ -58,7 +58,7 @@ void KnobSlider::mouseDrag (const juce::MouseEvent& e)
     const auto delta = e.position - lastDrag;
     lastDrag = e.position;
     dragValue = juce::jlimit (0.0, 1.0, dragValue + (delta.x - delta.y) * (e.mods.isShiftDown() ? 0.0004 : 0.004));
-    setValue (dragValue, juce::sendNotificationSync);
+    setValue (proportionOfLengthToValue (dragValue), juce::sendNotificationSync);
 }
 
 void KnobSlider::mouseUp (const juce::MouseEvent& e)
@@ -89,7 +89,7 @@ void KnobSlider::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
     // I touchpad mandano molti eventi piccoli: li si segue in proporzione
     const double amount = w.isSmooth ? w.deltaY * 10.0 * step : (w.deltaY > 0 ? step : -step);
 
-    const double next = juce::jlimit (0.0, 1.0, getValue() + amount);
+    const double next = proportionOfLengthToValue (juce::jlimit (0.0, 1.0, valueToProportionOfLength (getValue()) + amount));
 
     if (onWheel != nullptr)
         return onWheel (next);
