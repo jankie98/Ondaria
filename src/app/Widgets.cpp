@@ -391,6 +391,24 @@ namespace icons
         return { p, false };
     }
 
+    Icon command()
+    {
+        juce::Path p;
+        p.startNewSubPath (0.1f, 0.22f); p.lineTo (0.42f, 0.5f); p.lineTo (0.1f, 0.78f);
+        p.startNewSubPath (0.52f, 0.8f); p.lineTo (0.92f, 0.8f);
+        return { p, false };
+    }
+
+    Icon more()
+    {
+        juce::Path p;
+
+        for (float x : { 0.14f, 0.5f, 0.86f })
+            p.addEllipse (x - 0.1f, 0.4f, 0.2f, 0.2f);
+
+        return { p, true };
+    }
+
     Icon headphones()
     {
         juce::Path p;
@@ -534,17 +552,17 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 
     if (drawsBackground)
     {
-        surface::raised (g, r, metrics::radius, highlighted && isEnabled(), down);
+        surface::raised (g, r, radius, highlighted && isEnabled(), down);
     }
     else if ((highlighted || down) && isEnabled())
     {
         g.setColour (down ? colours::hover.brighter (0.08f) : colours::hover);
-        g.fillRoundedRectangle (r, metrics::radius);
+        g.fillRoundedRectangle (r, radius);
     }
 
     // Acceso: il contorno del suo colore, che si distingue anche senza vedere i colori
     if (getToggleState())
-        surface::ring (g, r.withTrimmedBottom (drawsBackground ? 1.5f : 0.0f), metrics::radius, active);
+        surface::ring (g, r.withTrimmedBottom (drawsBackground ? 1.5f : 0.0f), radius, active);
 
     const auto size = iconSize > 0.0f ? iconSize : juce::jmin (r.getWidth(), r.getHeight()) * 0.42f;
     auto colour = getToggleState() ? active : (highlighted ? colours::text : theme::follow (iconColour));
@@ -580,7 +598,7 @@ void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 
     // Il testo scuro sta bene sui colori chiari del tema scuro; altrove diventa bianco
     const auto active = onText == colours::ink ? theme::textOn (bg) : theme::follow (onText);
-    g.setColour (getToggleState() ? active : (highlighted ? colours::text : colours::textMid));
+    g.setColour (getToggleState() ? active : (highlighted && isEnabled() && offText != colours::displayText ? colours::text : theme::follow (offText)));
 
     if (! isEnabled())
         g.setColour (colours::textDim.withMultipliedAlpha (0.6f));
@@ -599,7 +617,7 @@ void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     const bool showText = iconSize + iconGap + textWidth <= r.getWidth() - 8.0f;
     auto content = r.withSizeKeepingCentre (showText ? iconSize + iconGap + textWidth : iconSize, r.getHeight());
     const auto colour = ! isEnabled() ? colours::textDim.withMultipliedAlpha (0.6f)
-                                      : getToggleState() ? active : (highlighted ? colours::text : colours::textMid);
+                                      : getToggleState() ? active : (highlighted && isEnabled() && offText != colours::displayText ? colours::text : theme::follow (offText));
     icons::draw (g, icon, content.removeFromLeft (iconSize).withSizeKeepingCentre (iconSize, iconSize), colour);
 
     if (showText)
@@ -654,7 +672,9 @@ void DragNumber::paint (juce::Graphics& g)
             g.fillRoundedRectangle (getLocalBounds().toFloat(), 4.0f);
         }
 
-        dots::text (g, number, getLocalBounds().toFloat(), 2.6f, displayColour, juce::Justification::centredRight);
+        const float width = (float) getWidth();
+        dots::text (g, number, getLocalBounds().toFloat(), dots::textWidth (number, 3.0f) <= width ? 2.6f : 2.0f,
+                    theme::lit (displayColour), juce::Justification::centredRight);
         return;
     }
 

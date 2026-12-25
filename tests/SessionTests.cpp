@@ -6,6 +6,7 @@
 #include <tracktion_engine/tracktion_engine.h>
 
 #include "session/Session.h"
+#include "session/TapTempo.h"
 
 namespace te = tracktion;
 using sonora::session::SlotState;
@@ -215,6 +216,21 @@ struct SessionTests final : public juce::UnitTest
         beginTest ("Ricerca per corrispondenza dei nomi di quantizzazione");
         {
             expectEquals (session::getQuantisationNames().size(), (int) te::LaunchQType::sixtyFourthD + 1);
+        }
+
+        beginTest ("Tempo battuto: serve il terzo colpo, una pausa fa ricominciare");
+        {
+            sonora::TapTempo taps;
+            expect (! taps.tap (10.0).has_value());
+            expect (! taps.tap (10.5).has_value());
+            expectEquals (taps.tap (11.0).value_or (0.0), 120.0);
+
+            // Un colpo un po' in ritardo sposta la media, non la sostituisce
+            expectEquals (taps.tap (11.53).value_or (0.0), 118.0);
+
+            expect (! taps.tap (20.0).has_value());
+            expect (! taps.tap (20.6).has_value());
+            expectEquals (taps.tap (21.2).value_or (0.0), 100.0);
         }
 
         file.deleteFile();

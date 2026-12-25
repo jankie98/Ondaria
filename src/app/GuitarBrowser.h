@@ -28,6 +28,8 @@ public:
     /** Rilegge suoni e preset dal disco e dalla catena. */
     void rebuild();
 
+    void focusSearch()          { search.grabKeyboardFocus(); }
+
     /** Dal timer della vista: segna il suono e i modelli in uso. */
     void refresh();
 

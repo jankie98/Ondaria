@@ -24,7 +24,7 @@ namespace sonora
 {
 
 static constexpr const char* keyboardDeviceName = "Tastiera Ondaria";
-static constexpr int statusBarHeight = 26;
+static constexpr int statusBarHeight = StatusBar::height;
 static constexpr int detailHeaderHeight = 40;
 static constexpr int handleSize = 7;            // presa dei bordi, a cavallo della linea
 static constexpr int detailNameWidth = 150;     // nome della traccia, prima delle schede
@@ -42,6 +42,7 @@ MainComponent::MainComponent (te::Engine& e)
     arrangement.onStatus = [this] (const juce::String& s) { status (s); };
 
     guitarView.onStatus = [this] (const juce::String& s) { status (s); };
+    guitarView.onProblem = [this] (const juce::String& s) { problem (s); };
     guitarView.onShowAudioSettings = [this] { showAudioSettings(); };
     guitarView.onTrackShown = [this] (te::AudioTrack* t) { sessionView.selectTrack (t); };
     guitarView.getDeviceLatencyMs = [this]
@@ -83,7 +84,8 @@ MainComponent::MainComponent (te::Engine& e)
     topBar.onViewChanged = [this] (TopBar::View v) { setView (v); };
     topBar.onShowMenu = [this] { showMainMenu(); };
     topBar.onShowCommandPalette = [this] { showCommandPalette(); };
-    topBar.onShowDiagnostics = [this] { showDiagnostics(); };
+    topBar.getRecordTarget = [this] { return recordTarget(); };
+    statusBar.onShowDiagnostics = [this] { showDiagnostics(); };
     topBar.onTogglePlay = [this] { togglePlay(); };
     topBar.onStop = [this] { stopTransport (true); };
     topBar.onRecord = [this] { toggleRecord(); };
@@ -111,6 +113,7 @@ MainComponent::MainComponent (te::Engine& e)
         repaint (0, getHeight() - getDetailHeight() - statusBarHeight, getWidth(), detailHeaderHeight);
     };
     sessionView.onStatus = [this] (const juce::String& s) { status (s); };
+    sessionView.onProblem = [this] (const juce::String& s) { problem (s); };
     sessionView.onClipSelected = [this] (te::Clip* c) { showClip (c); };
     arrangement.onClipSelected = [this] (te::Clip* c) { showClip (c); };
     arrangement.onClipOpened = [this] { openDetail (Detail::clip); };
@@ -164,7 +167,7 @@ MainComponent::MainComponent (te::Engine& e)
     keyboard.setColour (juce::MidiKeyboardComponent::shadowColourId, juce::Colours::transparentBlack);
     keyboardState.addListener (this);
 
-    for (auto* c : std::initializer_list<juce::Component*> { &topBar, &browser, &sessionView, &deviceChain,
+    for (auto* c : std::initializer_list<juce::Component*> { &topBar, &statusBar, &browser, &sessionView, &deviceChain,
                                                              &keyboardButton, &addDeviceButton, &collapseButton })
         addAndMakeVisible (c);
 
@@ -203,7 +206,7 @@ MainComponent::MainComponent (te::Engine& e)
         const auto error = restarter.restart (engine.getDeviceManager());
         audiocards::restoreChannels (engine);
         updateDiagnostics();
-        status (error.isEmpty() ? juce::String ("Scheda audio riaperta") : "La scheda audio non si riapre: " + error);
+        error.isEmpty() ? status ("Scheda audio riaperta") : problem ("La scheda audio non si riapre: " + error);
     };
 
     audiocards::restoreChannels (engine);
@@ -255,7 +258,7 @@ MainComponent::MainComponent (te::Engine& e)
     sandbox::setCrashCallback ([safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::String& name)
     {
         if (safe != nullptr)
-            safe->status (name + " si e' fermato nel suo processo: ora tace. Riavvialo dal menu del device");
+            safe->problem (name + " si e' fermato nel suo processo: ora tace. Riavvialo dal menu del device");
     });
 
     setSize (1440, 900);
@@ -656,43 +659,6 @@ void MainComponent::paint (juce::Graphics& g)
     auto tabs = devicesTab.getBounds().getUnion (clipTab.getBounds()).expanded (3);
     surface::well (g, tabs.toFloat(), 8.0f);
     }
-
-    // Barra di stato
-    auto bar = getLocalBounds().removeFromBottom (statusBarHeight);
-    g.setColour (colours::background);
-    g.fillRect (bar);
-    g.setColour (colours::divider);
-    g.fillRect (bar.removeFromTop (1));
-    bar.reduce (14, 0);
-
-    if (edit != nullptr)
-    {
-        g.setColour (colours::textDim);
-        g.setFont (fonts::ui (11.5f));
-        auto project = te::EditFileOperations (*edit).getEditFile().getFileNameWithoutExtension()
-                        + (edit->hasChangedSinceSaved() ? "  (modificato)" : "");
-        g.drawText (project, bar.removeFromRight (320), juce::Justification::centredRight, true);
-    }
-
-    g.setFont (fonts::ui (11.5f));
-
-    if (statusText.isNotEmpty())
-    {
-        g.setColour (colours::textMid);
-        g.drawText (statusText, bar, juce::Justification::centredLeft, true);
-    }
-    else if (hintText.isNotEmpty())
-    {
-        // "i" cerchiata davanti al suggerimento
-        auto icon = bar.removeFromLeft (18).toFloat().withSizeKeepingCentre (13.0f, 13.0f);
-        g.setColour (colours::textDim);
-        g.drawEllipse (icon.reduced (0.5f), 1.0f);
-        g.setFont (fonts::ui (11.0f, fonts::Weight::semibold));
-        g.drawText ("i", icon, juce::Justification::centred);
-        bar.removeFromLeft (4);
-        g.setFont (fonts::ui (11.5f));
-        g.drawText (hintText, bar, juce::Justification::centredLeft, true);
-    }
 }
 
 void MainComponent::resized()
@@ -705,7 +671,7 @@ void MainComponent::resized()
     audioSettings.setBounds (r);
 
     topBar.setBounds (r.removeFromTop (metrics::topBarHeight));
-    r.removeFromBottom (statusBarHeight);
+    statusBar.setBounds (r.removeFromBottom (statusBarHeight));
     guitarView.setBounds (r);
     browser.setBounds (r.removeFromLeft (browserWidth()));
 
@@ -953,19 +919,40 @@ void MainComponent::stopTransport (bool returnToStartIfStopped)
     }
 }
 
+juce::String MainComponent::recordTarget() const
+{
+    if (recorder != nullptr && edit != nullptr && recorder->isRecording() && ! edit->getTransport().isRecording())
+        return "Clip";
+
+    return view == TopBar::View::guitar ? "Chitarra" : "Arrangement";
+}
+
 void MainComponent::toggleRecord()
 {
     if (recorder == nullptr)
         return;
 
+    // REC acceso si preme per fermare: anche quando a registrare sono gli slot della Session
+    if (recorder->isRecording() && ! edit->getTransport().isRecording())
+    {
+        const auto result = recorder->stopAllSlotRecordings();
+        return result.wasOk() ? status ("Registrazione negli slot fermata") : problem (result.getErrorMessage());
+    }
+
     // In Guitar Studio si registra la chitarra, nel modo scelto li'
-    if (view == TopBar::View::guitar && guitarView.toggleRecording())
-        return;
+    if (view == TopBar::View::guitar)
+    {
+        if (guitarView.toggleRecording())
+            return;
+
+        if (! edit->getTransport().isRecording())
+            return status ("Prima collega la chitarra: finisci i passi qui sopra e premi Suona");
+    }
 
     const bool wasRecording = edit->getTransport().isRecording();
 
     if (auto res = recorder->toggleArrangementRecording(); res.failed())
-        status (res.getErrorMessage());
+        problem (res.getErrorMessage());
     else if (! wasRecording)
         status ("Registrazione nell'arrangement");
 }
@@ -980,7 +967,7 @@ void MainComponent::captureNow()
 
     if (auto res = capturer->captureArmedTracks (*recorder, dest, &clips); res.failed())
     {
-        status (res.getErrorMessage());
+        problem (res.getErrorMessage());
         return;
     }
 
@@ -1000,18 +987,23 @@ void MainComponent::captureNow()
                               : "Catturate " + juce::String (clips.size()) + " clip");
 }
 
-void MainComponent::status (const juce::String& s)
+void MainComponent::status (const juce::String& s)      { statusBar.showMessage (s); }
+void MainComponent::problem (const juce::String& s)     { statusBar.showProblem (s); }
+
+void MainComponent::focusSearch()
 {
-    statusText = s;
-    statusTime = juce::Time::getMillisecondCounter();
-    repaint (getLocalBounds().removeFromBottom (statusBarHeight));
+    if (view == TopBar::View::guitar)
+        guitarView.focusSearch();
+    else
+        browser.focusSearch();
 }
 
 void MainComponent::timerCallback()
 {
-    // Il messaggio di stato sparisce dopo qualche secondo; il "modificato" si aggiorna.
-    if (statusText.isNotEmpty() && juce::Time::getMillisecondCounter() - statusTime > 6000)
-        statusText.clear();
+    statusBar.tick();
+
+    if (edit != nullptr)
+        statusBar.setProject (te::EditFileOperations (*edit).getEditFile().getFileNameWithoutExtension(), edit->hasChangedSinceSaved());
 
     updateDiagnostics();
 
@@ -1024,7 +1016,7 @@ void MainComponent::timerCallback()
         }
 
     // Barra informazioni: cosa si puo' fare dove sta il mouse
-    hintText = hintUnderMouse (*this);
+    statusBar.setHint (hintUnderMouse (*this));
 
     // Le clip in Ripitch cambiano velocita' con il tempo del progetto
     if (edit != nullptr)
@@ -1040,10 +1032,8 @@ void MainComponent::timerCallback()
         autosaver->tick();
 
         if (autosaver->takeFailure())
-            status ("Salvataggio di recupero non riuscito: salva il progetto con Ctrl+S");
+            problem ("Salvataggio di recupero non riuscito: salva il progetto con Ctrl+S");
     }
-
-    repaint (getLocalBounds().removeFromBottom (statusBarHeight));
 }
 
 bool MainComponent::keyPressed (const juce::KeyPress& key)
@@ -1091,7 +1081,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     if (is ('o'))                          { openProject(); return true; }
     if (is ('n'))                          { newProject(); return true; }
     if (is ('k'))                          { showCommandPalette(); return true; }
-    if (is ('f'))                          { browser.focusSearch(); return true; }
+    if (is ('f'))                          { focusSearch(); return true; }
     if (is ('g') && mods.isShiftDown())   { setDetail (Detail::devices); deviceChain.ungroupSelection(); return true; }
     if (is ('g'))                          { setDetail (Detail::devices); deviceChain.groupSelection(); return true; }
 
@@ -1244,7 +1234,7 @@ void MainComponent::showCommandPalette()
     };
 
     add ("Riproduci / ferma", "Spazio", [this] { togglePlay(); });
-    add ("Registra nell'arrangement", "F9", [this] { toggleRecord(); });
+    add ("Registra (" + recordTarget() + ")", "F9", [this] { toggleRecord(); });
     add ("Cattura quello che hai appena suonato", "Ctrl+Shift+C", [this] { captureNow(); });
     add ("Tema chiaro o scuro", {}, [this] { toggleTheme(); });
     add (juce::String::fromUTF8 ("Modalit\xc3\xa0 performance (clip grandi, schermo intero)"), "F11", [this] { togglePerformance(); });
@@ -1359,7 +1349,7 @@ void MainComponent::showCommandPalette()
     add ("Prova di durata: 5 minuti", {}, [this] { startEnduranceTest (300.0); });
     add ("Prova di durata: un'ora", {}, [this] { startEnduranceTest (endurance::targetSeconds); });
     add ("Gestisci e scansiona plugin", {}, [this] { browser.openPluginManager(); });
-    add ("Cerca nel browser", "Ctrl+F", [this] { browser.focusSearch(); });
+    add ("Cerca nella libreria, o tra i preset in Guitar Studio", "Ctrl+F", [this] { focusSearch(); });
     add ("Raggruppa i device in un rack", "Ctrl+G", [this] { setDetail (Detail::devices); deviceChain.groupSelection(); });
     add ("Separa il rack", "Ctrl+Maiusc+G", [this] { setDetail (Detail::devices); deviceChain.ungroupSelection(); });
 
@@ -1402,7 +1392,7 @@ void MainComponent::insertDevice (const juce::PluginDescription& desc)
 
     if (plugin == nullptr)
     {
-        status ("Impossibile creare " + desc.name);
+        problem ("Impossibile creare " + desc.name);
         return;
     }
 
@@ -1420,7 +1410,7 @@ void MainComponent::insertDevice (const juce::PluginDescription& desc)
 
     if (auto external = dynamic_cast<te::ExternalPlugin*> (plugin.get());
         external != nullptr && external->getAudioPluginInstance() == nullptr)
-        status ("Errore nel caricare " + desc.name + ": " + external->getLoadError());
+        problem ("Errore nel caricare " + desc.name + ": " + external->getLoadError());
     else
         status ("Aggiunto " + desc.name + " a " + where);
 }
@@ -1471,9 +1461,11 @@ void MainComponent::updateDiagnostics()
         restarter.remember (dm);
 
     if (wasRunning && ! monitor.getReading().running)
-        status (juce::String::fromUTF8 ("La scheda audio si \xc3\xa8 fermata: riaprila da Diagnostica audio (clic su CPU)"));
+        problem (juce::String::fromUTF8 ("La scheda audio si \xc3\xa8 fermata: riaprila da Diagnostica audio (clic qui a destra)"));
 
-    topBar.setAudioWarning (monitor.hadRecentInterruption (now) || ! monitor.getReading().running, monitor.getTotalInterruptions());
+    const auto& reading = monitor.getReading();
+    statusBar.setAudio ((float) dm.getCpuUsage(), reading.running ? juce::jmax (1.0, reading.roundTripMs()) : 0.0,
+                        monitor.hadRecentInterruption (now) || ! reading.running, monitor.getTotalInterruptions());
 
     // Una volta sola per ogni blocco: l'avviso resta nelle impostazioni audio
     if (const int size = monitor.getSuggestedBuffer (now); size > 0 && size != suggestedBuffer)

@@ -99,6 +99,9 @@ namespace icons
     Icon space();
     Icon knob();
 
+    Icon command();                     ///< cursore di un terminale: la palette comandi
+    Icon more();                        ///< tre puntini
+
     /** Disegna un'icona nel rettangolo dato. */
     void draw (juce::Graphics&, const Icon&, juce::Rectangle<float>, juce::Colour);
 }
@@ -117,6 +120,7 @@ public:
     void setIconColour (juce::Colour c)             { iconColour = c; repaint(); }
     void setActiveColour (juce::Colour c)           { activeColour = c; repaint(); }
     void setDrawsBackground (bool b)                { drawsBackground = b; repaint(); }
+    void setRadius (float r)                        { radius = r; repaint(); }
     void setIconSize (float s)                      { iconSize = s; repaint(); }    ///< 0: in proporzione al pulsante
 
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
@@ -124,7 +128,7 @@ public:
 private:
     Icon icon;
     bool drawsBackground = false;
-    float iconSize = 0.0f;
+    float iconSize = 0.0f, radius = metrics::radius;
     juce::Colour iconColour { colours::textMid }, activeColour { colours::accent };
 };
 
@@ -167,6 +171,8 @@ public:
     void setOnColours (juce::Colour background, juce::Colour textColour)   { onBackground = background; onText = textColour; repaint(); }
     void setBaseColour (juce::Colour c)                              { baseColour = c; repaint(); }
     void setFontSize (float s)                                       { fontSize = s; repaint(); }
+    /** Colore del testo da spento, per esempio sopra un display. */
+    void setTextColour (juce::Colour c)                              { offText = c; repaint(); }
 
     /** Icona davanti al testo; se il pulsante e' troppo stretto resta solo lei. */
     void setIcon (Icon i)                                            { icon = std::move (i); repaint(); }
@@ -177,7 +183,7 @@ private:
     float fontSize;
     Icon icon;
     juce::Colour baseColour { juce::Colours::transparentBlack };
-    juce::Colour onBackground { colours::hover }, onText { colours::text };
+    juce::Colour onBackground { colours::hover }, onText { colours::text }, offText { colours::textMid };
 };
 
 //==============================================================================

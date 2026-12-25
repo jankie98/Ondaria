@@ -110,7 +110,7 @@ namespace performance
 /** Misure ricorrenti, su una griglia da 4 px. */
 namespace metrics
 {
-    inline constexpr int topBarHeight   = 52;
+    inline constexpr int topBarHeight   = 62;
     inline constexpr int browserWidth   = 248;
     inline constexpr int detailHeight   = 244;
     inline constexpr int slotHeight     = 28;

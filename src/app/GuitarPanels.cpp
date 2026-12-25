@@ -812,10 +812,15 @@ void GuitarRecordBar::toggle()
 
     guitar::toggleRecording (*recorder, *track, [safe = juce::Component::SafePointer (this)] (juce::Result r)
     {
-        if (safe != nullptr && safe->onStatus != nullptr)
-            safe->onStatus (r.failed() ? r.getErrorMessage()
-                            : safe->track != nullptr && safe->track->edit.getTransport().isRecording() ? juce::String ("Registrazione in corso")
-                                                                                                       : juce::String ("Presa registrata: premi Play per riascoltarla"));
+        if (safe == nullptr)
+            return;
+
+        if (r.failed() && safe->onProblem != nullptr)
+            safe->onProblem (r.getErrorMessage());
+        else if (r.wasOk() && safe->onStatus != nullptr)
+            safe->onStatus (safe->track != nullptr && safe->track->edit.getTransport().isRecording()
+                                ? juce::String ("Registrazione in corso")
+                                : juce::String ("Presa registrata: premi Play per riascoltarla"));
     });
 }
 
