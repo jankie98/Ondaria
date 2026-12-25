@@ -6,7 +6,9 @@
 
 #include "PianoRoll.h"
 #include "Animation.h"
+#include "Dots.h"
 #include "FreezeUI.h"
+#include "Surface.h"
 #include "session/Notes.h"
 #include "session/Session.h"
 
@@ -275,22 +277,27 @@ public:
         }
 
         auto vel = velocityArea();
-        g.setColour (colours::panel);
-        g.fillRect (vel);
-        g.setColour (colours::textDim);
+        surface::display (g, vel.toFloat(), 4.0f);
+        g.setColour (colours::textMid);
         g.setFont (fonts::ui (11.0f));
-        g.drawText ("Velocity", juce::Rectangle<int> (0, vel.getY(), keysWidth - 4, vel.getHeight()), juce::Justification::centredRight);
+        g.drawText ("Forza", juce::Rectangle<int> (0, vel.getY(), keysWidth - 4, vel.getHeight()), juce::Justification::centredRight);
 
         g.saveState();
         g.reduceClipRegion (vel);
 
+        // Una colonna di puntini per nota: quelli spenti dicono quanto manca al massimo
+        const auto inside = vel.reduced (0, 4).toFloat();
+        constexpr float dot = 4.0f;
+        const int rows = (int) (inside.getHeight() / dot);
+
         for (auto n : c->getSequence().getNotes())
         {
-            const int x = xForBeat (n->getStartBeat().inBeats());
-            const int h = (int) std::round ((vel.getHeight() - 6) * n->getVelocity() / 127.0);
-            g.setColour (isSelected (n) ? colours::text : colour);
-            g.fillRect (x, vel.getBottom() - 3 - h, 3, h);
-            g.fillEllipse ((float) x - 1.5f, (float) (vel.getBottom() - 3 - h) - 3.0f, 6.0f, 6.0f);
+            const int lit = juce::jlimit (1, rows, juce::roundToInt ((float) rows * (float) n->getVelocity() / 127.0f));
+            dots::Grid column (g, { (float) xForBeat (n->getStartBeat().inBeats()), inside.getY() }, dot, dot, 3.0f);
+            column.add (0, 0, 1, rows - lit);
+            column.fill (colours::dotOff);
+            column.add (0, rows - lit, 1, lit);
+            column.fill (isSelected (n) ? colours::displayText : theme::lit (colour));
         }
 
         g.restoreState();
@@ -970,7 +977,7 @@ void PianoRoll::paint (juce::Graphics& g)
     {
         g.setColour (colours::textDim);
         g.setFont (fonts::ui (12.5f));
-        g.drawText ("Seleziona una clip MIDI nella session view per modificarne le note", getLocalBounds(),
+        g.drawText ("Seleziona una clip MIDI per modificarne le note", getLocalBounds(),
                     juce::Justification::centred);
         return;
     }
