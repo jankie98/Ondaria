@@ -9,6 +9,9 @@
 #include "SonoraFonts.h"
 #include "Surface.h"
 
+#include <array>
+#include <bit>
+
 namespace sonora
 {
 
@@ -63,23 +66,39 @@ namespace
     {
         juce::uint32 background, sidebar, panel, panelLight, hover, divider, outline, emptySlot,
                      text, textMid, textDim, accent, play, record, warning, selection,
-                     raisedTop, raisedBottom, panelTop, panelBottom, knobTop, knobBottom, slot,
-                     ledOff, edge, shadow, display, displayText, displayDim, dotOff, displayGrid, displayWarm;
+                     raised, card, knob, slot,
+                     ledOff, display, displayText, displayDim, dotOff, displayGrid, displayWarm;
     };
 
-    constexpr Palette darkPalette  { 0xff1c1d20, 0xff212226, 0xff2b2c31, 0xff36383e, 0xff3f4148, 0xff303237, 0xff4b4e57, 0xff141518,
-                                     0xffececee, 0xffc8cad0, 0xffaeb1b9, 0xff86a6ff, 0xff52dc8b, 0xffff7d80, 0xfff5b34a, 0xff3c3f48,
-                                     0xff3e4046, 0xff313338, 0xff303136, 0xff292a2e, 0xff5a5c65, 0xff36373d, 0xff0c0d0f,
-                                     0xff5c5f69, 0x14ffffff, 0x70000000, 0xff101114, 0xffeeeff2, 0xffaeb1b9, 0xff26282d,
-                                     0xff34363d, 0xffff8432 };
+    // Tre livelli piatti: sfondo, scheda, comando. Un solo accento, l'arancione dei display
+    constexpr Palette darkPalette  { 0xff1d1e22, 0xff1d1e23, 0xff282a2f, 0xff33353b, 0xff3c3f46, 0xff2b2d32, 0xff4a4d56, 0xff222328,
+                                     0xfff2f2f4, 0xffb9bcc4, 0xffa2a5ae, 0xffff9352, 0xff4fd890, 0xffff6767, 0xfff5c451, 0xff3f424a,
+                                     0xff35373e, 0xff282a30, 0xff52555f, 0xff0e0f11,
+                                     0xff585b65, 0xff0f1012, 0xffeeeff3, 0xffa3a6af, 0xff25272c,
+                                     0xff2c2e34, 0xffff8a3c };
 
-    // Chiaro: grigio neutro e opaco. Testi e accenti stanno almeno a 4.5:1 su sfondo e pannelli,
-    // 4.2:1 sulle righe sotto il mouse
-    constexpr Palette lightPalette { 0xffcfd0d2, 0xffc9cacd, 0xffdadbdd, 0xffd2d3d5, 0xffe4e5e6, 0xffb9babd, 0xff9b9da1, 0xffbfc0c3,
-                                     0xff17181a, 0xff303236, 0xff43454a, 0xff2a45b8, 0xff0c5628, 0xff9c1212, 0xff743a04, 0xffc6cee8,
-                                     0xffe9eaeb, 0xffdadbdd, 0xffe2e3e4, 0xffd8d9db, 0xfffdfdfe, 0xffe3e4e6, 0xff3a3b3f,
-                                     0xff8e9095, 0xccffffff, 0x54303238, 0xff45484f, 0xfff2f3f6, 0xffc5c8cf, 0xff53575f,
-                                     0xff62666f, 0xffffa157 };
+    // Chiaro: sfondo grigio, schede piu' chiare, comandi quasi bianchi
+    constexpr Palette lightPalette { 0xffd9dade, 0xffd9dadf, 0xffeaebee, 0xffdfe0e4, 0xffd3d5da, 0xffcbcdd2, 0xffa3a6ad, 0xffcfd1d6,
+                                     0xff16171b, 0xff42454c, 0xff5b5e67, 0xff9e3f00, 0xff0c5f2c, 0xffa31616, 0xff6b4a00, 0xffc4c7ce,
+                                     0xfff6f6f8, 0xffeaebef, 0xfffdfdfe, 0xff3a3b40,
+                                     0xffa9acb4, 0xff3a3d44, 0xfff2f3f7, 0xffbcc0c8, 0xff4c5058,
+                                     0xff565a63, 0xffffa157 };
+
+    /** I colori si traducono da un tema all'altro per valore: ogni voce deve essere diversa da tutte le altre. */
+    constexpr bool allDifferent()
+    {
+        constexpr size_t n = sizeof (Palette) / sizeof (juce::uint32);
+        const auto a = std::bit_cast<std::array<juce::uint32, n>> (darkPalette), b = std::bit_cast<std::array<juce::uint32, n>> (lightPalette);
+
+        for (size_t i = 0; i < n; ++i)
+            for (size_t j = 0; j < n; ++j)
+                if ((j > i && (a[i] == a[j] || b[i] == b[j])) || (i != j && a[i] == b[j]))
+                    return false;
+
+        return true;
+    }
+
+    static_assert (allDifferent());
 }
 
 theme::Kind theme::current()        { return currentTheme; }
@@ -107,16 +126,11 @@ void theme::apply (Kind k)
     colours::record     = juce::Colour (p.record);
     colours::warning    = juce::Colour (p.warning);
     colours::selection  = juce::Colour (p.selection);
-    colours::raisedTop    = juce::Colour (p.raisedTop);
-    colours::raisedBottom = juce::Colour (p.raisedBottom);
-    colours::panelTop     = juce::Colour (p.panelTop);
-    colours::panelBottom  = juce::Colour (p.panelBottom);
-    colours::knobTop      = juce::Colour (p.knobTop);
-    colours::knobBottom   = juce::Colour (p.knobBottom);
+    colours::raised       = juce::Colour (p.raised);
+    colours::card         = juce::Colour (p.card);
+    colours::knob         = juce::Colour (p.knob);
     colours::slot         = juce::Colour (p.slot);
     colours::ledOff       = juce::Colour (p.ledOff);
-    colours::edge         = juce::Colour (p.edge);
-    colours::shadow       = juce::Colour (p.shadow);
     colours::display      = juce::Colour (p.display);
     colours::displayText  = juce::Colour (p.displayText);
     colours::displayDim   = juce::Colour (p.displayDim);
@@ -249,10 +263,10 @@ void SonoraLookAndFeel::refreshColours()
     setColour (juce::ToggleButton::textColourId, colours::textMid);
     setColour (juce::ToggleButton::tickColourId, colours::accent);
     setColour (juce::Label::textColourId, colours::text);
-    setColour (juce::PopupMenu::backgroundColourId, colours::panelLight);
+    setColour (juce::PopupMenu::backgroundColourId, colours::raised);
     setColour (juce::PopupMenu::textColourId, colours::text);
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, colours::accent);
-    setColour (juce::PopupMenu::highlightedTextColourId, colours::background);
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, colours::hover);
+    setColour (juce::PopupMenu::highlightedTextColourId, colours::text);
     setColour (juce::ComboBox::backgroundColourId, colours::panel);
     setColour (juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
     setColour (juce::ScrollBar::thumbColourId, colours::outline);
@@ -397,11 +411,55 @@ void SonoraLookAndFeel::drawScrollbar (juce::Graphics& g, juce::ScrollBar&, int 
     g.fillRoundedRectangle (thumb.toFloat().reduced (2.0f), 3.0f);
 }
 
-void SonoraLookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int w, int h)
+namespace
 {
-    g.fillAll (colours::panelLight);
-    g.setColour (colours::outline);
-    g.drawRect (0, 0, w, h);
+    /** L'ombra di un menu: vive e muore con lui, fra le sue proprieta'. */
+    struct MenuShadow final : public juce::ReferenceCountedObject
+    {
+        explicit MenuShadow (juce::Component& menu)     { shadower.setOwner (&menu); }
+
+        juce::DropShadower shadower { juce::DropShadow (juce::Colours::black.withAlpha (0.35f), 20, { 0, 6 }) };
+    };
+}
+
+juce::Component* SonoraLookAndFeel::getParentComponentForMenuOptions (const juce::PopupMenu::Options& options)
+{
+    if (auto* parent = options.getParentComponent())
+        return parent;
+
+    auto* target = options.getTopLevelTargetComponent();
+
+    if (target == nullptr)
+        target = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
+
+    // Nelle finestre piccole (plugin, Guitar Studio compatto) un menu non ci starebbe: li' resta una finestra
+    if (target != nullptr)
+        if (auto* window = dynamic_cast<juce::ResizableWindow*> (target->getTopLevelComponent()))
+            if (auto* content = window->getContentComponent(); content != nullptr && content->getWidth() >= 900 && content->getHeight() >= 600)
+                return content;
+
+    return nullptr;
+}
+
+void SonoraLookAndFeel::preparePopupMenuWindow (juce::Component& menu)
+{
+    if (menu.isOnDesktop())
+        return;
+
+    menu.setOpaque (false);
+    menu.getProperties().set ("ombra", juce::var (new MenuShadow (menu)));
+}
+
+void SonoraLookAndFeel::drawPopupMenuBackgroundWithOptions (juce::Graphics& g, int w, int h, const juce::PopupMenu::Options& options)
+{
+    const auto area = juce::Rectangle<int> (w, h).toFloat();
+
+    // Un menu in una finestra sua e' opaco: gli angoli tondi resterebbero sporchi
+    const float radius = options.getParentComponent() != nullptr ? 9.0f : 0.0f;
+    g.setColour (colours::raised);
+    g.fillRoundedRectangle (area, radius);
+    g.setColour (colours::outline.withAlpha (0.6f));
+    g.drawRoundedRectangle (area.reduced (0.5f), radius, 1.0f);
 }
 
 juce::Font SonoraLookAndFeel::getPopupMenuFont()
@@ -412,7 +470,7 @@ juce::Font SonoraLookAndFeel::getPopupMenuFont()
 void SonoraLookAndFeel::getIdealPopupMenuItemSize (const juce::String& text, bool isSeparator, int, int& width, int& height)
 {
     // Righe alte abbastanza da prenderle al primo colpo
-    height = isSeparator ? 9 : 25;
+    height = isSeparator ? 11 : 27;
     width = isSeparator ? 50 : (int) std::ceil (juce::GlyphArrangement::getStringWidth (getPopupMenuFont(), text)) + 56;
 }
 
@@ -421,7 +479,7 @@ void SonoraLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectan
 {
     if (isSeparator)
     {
-        g.setColour (colours::outline);
+        g.setColour (colours::outline.withAlpha (0.6f));
         g.fillRect (area.reduced (8, 0).withSizeKeepingCentre (area.getWidth() - 16, 1));
         return;
     }
@@ -431,11 +489,11 @@ void SonoraLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectan
 
     if (lit)
     {
-        g.setColour (theme::fill (colours::accent));
-        g.fillRoundedRectangle (r.toFloat(), 5.0f);
+        g.setColour (colours::text.withAlpha (0.10f));
+        g.fillRoundedRectangle (r.toFloat(), 6.0f);
     }
 
-    const auto colour = lit ? theme::textOn (colours::accent) : textColour != nullptr ? *textColour : colours::text;
+    const auto colour = textColour != nullptr ? *textColour : colours::text;
     const auto dim = isActive ? 1.0f : 0.45f;
     auto mark = r.removeFromLeft (24).toFloat();
     g.setColour (colour.withMultipliedAlpha (dim));
@@ -471,7 +529,7 @@ void SonoraLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectan
 
     if (shortcut.isNotEmpty())
     {
-        g.setColour ((lit ? colour : colours::textMid).withMultipliedAlpha (lit ? 0.8f : dim));
+        g.setColour (colours::textMid.withMultipliedAlpha (dim));
         g.setFont (fonts::mono (11.0f));
         g.drawText (shortcut, r, juce::Justification::centredRight, false);
     }
@@ -547,7 +605,7 @@ void SonoraLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
     {
         const float angle = startAngle + (float) mark * (endAngle - startAngle);
         g.setColour (colour);
-        g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre (bounds.getCentre().translated (0.0f, -0.5f).getPointOnCircumference (size * 0.5f - 1.5f, angle)));
+        g.fillEllipse (juce::Rectangle<float> (3.0f, 3.0f).withCentre (bounds.getCentre().translated (0.0f, -0.5f).getPointOnCircumference (size * 0.5f - 2.0f, angle)));
     }
 }
 

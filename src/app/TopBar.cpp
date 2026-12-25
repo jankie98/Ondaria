@@ -137,7 +137,7 @@ TopBar::TopBar (te::Engine& e)
                      &loopButton, &metronomeButton, &moreButton, &paletteButton })
         b->setIconSize (15.0f);
 
-    // In rilievo solo il trasporto: il resto si accende sotto il mouse
+    // Un fondo solo al trasporto: il resto si accende sotto il mouse
     for (auto* b : { &playButton, &stopButton })
         b->setDrawsBackground (true);
 
@@ -382,15 +382,10 @@ void TopBar::showHiddenMenu()
 //==============================================================================
 void TopBar::paint (juce::Graphics& g)
 {
-    g.setGradientFill (juce::ColourGradient::vertical (colours::panelTop, 0.0f, colours::panelBottom, (float) getHeight()));
-    g.fillAll();
-    g.setColour (colours::divider);
-    g.fillRect (getLocalBounds().removeFromBottom (1));
+    g.fillAll (colours::background);
 
     drawLogo (g, juce::Rectangle<int> (menuButton.getRight() + 6, 0, logoSize, getHeight()).withSizeKeepingCentre (logoSize, logoSize).toFloat());
     surface::well (g, sessionButton.getBounds().getUnion (guitarButton.getBounds()).expanded (3).toFloat(), 9.0f);
-    surface::well (g, playButton.getBounds().getUnion (recordButton->getBounds()).expanded (3).toFloat(), 9.0f);
-    surface::well (g, metronomeButton.getBounds().getUnion (loopButton.getBounds()).expanded (3).toFloat(), 9.0f);
 
     // Display: posizione, tempo del brano, metro
     surface::display (g, displayArea.toFloat(), 9.0f);

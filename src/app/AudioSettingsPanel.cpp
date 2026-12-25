@@ -802,22 +802,10 @@ void AudioSettingsPanel::resized()
 
 void AudioSettingsPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colours::black.withAlpha (0.45f));
+    surface::veil (g);
 
     const auto area = panelArea();
-    juce::DropShadow (juce::Colours::black.withAlpha (0.5f), 28, { 0, 10 }).drawForRectangle (g, area);
-
-    juce::Path shape;
-    shape.addRoundedRectangle (area.toFloat(), 14.0f);
-    g.setColour (colours::panelLight);
-    g.fillPath (shape);
-
-    {
-        juce::Graphics::ScopedSaveState s (g);
-        g.reduceClipRegion (shape);
-        g.setColour (colours::sidebar);
-        g.fillRect (area.withWidth (navWidth));
-    }
+    surface::sheet (g, area.toFloat());
 
     g.setColour (colours::text);
     g.setFont (fonts::ui (15.0f, fonts::Weight::semibold));

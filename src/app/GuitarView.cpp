@@ -478,12 +478,6 @@ public:
         const float dashes[] = { 3.0f, 3.0f };
         g.drawDashedLine ({ cone.getCentre(), { cone.getRight(), cone.getCentreY() } }, dashes, 2, 1.3f);
 
-        if (on)
-        {
-            g.setGradientFill ({ light.withAlpha (0.35f), mic, light.withAlpha (0.0f), mic.translated (20.0f, 0.0f), true });
-            g.fillEllipse (juce::Rectangle<float> (40.0f, 40.0f).withCentre (mic));
-        }
-
         g.setColour (colours::display);
         g.fillEllipse (juce::Rectangle<float> (20.0f, 20.0f).withCentre (mic));
         g.setColour (light);
@@ -844,8 +838,6 @@ public:
             return;
         }
 
-        surface::well (g, body.toFloat(), 10.0f);
-
         auto r = titleArea;
         const auto font = fonts::ui (17.0f, fonts::Weight::semibold);
         const auto name = guitar::getModuleName (*plugin);
@@ -905,7 +897,6 @@ public:
 
         titleArea = header;
         r.removeFromTop (10);
-        body = r;
         r.reduce (12, 12);
         screen = {};
 
@@ -1160,7 +1151,7 @@ private:
     std::unique_ptr<CabinetPicture> picture;
     devices::CabinetDevice* pictured = nullptr;         ///< solo per confronto: potrebbe non esserci piu'
     std::unique_ptr<TonePanel> tonePanel;
-    juce::Rectangle<int> titleArea, body, screen, headArea, plateArea;
+    juce::Rectangle<int> titleArea, screen, headArea, plateArea;
     juce::String shownSummary;
     bool shownOn = true;
 };
@@ -1544,7 +1535,6 @@ private:
         {
             const bool isCabinet = dynamic_cast<devices::CabinetDevice*> (plugin.get()) != nullptr;
             auto c = getLocalBounds().withTrimmedBottom (4).withSizeKeepingCentre (getWidth() - 8, 74).translated (0, 8);
-            surface::dotted (g, 8.0f, (float) getWidth() - 8.0f, (float) headerHeight);
             icons::draw (g, isCabinet ? icons::space() : icons::amp(), c.removeFromTop (34).withSizeKeepingCentre (27, 27).toFloat(), on ? colours::text : colours::textDim);
             g.setColour (on ? colours::text : colours::textMid);
             g.setFont (fonts::ui (13.0f, fonts::Weight::semibold));
@@ -1556,7 +1546,6 @@ private:
 
         void paintEffect (juce::Graphics& g, bool on)
         {
-            surface::dotted (g, 8.0f, (float) getWidth() - 8.0f, (float) headerHeight);
 
             // Le tre righe del menu
             const auto bars = menuArea.toFloat().withSizeKeepingCentre (14.0f, 9.0f);

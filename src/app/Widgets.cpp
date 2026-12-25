@@ -628,10 +628,10 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 
     if (drawsBackground)
     {
-        // Acceso e' pieno del suo colore, spento e' grigio in rilievo, disabilitato e' solo un contorno
+        // Acceso prende una tinta del suo colore, spento e' grigio, disabilitato e' solo un contorno
         if (isEnabled())
         {
-            surface::raised (g, r, radius, highlighted, down, on ? active : juce::Colour());
+            surface::raised (g, r, radius, highlighted, down, on ? colours::background.interpolatedWith (theme::fill (active), 0.24f) : juce::Colour());
         }
         else
         {
@@ -641,7 +641,7 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     }
     else if ((highlighted || down || on) && isEnabled())
     {
-        g.setColour (on ? theme::fill (active) : down ? colours::hover.brighter (0.08f) : colours::hover);
+        g.setColour (on ? colours::background.interpolatedWith (theme::fill (active), 0.24f) : down ? colours::hover.brighter (0.08f) : colours::hover);
         g.fillRoundedRectangle (r, radius);
     }
 
@@ -649,7 +649,7 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
         return surface::led (g, r.getCentre(), 12.0f, activeColour, getToggleState());
 
     const auto size = iconSize > 0.0f ? iconSize : juce::jmin (r.getWidth(), r.getHeight()) * 0.42f;
-    auto colour = on ? theme::textOn (active) : highlighted && isEnabled() ? colours::text : theme::follow (iconColour);
+    auto colour = on ? theme::readable (active) : highlighted && isEnabled() ? colours::text : theme::follow (iconColour);
 
     if (! isEnabled())
         colour = colour.withMultipliedAlpha (0.35f);
@@ -669,7 +669,7 @@ void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     auto r = getLocalBounds().toFloat();
     const auto bg = getToggleState() ? theme::follow (onBackground) : theme::follow (baseColour);
 
-    // I grigi sono materiale (rilievo), i colori dicono uno stato: acceso, in registrazione...
+    // I grigi sono materiale, i colori dicono uno stato: acceso, in registrazione...
     if (! bg.isTransparent())
     {
         // Disabilitato non sembra piu' una cosa da premere: resta solo il contorno

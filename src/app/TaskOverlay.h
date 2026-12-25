@@ -56,12 +56,10 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (juce::Colours::black.withAlpha (0.45f));
+        surface::veil (g);
 
         auto card = getLocalBounds().withSizeKeepingCentre (380, 96).toFloat();
-        surface::panel (g, card, 10.0f);
-        g.setColour (colours::outline);
-        g.drawRoundedRectangle (card.reduced (0.5f), 10.0f, 1.0f);
+        surface::sheet (g, card);
 
         auto inner = card.reduced (20.0f, 18.0f);
         g.setColour (colours::text);

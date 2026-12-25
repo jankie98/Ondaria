@@ -5,6 +5,7 @@
 */
 
 #include "DiagnosticsPanel.h"
+#include "Surface.h"
 #include "Animation.h"
 
 namespace sonora
@@ -97,12 +98,10 @@ void DiagnosticsPanel::resized()
 
 void DiagnosticsPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colours::black.withAlpha (0.45f));
+    surface::veil (g);
 
     const auto area = panelArea();
-    juce::DropShadow (juce::Colours::black.withAlpha (0.5f), 28, { 0, 10 }).drawForRectangle (g, area);
-    g.setColour (colours::panelLight);
-    g.fillRoundedRectangle (area.toFloat(), 14.0f);
+    surface::sheet (g, area.toFloat());
 
     const auto& r = monitor.getReading();
     const auto now = juce::Time::getCurrentTime();

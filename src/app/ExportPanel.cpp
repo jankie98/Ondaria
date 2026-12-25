@@ -99,12 +99,12 @@ void Switch::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
     auto track = r.removeFromLeft (30.0f).withSizeKeepingCentre (30.0f, 18.0f);
-    g.setColour (on ? theme::fill (colours::accent) : colours::hover);
+    g.setColour (on ? theme::fill (colours::accent) : colours::outline);
     g.fillRoundedRectangle (track, 9.0f);
 
     const float knob = 14.0f;
     const float x = on ? track.getRight() - knob - 2.0f : track.getX() + 2.0f;
-    g.setColour (on ? theme::textOn (theme::fill (colours::accent)) : colours::textMid);
+    g.setColour (juce::Colours::white);
     g.fillEllipse (x, track.getCentreY() - knob / 2.0f, knob, knob);
 
     r.removeFromLeft (10.0f);
@@ -484,12 +484,10 @@ void ExportPanel::resized()
 
 void ExportPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colours::black.withAlpha (0.45f));
+    surface::veil (g);
 
     const auto area = panelArea();
-    juce::DropShadow (juce::Colours::black.withAlpha (0.5f), 28, { 0, 10 }).drawForRectangle (g, area);
-    g.setColour (colours::panelLight);
-    g.fillRoundedRectangle (area.toFloat(), 14.0f);
+    surface::sheet (g, area.toFloat());
 
     auto panel = area.reduced (24, 0);
     auto header = panel.removeFromTop (headerHeight).reduced (0, 14);

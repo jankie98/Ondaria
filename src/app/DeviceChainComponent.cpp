@@ -41,7 +41,7 @@ namespace
     constexpr int chainListWidth = 226;
     constexpr int chainRowHeight = 24;
     constexpr int emptyChainWidth = 210;
-    constexpr int gap = 10;
+    constexpr int gap = 12;
 
     /** Le schede si aggiornano dal timer del pannello. */
     struct Refreshable
@@ -287,14 +287,6 @@ public:
         auto r = getLocalBounds().toFloat();
         surface::panel (g, r, 10.0f);
 
-        // Fascia col colore della traccia in alto
-        {
-            juce::Graphics::ScopedSaveState s (g);
-            g.reduceClipRegion (getLocalBounds().removeFromTop (3));
-            g.setColour (plugin->isEnabled() ? colour : colours::outline);
-            g.fillRoundedRectangle (r, 10.0f);
-        }
-
         if (selected)
         {
             g.setColour (colours::accent);
@@ -328,7 +320,6 @@ public:
         g.setColour (plugin->isEnabled() ? colours::text : colours::textDim);
         g.setFont (titleFont());
         drawTitle (g, names::of (*plugin), header.withTrimmedRight (6), getWidth());
-        surface::dotted (g, 10.0f, (float) getWidth() - 10.0f, 39.0f);
 
         if (error.isNotEmpty())
         {
@@ -648,13 +639,6 @@ public:
         auto r = getLocalBounds().toFloat();
         surface::panel (g, r, 10.0f);
 
-        {
-            juce::Graphics::ScopedSaveState s (g);
-            g.reduceClipRegion (getLocalBounds().removeFromTop (3));
-            g.setColour (instance->isEnabled() ? colour : colour.withSaturation (0.15f));
-            g.fillRoundedRectangle (r, 10.0f);
-        }
-
         auto header = getLocalBounds().reduced (12, 10).removeFromTop (24);
         header.removeFromLeft (26);
         header.removeFromRight (30);
@@ -669,7 +653,6 @@ public:
         g.setColour (instance->isEnabled() ? colours::text : colours::textDim);
         g.setFont (titleFont());
         drawTitle (g, rack->rackName.get(), header.withTrimmedRight (6), getWidth());
-        surface::dotted (g, 10.0f, (float) getWidth() - 10.0f, 39.0f);
 
         auto body = bodyArea();
         g.setColour (colours::textDim);

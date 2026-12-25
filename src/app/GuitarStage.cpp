@@ -95,17 +95,22 @@ public:
         if (name.isEmpty())
             return surface::well (g, getLocalBounds().toFloat(), 14.0f);
 
-        surface::raised (g, getLocalBounds().toFloat(), 14.0f, over, down, on ? colour : juce::Colour());
+        // Quello che suona: una tinta leggera e il contorno, non una lastra di colore
+        const auto area = getLocalBounds().toFloat();
+        surface::raised (g, area, 14.0f, over, down, on ? colours::background.interpolatedWith (theme::fill (colour), 0.24f) : juce::Colour());
+
+        if (on)
+            surface::ring (g, area.withTrimmedBottom (1.5f), 14.0f, theme::fill (colour), 1.5f);
 
         auto r = getLocalBounds().reduced (22, 14);
         g.setFont (fonts::mono (13.0f));
-        g.setColour (on ? theme::textOn (colour).withAlpha (0.7f) : colours::textDim);
+        g.setColour (on ? colours::textMid : colours::textDim);
         g.drawText (juce::String (number), r, juce::Justification::topRight);
         auto words = r.withSizeKeepingCentre (r.getWidth(), 92);
-        g.setColour (on ? theme::textOn (colour) : colours::text);
+        g.setColour (colours::text);
         g.setFont (fonts::ui (24.0f, fonts::Weight::semibold));
         g.drawFittedText (name, words.removeFromTop (62), juce::Justification::bottomLeft, 2, 0.9f);
-        g.setColour (on ? theme::textOn (colour).withAlpha (0.8f) : colours::textMid);
+        g.setColour (colours::textMid);
         g.setFont (fonts::ui (15.0f));
         g.drawText (character, words, juce::Justification::centredLeft, true);
     }

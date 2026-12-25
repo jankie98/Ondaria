@@ -458,9 +458,9 @@ void GuitarBrowser::paintListBoxItem (int row, juce::Graphics& g, int width, int
     const auto look = gear::lookOf (item.module.isNotEmpty() ? item.module : juce::String (page == Page::pedals ? devices::NamDevice::xmlTypeName
                                                                               : page == Page::cabinets ? devices::CabinetDevice::xmlTypeName : devices::AmpDevice::xmlTypeName));
     const auto tile = page == Page::sounds || page == Page::amps ? characterColour (item.detail).value_or (look.colour) : look.colour;
-    g.setColour (theme::fill (tile));
-    g.fillRoundedRectangle (picture, 7.0f);
-    icons::draw (g, look.icon, picture.withSizeKeepingCentre (16.0f, 16.0f), theme::textOn (tile));
+    g.setColour (theme::fill (tile).withAlpha (0.18f));
+    g.fillRoundedRectangle (picture, 8.0f);
+    icons::draw (g, look.icon, picture.withSizeKeepingCentre (16.0f, 16.0f), theme::readable (tile));
 
     if (item.fromTone3000)
     {
