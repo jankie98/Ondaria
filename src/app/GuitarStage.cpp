@@ -6,6 +6,7 @@
 
 #include "GuitarStage.h"
 #include "Dots.h"
+#include "GuitarGear.h"
 #include "Surface.h"
 #include "devices/AmpDevices.h"
 #include "session/ParameterEdit.h"
@@ -160,15 +161,12 @@ public:
     void paint (juce::Graphics& g) override
     {
         shown = param->getCurrentNormalisedValue();
-        juce::Path clip;
-        clip.addRoundedRectangle (getLocalBounds().toFloat(), 12.0f);
-        surface::well (g, getLocalBounds().toFloat(), 12.0f);
-        g.reduceClipRegion (clip);
-        const auto lit = getLocalBounds().toFloat().withTop ((float) getHeight() * (1.0f - shown));
-        g.setGradientFill (juce::ColourGradient::horizontal (colour.brighter (0.12f), 0.0f, colour.darker (0.12f), (float) getWidth()));
-        g.fillRect (lit);
-        g.setColour (juce::Colours::white.withAlpha (0.5f));
-        g.fillRect (lit.withHeight (2.0f));
+
+        // Lo stesso fader del mixer, piu' grande
+        const auto r = getLocalBounds().toFloat().reduced (2.0f, 0.0f);
+        const float cap = 26.0f, y = juce::jmap (shown, r.getBottom() - cap * 0.5f - 3.0f, r.getY() + cap * 0.5f + 1.0f);
+        surface::rail (g, r.withSizeKeepingCentre (8.0f, r.getHeight()), y, true);
+        surface::faderCap (g, juce::Rectangle<float> (r.getWidth(), cap).withCentre ({ r.getCentreX(), y }), theme::fill (colour), true, dragging);
     }
 
     void mouseDown (const juce::MouseEvent&) override
@@ -183,7 +181,7 @@ public:
     // Conta lo spostamento, non il punto toccato: un tocco per sbaglio non fa saltare il volume
     void mouseDrag (const juce::MouseEvent& e) override
     {
-        param->setNormalisedParameter (juce::jlimit (0.0f, 1.0f, start - (float) e.getDistanceFromDragStartY() / (float) juce::jmax (1, getHeight())), juce::sendNotification);
+        param->setNormalisedParameter (juce::jlimit (0.0f, 1.0f, start - (float) e.getDistanceFromDragStartY() / (float) juce::jmax (1, getHeight() - 30)), juce::sendNotification);
         repaint();
     }
 
@@ -445,7 +443,7 @@ void GuitarLive::resized()
 
     volumeArea = r.removeFromRight (side);
     r.removeFromRight (22);
-    auto v = volumeArea.withTrimmedTop (54).withTrimmedBottom (56).reduced (31, 0);
+    auto v = volumeArea.withTrimmedTop (54).withTrimmedBottom (56).reduced (24, 0);
     meter.setBounds (v.removeFromRight (14));
 
     if (volume != nullptr)
@@ -619,7 +617,7 @@ void GuitarCompact::rebuildControls()
         auto c = std::make_unique<ParameterControl> (p, te::RackType::Ptr());
         c->setLarge (true);
         c->setTitle (title);
-        c->setColour (track.getColour());
+        c->setColour (gear::knobColour (gear::lookOf (devices::AmpDevice::xmlTypeName).colour, (int) controls.size()));
         addAndMakeVisible (*c);
         controls.push_back (std::move (c));
     };

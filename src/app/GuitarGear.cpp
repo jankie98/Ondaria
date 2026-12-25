@@ -162,10 +162,54 @@ void gear::toggle (juce::Graphics& g, juce::Rectangle<float> r, bool on)
     g.fillRoundedRectangle (lever, 3.0f);
 }
 
+namespace
+{
+    constexpr juce::uint32 yellow = 0xffffd21f, sky = 0xff22c3f3, pink = 0xffff7f93;
+}
+
+void gear::footswitch (juce::Graphics& g, juce::Rectangle<float> r, bool down)
+{
+    const float d = r.getWidth();
+    g.setColour (colours::shadow.withMultipliedAlpha (0.3f));
+
+    for (float drop : { 1.0f, 2.0f, 3.0f })
+        g.fillEllipse (r.expanded (0.3f * drop).translated (0.0f, drop));
+
+    // La ghiera di metallo, poi il pulsante
+    vertical (g, r, isLight() ? juce::Colour (0xffd9d6d2) : juce::Colour (0xff8b8d93), isLight() ? juce::Colour (0xff9d9a96) : juce::Colour (0xff45474d));
+    g.fillEllipse (r);
+    g.setColour (juce::Colours::black.withAlpha (0.45f));
+    g.fillEllipse (r.reduced (d * 0.12f));
+    const auto button = r.reduced (d * 0.15f);
+    down ? vertical (g, button, colours::knobBottom, colours::knobTop) : vertical (g, button, colours::knobTop, colours::knobBottom);
+    g.fillEllipse (button);
+    g.setColour (juce::Colours::white.withAlpha (isLight() ? 0.8f : 0.12f));
+    g.drawEllipse (button.reduced (0.75f), 1.0f);
+}
+
+void gear::jack (juce::Graphics& g, float x0, float x1, float y)
+{
+    if (x1 - x0 < 6.0f)
+        return;
+
+    const auto metal = [&] (juce::Rectangle<float> r, float radius)
+    {
+        vertical (g, r, isLight() ? juce::Colour (0xfff2f2f3) : juce::Colour (0xffa4a7ae), isLight() ? juce::Colour (0xff85878c) : juce::Colour (0xff3a3c42));
+        g.fillRoundedRectangle (r, radius);
+        g.setColour (juce::Colours::black.withAlpha (isLight() ? 0.3f : 0.6f));
+        g.drawRoundedRectangle (r.reduced (0.5f), radius, 0.8f);
+    };
+
+    const float flange = juce::jmin (5.0f, (x1 - x0) * 0.36f);
+    metal (juce::Rectangle<float>::leftTopRightBottom (x0, y - 4.0f, x1, y + 4.0f), 1.0f);
+    metal ({ x0 + 1.0f, y - 9.0f, flange, 18.0f }, 1.5f);
+    metal ({ x1 - 1.0f - flange, y - 9.0f, flange, 18.0f }, 1.5f);
+}
+
 juce::Colour gear::knobColour (juce::Colour own, int index)
 {
-    static const juce::Colour all[] = { juce::Colour (0xfff2a04a), juce::Colour (0xff5fa8f5), juce::Colour (0xff5fd08a), juce::Colour (0xfff27fb8), juce::Colour (0xffb98cf5),
-                                        juce::Colour (0xfff0cc4a), juce::Colour (0xff35c4c9), juce::Colour (0xfff2706a), juce::Colour (0xff9ccf5a), juce::Colour (0xffa9b4c2) };
+    static const juce::Colour all[] = { juce::Colour (yellow), juce::Colour (sky), juce::Colour (pink), juce::Colour (0xff56d392), juce::Colour (0xffa284f7),
+                                        juce::Colour (0xffff9a3c), juce::Colour (0xff2fc9b8), juce::Colour (0xffe57cd8), juce::Colour (0xffa9d84e), juce::Colour (0xff6f8cff), juce::Colour (0xffd98f62), juce::Colour (0xffa9b4c2) };
 
     if (index == 0)
         return own;
@@ -174,7 +218,7 @@ juce::Colour gear::knobColour (juce::Colour own, int index)
     const auto near = [own] (juce::Colour c)
     {
         const float d = std::abs (c.getHue() - own.getHue());
-        return own.getSaturation() > 0.3f && c.getSaturation() > 0.3f ? juce::jmin (d, 1.0f - d) < 0.05f : c.getSaturation() <= 0.3f && own.getSaturation() <= 0.3f;
+        return own.getSaturation() > 0.3f && c.getSaturation() > 0.3f ? juce::jmin (d, 1.0f - d) < 0.045f : c.getSaturation() <= 0.3f && own.getSaturation() <= 0.3f;
     };
 
     juce::Array<juce::Colour> others;
@@ -195,33 +239,35 @@ namespace
         juce::uint32 colour;
         Icon (*icon)();
         const char *role, *about;
+        juce::uint32 firstKnob;             ///< il colore della prima manopola: le altre seguono
         std::vector<std::pair<const char*, const char*>> controls;
+        const char* readout = nullptr;      ///< il parametro da leggere sul display del pedale
     };
 
     const std::vector<Known>& knownModules()
     {
         static const std::vector<Known> all
         {
-            { devices::NoiseGateDevice::xmlTypeName, 0xff8fb3c9, icons::mute, "Silenzia", "Chiude quando non suoni, e toglie il fruscio",
-              { { "threshold", "Soglia" }, { "release", "Rilascio" } } },
-            { te::CompressorPlugin::xmlTypeName, 0xff5fa8f5, icons::dynamics, "Livella", "Avvicina le note piano a quelle forti",
+            { devices::NoiseGateDevice::xmlTypeName, 0xff8fb3c9, icons::mute, "Silenzia", "Chiude quando non suoni, e toglie il fruscio", yellow,
+              { { "threshold", "Soglia" } } },
+            { te::CompressorPlugin::xmlTypeName, 0xff5fa8f5, icons::dynamics, "Livella", "Avvicina le note piano a quelle forti", yellow,
               { { "threshold", "Soglia" }, { "output gain", "Uscita" } } },
-            { devices::OverdriveDevice::xmlTypeName, 0xfffaa52b, icons::distortion, "Satura", "Scalda e sporca il suono prima dell'ampli",
+            { devices::OverdriveDevice::xmlTypeName, 0xfffaa52b, icons::distortion, "Satura", "Scalda e sporca il suono prima dell'ampli", pink,
               { { "drive", "Drive" }, { "tone", "Tono" }, { "level", "Livello" } } },
-            { devices::ChorusDevice::xmlTypeName, 0xffb98cf5, icons::modulation, "Allarga", "Raddoppia il suono con copie che ondeggiano",
-              { { "rate", "Ritmo" }, { "depth", "Quanto" }, { "mix", "Mix" } } },
-            { te::PhaserPlugin::xmlTypeName, 0xffe57cc8, icons::modulation, "Ruota", "Un filtro che gira dentro il suono", {} },
-            { devices::GainDevice::xmlTypeName, 0xffa9b4c2, icons::knob, "Volume", "Alza o abbassa quello che passa", { { "gain", "Gain" } } },
-            { te::ReverbPlugin::xmlTypeName, 0xff8290f7, icons::space, "Ambiente", "Mette la chitarra dentro una stanza",
-              { { "room size", "Stanza" }, { "damping", "Smorza" }, { "wet level", "Mix" } } },
-            { devices::EchoDevice::xmlTypeName, 0xff35c4b5, icons::clock, "Ripete", "Ripete quello che suoni",
-              { { "time", "Tempo" }, { "feedback", "Eco" }, { "mix", "Mix" } } },
-            { te::EqualiserPlugin::xmlTypeName, 0xff9ccf5a, icons::equaliser, "Tono", "Bassi, medi e alti: si trascinano anche i punti sul grafico",
-              { { "Low-pass gain", "Bassi" }, { "Mid gain 1", "Medi 1" }, { "Mid gain 2", "Medi 2" }, { "High-pass gain", "Alti" } } },
-            { devices::NamDevice::xmlTypeName, 0xffef8354, icons::distortion, "Modello NAM", "Un pedale vero, catturato",
+            { devices::ChorusDevice::xmlTypeName, 0xffb98cf5, icons::modulation, "Allarga", "Raddoppia il suono con copie che ondeggiano", yellow,
+              { { "rate", "Ritmo" }, { "mix", "Mix" } } },
+            { te::PhaserPlugin::xmlTypeName, 0xffe57cc8, icons::modulation, "Ruota", "Un filtro che gira dentro il suono", yellow, {} },
+            { devices::GainDevice::xmlTypeName, 0xffa9b4c2, icons::knob, "Volume", "Alza o abbassa quello che passa", yellow, { { "gain", "Gain" } } },
+            { te::ReverbPlugin::xmlTypeName, 0xff8290f7, icons::space, "Ambiente", "Mette la chitarra dentro una stanza", sky,
+              { { "room size", "Stanza" }, { "wet level", "Mix" } } },
+            { devices::EchoDevice::xmlTypeName, 0xff35c4b5, icons::clock, "Ripete", "Ripete quello che suoni", yellow,
+              { { "time", "Tempo" }, { "mix", "Mix" } }, "time" },
+            { te::EqualiserPlugin::xmlTypeName, 0xff9ccf5a, icons::equaliser, "Tono", "Bassi, due bande di medi e alti", yellow,
+              { { "Low-pass gain", "B" }, { "Mid gain 1", "M1" }, { "Mid gain 2", "M2" }, { "High-pass gain", "A" } } },
+            { devices::NamDevice::xmlTypeName, 0xffef8354, icons::distortion, "Modello NAM", "Un pedale vero, catturato", yellow,
               { { "input", "Ingresso" }, { "level", "Livello" } } },
-            { devices::AmpDevice::xmlTypeName, 0xfff2a04a, icons::amp, "Ampli", "Il cuore del suono", {} },
-            { devices::CabinetDevice::xmlTypeName, 0xfff2a04a, icons::space, "Cabinet", "La cassa e il suo microfono", {} }
+            { devices::AmpDevice::xmlTypeName, 0xfff2a04a, icons::amp, "Ampli", "Il cuore del suono", yellow, {} },
+            { devices::CabinetDevice::xmlTypeName, 0xfff2a04a, icons::space, "Cabinet", "La cassa e il suo microfono", yellow, {} }
         };
 
         return all;
@@ -254,26 +300,57 @@ gear::Effect gear::effectFor (te::Plugin& p)
     const auto look = lookOf (type);
     Effect e { look, {} };
 
-    if (auto k = findKnown (type))
+    const auto k = findKnown (type);
+    const auto first = juce::Colour (k != nullptr ? k->firstKnob : yellow);
+    const auto add = [&] (te::AutomatableParameter::Ptr param, const juce::String& name)
     {
-        for (auto& [id, name] : k->controls)
-            if (auto param = p.getAutomatableParameterByID (id))
-                e.controls.push_back ({ param, name, knobColour (e.colour, (int) e.controls.size()) });
+        e.controls.push_back ({ param, name, knobColour (first, (int) e.controls.size()) });
+    };
 
-        // Ogni manopola dell'EQ ha il colore del suo punto sul grafico
-        if (type == te::EqualiserPlugin::xmlTypeName)
-            for (size_t i = 0; i < e.controls.size(); ++i)
-                e.controls[i].colour = getBandColour ((int) i);
+    if (k == nullptr)
+    {
+        // Gli altri: i primi due parametri
+        for (auto param : p.getAutomatableParameters())
+            if (e.controls.size() < 2)
+                add (param, {});
 
         return e;
     }
 
-    // Gli altri: i primi due parametri
-    for (auto param : p.getAutomatableParameters())
-        if (e.controls.size() < 2)
-            e.controls.push_back ({ param, {}, knobColour (e.colour, (int) e.controls.size()) });
+    for (auto& [id, name] : k->controls)
+        if (auto param = p.getAutomatableParameterByID (id))
+            add (param, name);
+
+    if (k->readout != nullptr)
+        e.readout = p.getAutomatableParameterByID (k->readout);
+
+    // I cursori dell'EQ hanno il colore del loro punto sul grafico
+    if (type == te::EqualiserPlugin::xmlTypeName)
+    {
+        e.faders = true;
+
+        for (size_t i = 0; i < e.controls.size(); ++i)
+            e.controls[i].colour = getBandColour ((int) i);
+    }
 
     return e;
+}
+
+std::vector<juce::Colour> gear::coloursFor (te::Plugin& p, const std::vector<te::AutomatableParameter::Ptr>& params)
+{
+    const auto known = effectFor (p).controls;
+    const auto k = findKnown (p.getPluginType());
+    const auto first = juce::Colour (k != nullptr ? k->firstKnob : yellow);
+    int next = (int) known.size();
+    std::vector<juce::Colour> result;
+
+    for (auto& param : params)
+    {
+        const auto it = std::find_if (known.begin(), known.end(), [&param] (auto& c) { return c.param == param; });
+        result.push_back (it != known.end() ? it->colour : knobColour (first, next++));
+    }
+
+    return result;
 }
 
 } // namespace sonora

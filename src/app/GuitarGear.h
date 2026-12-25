@@ -47,9 +47,21 @@ namespace gear
     {
         struct Control { tracktion::AutomatableParameter::Ptr param; juce::String name; juce::Colour colour; };
         std::vector<Control> controls;
+        bool faders = false;                                    ///< cursori invece di manopole
+        tracktion::AutomatableParameter::Ptr readout;           ///< il valore da leggere sul display
     };
 
     Effect effectFor (tracktion::Plugin&);
+
+    /** I colori per i controlli di un device, nello stesso ordine: quelli che stanno anche sul
+        pedale tengono il loro, e nessuno si ripete finche' ci sono tinte. */
+    std::vector<juce::Colour> coloursFor (tracktion::Plugin&, const std::vector<tracktion::AutomatableParameter::Ptr>&);
+
+    /** Interruttore a pedale. */
+    void footswitch (juce::Graphics&, juce::Rectangle<float>, bool down);
+
+    /** Lo spinotto che unisce due pedali: riempie lo spazio tra x0 e x1. */
+    void jack (juce::Graphics&, float x0, float x1, float y);
 }
 
 } // namespace sonora

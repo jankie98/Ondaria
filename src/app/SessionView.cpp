@@ -10,6 +10,7 @@
 #include "DeviceDrag.h"
 #include "Dots.h"
 #include "FreezeUI.h"
+#include "GuitarGear.h"
 #include "NotePreview.h"
 #include "ParameterControl.h"
 #include "RecordingUI.h"
@@ -193,7 +194,7 @@ namespace
         void showState()
         {
             const bool open = slider.getValue() > chain::silentSendDb;
-            slider.setColour (juce::Slider::rotarySliderFillColourId, open ? trackColour (*track) : colours::textDim);
+            slider.setColour (juce::Slider::rotarySliderFillColourId, open ? gear::knobColour (trackColour (*track), bus + 1) : colours::textDim);
             slider.setTooltip ("Mandata a " + session::busName (bus) + " " + returnName + ": " + (open ? valueText() + " dB" : "chiusa")
                                  + ". Trascina, doppio clic per chiuderla");
             repaint();
@@ -210,6 +211,41 @@ namespace
         juce::String returnName;
         float before = 0.0f;
     };
+
+    /** Livello, fader e, se c'e' posto, la scala in dB alla sua destra. */
+    void placeFader (juce::Rectangle<int> area, LevelMeter& meter, juce::Slider& fader)
+    {
+        const bool scale = area.getHeight() >= 74 && area.getWidth() >= 92;
+        area = area.withSizeKeepingCentre (juce::jmin (scale ? 92 : 68, area.getWidth()), area.getHeight());
+        meter.setBounds (area.removeFromLeft (14));
+        area.removeFromLeft (scale ? 8 : 16);
+        fader.setBounds (scale ? area.removeFromLeft (36) : area);
+        fader.getProperties().set ("scala", scale);
+    }
+
+    void drawFaderScale (juce::Graphics& g, juce::Slider& fader)
+    {
+        if (! (bool) fader.getProperties()["scala"])
+            return;
+
+        g.setFont (fonts::mono (10.5f));
+        float last = -100.0f;
+
+        for (int db : { 6, 0, -6, -12, -24, -48 })
+        {
+            // Se la corsa e' corta qualche numero si salta, invece di toccare il vicino
+            const float y = (float) fader.getY() + (float) fader.getPositionOfValue (db);
+
+            if (y - last < 13.0f)
+                continue;
+
+            last = y;
+            g.setColour (colours::textDim);
+            g.fillRect ((float) fader.getRight() + 1.0f, std::round (y), 5.0f, 1.0f);
+            g.setColour (colours::textMid);
+            g.drawText ((db > 0 ? "+" : "") + juce::String (db), juce::Rectangle<float> ((float) fader.getRight() + 8.0f, y - 7.0f, 25.0f, 14.0f), juce::Justification::centredRight, false);
+        }
+    }
 
     /** Un valore da leggere al volo: cifre normali e nitide. */
     class Readout final : public juce::Component
@@ -854,7 +890,7 @@ public:
 
         armButton.setVisible (view.recorder != nullptr && ! session::getReturnBus (*track));      // un ritorno non si registra
         const auto colour = trackColour (*track);
-        pan.slider.setColour (juce::Slider::rotarySliderFillColourId, colours::textMid);
+        pan.slider.setColour (juce::Slider::rotarySliderFillColourId, colour);
         volume.setColour (juce::Slider::trackColourId, colour);
         updateDbLabel();
     }
@@ -909,6 +945,8 @@ public:
             g.setColour (colour.withAlpha (0.9f));
             g.fillRoundedRectangle (mixer, 8.0f);
         }
+
+        drawFaderScale (g, volume);
     }
 
     void resized() override
@@ -969,10 +1007,7 @@ public:
             pan.setBounds (shown == 0 ? side : side.removeFromBottom (height).removeFromRight (side.getWidth() / 2));
         }
 
-        auto faders = mixer.withSizeKeepingCentre (juce::jmin (68, mixer.getWidth()), mixer.getHeight());
-        meter.setBounds (faders.removeFromLeft (14));
-        faders.removeFromLeft (16);
-        volume.setBounds (faders);
+        placeFader (mixer, meter, volume);
     }
 
     void mouseDown (const juce::MouseEvent& e) override
@@ -1258,6 +1293,7 @@ public:
         g.setColour (colours::text);
         g.setFont (fonts::ui (12.5f, fonts::Weight::medium));
         g.drawText ("Master", title, juce::Justification::centredLeft);
+        drawFaderScale (g, masterVolume);
     }
 
     void resized() override
@@ -1273,10 +1309,7 @@ public:
         mixer.removeFromBottom (6);
         mixer.removeFromTop (juce::jmax (20, view.knobsHeight()) + 6);
 
-        auto faders = mixer.withSizeKeepingCentre (68, mixer.getHeight());
-        meter.setBounds (faders.removeFromLeft (14));
-        faders.removeFromLeft (16);
-        masterVolume.setBounds (faders);
+        placeFader (mixer, meter, masterVolume);
     }
 
     juce::String getHintAt (juce::Point<int> pos) override

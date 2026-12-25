@@ -797,7 +797,9 @@ public:
             openWindow.setBounds (header.removeFromRight (140).reduced (0, 2));
 
         // Senza ampli in vista il preset resta raggiungibile da qui
-        presetArea = header.removeFromRight (juce::jlimit (0, 330, header.getWidth() - 130)).reduced (0, 1);
+        // In una finestra stretta il posto va al nome dell'effetto
+        const int preset = juce::jmin (330, header.getWidth() - 130);
+        presetArea = header.removeFromRight (preset >= 260 ? preset : 0).reduced (0, 1);
         header.removeFromRight (8);
         titleArea = header;
         r.removeFromTop (10);
@@ -815,10 +817,12 @@ public:
         // Le manopole stanno in basso, su tutte le righe che servono; sopra il disegno
         const int count = (int) controls.size();
         const bool named = nam != nullptr && tonePanel == nullptr;
-        const bool hasPicture = visualiser != nullptr || tonePanel != nullptr || named;
         const int cellWidth = juce::jlimit (66, 104, r.getWidth() / juce::jmax (1, juce::jmin (count, 8)));
         const int perRow = juce::jmax (1, r.getWidth() / cellWidth);
         const int numRows = (count + perRow - 1) / perRow;
+
+        // Il disegno resta se gli avanza un'altezza che si legge, altrimenti lo spazio e' delle manopole
+        const bool hasPicture = tonePanel != nullptr || named || (visualiser != nullptr && r.getHeight() - 64 * numRows > 70);
         const int maxRow = juce::jmin (112, (hasPicture ? r.getHeight() * 6 / 10 : r.getHeight()) / juce::jmax (1, numRows));
         const int rowHeight = juce::jmax (64, maxRow);
         auto knobs = hasPicture ? r.removeFromBottom (juce::jmin (r.getHeight(), rowHeight * numRows)) : r;
@@ -844,7 +848,7 @@ public:
 
         if (visualiser != nullptr)
         {
-            visualiser->setVisible (room);
+            visualiser->setVisible (room && hasPicture);
             visualiser->setBounds (r);
         }
     }
@@ -1027,12 +1031,13 @@ private:
             updateTone();
         }
 
+        std::vector<te::AutomatableParameter::Ptr> params;
         const auto addControl = [&] (te::AutomatableParameter::Ptr p)
         {
             auto c = std::make_unique<ParameterControl> (p, te::RackType::Ptr());
 
             c->setLarge (true);
-            c->setColour (gear::knobColour (gear::lookOf (plugin->getPluginType()).colour, (int) controls.size()));
+            params.push_back (p);
             addAndMakeVisible (*c);
             controls.push_back (std::move (c));
         };
@@ -1057,11 +1062,22 @@ private:
             for (auto p : { &nam->input, &nam->bass, &nam->mid, &nam->treble, &nam->level, &nam->normalise })
                 addControl (p);
 
+        const auto paint = [&]
+        {
+            const auto knobColours = gear::coloursFor (*plugin, params);
+
+            for (size_t i = 0; i < controls.size(); ++i)
+                controls[i]->setColour (knobColours[i]);
+        };
+
         if (isHead())
+        {
+            paint();
             return addPicture();
+        }
 
         if (nam != nullptr)
-            return;
+            return paint();
 
         if (auto cab = dynamic_cast<devices::CabinetDevice*> (plugin.get()))
         {
@@ -1080,6 +1096,8 @@ private:
         for (auto p : plugin->getAutomatableParameters())
             if ((int) controls.size() < 16 && (picture == nullptr || p != &dynamic_cast<devices::CabinetDevice&> (*plugin).model))
                 addControl (p);     // il tipo di cassa si sceglie gia' con Cambia
+
+        paint();
     }
 
     GuitarView& view;
@@ -1173,35 +1191,30 @@ public:
 
     te::Plugin* getSelected() const     { return selected.get(); }
 
-    void paint (juce::Graphics& g) override
-    {
-        surface::well (g, getLocalBounds().toFloat(), cardRadius);
-    }
-
     void resized() override
     {
-        viewport.setBounds (getLocalBounds().reduced (4, 0));
+        viewport.setBounds (getLocalBounds());
         const int n = cards.size(), available = viewport.getWidth() - 2 * margin;
         int wanted = addWidth;
 
         for (auto* c : cards)
-            wanted += c->getWantedWidth (getHeight());
+            wanted += c->getWantedWidth();
 
-        // Prima si stringono un poco le schede, poi si scorre
-        const float scale = juce::jlimit (0.86f, 1.0f, (float) (available - n * minLink) / (float) juce::jmax (1, wanted));
+        // Le schede riempiono la riga; se non ci stanno si stringono un poco, poi si scorre
+        const float scale = juce::jlimit (0.84f, 1.25f, (float) (available - n * minLink) / (float) juce::jmax (1, wanted));
         const int content = juce::roundToInt ((float) wanted * scale);
         const int link = juce::jlimit (minLink, 40, (available - content) / juce::jmax (1, n));
         const int total = content + n * link + 2 * margin;
         const bool scrolls = total > viewport.getWidth();
         row.setSize (juce::jmax (viewport.getWidth(), total), getHeight() - (scrolls ? 8 : 0));
 
-        const int top = 11, height = row.getHeight() - top - (scrolls ? 4 : 8);
+        const int height = row.getHeight() - (scrolls ? 2 : 0);
         int x = juce::jmax (margin, (row.getWidth() - total) / 2 + margin);
 
         for (auto* c : cards)
         {
-            const int w = juce::roundToInt ((float) c->getWantedWidth (getHeight()) * scale);
-            const juce::Rectangle<int> area (x, top, w, height);
+            const int w = juce::roundToInt ((float) c->getWantedWidth() * scale);
+            const juce::Rectangle<int> area (x, 0, w, height);
 
             if (c != dragging)
                 c->setBounds (area);
@@ -1211,12 +1224,12 @@ public:
             x += w + link;
         }
 
-        addButton.setBounds (x, top, juce::roundToInt ((float) addWidth * scale), height);
+        addButton.setBounds (x, 0, juce::roundToInt ((float) addWidth * scale), height);
         row.repaint();
     }
 
 private:
-    static constexpr int margin = 20, minLink = 16, addWidth = 76, partWidth = 84, cardWidth = 160, wideWidth = 200;
+    static constexpr int margin = 12, minLink = 15, addWidth = 56, partWidth = 74;
 
     /** Sotto le schede: il percorso del segnale, dall'ingresso all'uscita. */
     struct Row final : public juce::Component
@@ -1225,27 +1238,16 @@ private:
 
         void paint (juce::Graphics& g) override
         {
-            float x = 2.0f;
+            // Lo spinotto d'ingresso, quelli tra una scheda e l'altra e quello d'uscita
+            float x = 0.0f;
 
             for (auto* c : strip->cards)
             {
-                link (g, x, (float) c->getX(), (float) c->getBounds().getCentreY());
-                x = (float) c->getRight();
+                gear::jack (g, x, (float) c->getX() + 1.5f, (float) c->getBounds().getCentreY());
+                x = (float) c->getRight() - 1.5f;
             }
 
-            link (g, x, (float) strip->addButton.getX(), (float) strip->addButton.getBounds().getCentreY());
-        }
-
-        static void link (juce::Graphics& g, float x0, float x1, float y)
-        {
-            if (x1 - x0 < 6.0f)
-                return;
-
-            g.setColour (colours::textMid);
-            g.fillRect (x0, y - 1.0f, x1 - x0 - 3.0f, 2.0f);
-            juce::Path arrow;
-            arrow.addTriangle (x1 - 7.0f, y - 4.5f, x1 - 7.0f, y + 4.5f, x1 - 1.0f, y);
-            g.fillPath (arrow);
+            gear::jack (g, x, (float) strip->addButton.getX(), (float) strip->addButton.getBounds().getCentreY());
         }
     };
 
@@ -1278,27 +1280,16 @@ private:
             }
 
             effect = gear::effectFor (*p);
-            setTooltip (effect.about + ". Clic per tutti i controlli, clic sulla spia per accenderlo o escluderlo, trascina per cambiare l'ordine");
-
-            // Solo una curva vera, calcolata come la calcola l'effetto: gli altri mostrano le manopole e basta
-            if (! hasImage() && (dynamic_cast<te::EqualiserPlugin*> (p) != nullptr || dynamic_cast<te::CompressorPlugin*> (p) != nullptr
-                                  || dynamic_cast<devices::NoiseGateDevice*> (p) != nullptr || dynamic_cast<devices::OverdriveDevice*> (p) != nullptr))
-                graph = DeviceVisualiser::create (*p, effect.colour);
+            setTooltip (effect.about + ". Clic per tutti i controlli, clic sull'interruttore per accenderlo o escluderlo, trascina per cambiare l'ordine");
 
             isModel = dynamic_cast<devices::NamDevice*> (p) != nullptr;
-
-            if (graph != nullptr)
-            {
-                // Sull'EQ si trascinano i punti; gli altri lasciano passare il clic alla scheda
-                graph->setCompact (true);
-                graph->setInterceptsMouseClicks (dynamic_cast<te::EqualiserPlugin*> (p) != nullptr, false);
-                addAndMakeVisible (*graph);
-            }
 
             for (auto& control : effect.controls)
             {
                 auto c = std::make_unique<ParameterControl> (control.param, te::RackType::Ptr());
                 c->setTitle (control.name);
+                c->setNameOnly (true);
+                c->setFader (effect.faders);
                 addAndMakeVisible (*c);
                 controls.push_back (std::move (c));
             }
@@ -1308,17 +1299,13 @@ private:
 
         bool isPart() const             { return part; }
 
-        /** Senza niente da mostrare sopra, le manopole si dividono tutta l'altezza e la scheda si stringe. */
-        int getWantedWidth (int height) const
+        int getWantedWidth() const
         {
             if (part)
                 return partWidth;
 
-            if (hasDisplay (height))
-                return controls.size() > 2 ? wideWidth : cardWidth;
-
-            const int columns = getColumns (height);
-            return juce::jmax (cardWidth, 22 + columns * (columns > 2 ? 52 : 62));
+            const int n = (int) controls.size();
+            return effect.faders ? 146 : n > 2 ? 158 : n > 1 || hasDisplay() ? 128 : 104;
         }
 
         /** Falso se il modello caricato e' passato da effetto ad ampli o viceversa. */
@@ -1326,34 +1313,34 @@ private:
 
         void refresh()
         {
-            const auto now = guitar::getModuleSummary (*plugin) + (plugin->isEnabled() ? "+" : "-");
+            const auto now = guitar::getModuleSummary (*plugin) + (plugin->isEnabled() ? "+" : "-") + readout();
 
             if (std::exchange (shown, now) != now)
                 updateState();
 
+            // Il mouse puo' uscire passando da una manopola, senza che la scheda lo sappia
+            if (const bool over = isMouseOver (true); std::exchange (hovered, over) != over)
+                repaint();
+
             for (auto& c : controls)
                 c->refresh();
-
-            if (graph != nullptr && graph->isVisible())
-                graph->refresh();
         }
 
         void paint (juce::Graphics& g) override
         {
             const bool on = plugin->isEnabled();
             const auto area = getLocalBounds().toFloat();
-            const auto colour = part ? gear::amber : effect.colour;
             surface::panel (g, area, cardRadius);
 
             if (strip.selected == plugin)
-                surface::ring (g, area.withTrimmedBottom (4.0f).reduced (1.5f, 0.0f), cardRadius, colour, 2.0f);
-            else if (isMouseOver (true) || strip.dragging == this)
+                surface::ring (g, area.withTrimmedBottom (4.0f).reduced (1.5f, 0.0f), cardRadius, gear::amber, 2.0f);
+            else if (hovered || strip.dragging == this)
             {
                 g.setColour (colours::textDim);
                 g.drawRoundedRectangle (area.withTrimmedBottom (4.0f).reduced (2.0f, 0.5f), cardRadius, 1.0f);
             }
 
-            surface::led (g, ledCentre(), 12.0f, colour, on);
+            surface::led (g, ledCentre(), 11.0f, gear::amber, on);
             part ? paintPart (g, on) : paintEffect (g, on);
         }
 
@@ -1362,52 +1349,39 @@ private:
             if (part)
                 return;
 
-            auto r = getLocalBounds().withTrimmedBottom (4).reduced (11, 9);
-            header = r.removeFromTop (30);
-            r.removeFromTop (7);
+            // Dall'alto: spia, menu e nome; il display se c'e'; i comandi; l'interruttore a pedale.
+            // Nella scheda bassa tutto si stringe e la spia dell'interruttore lascia il posto
+            auto r = getLocalBounds().withTrimmedBottom (4).reduced (9, 0);
+            const bool low = r.getHeight() < 180;
+            header = r.removeFromTop (headerHeight);
+            nameArea = r.removeFromTop (low ? 19 : 30).withTrimmedTop (low ? 3 : 5);
+            menuArea = header.withLeft (header.getRight() - 22);
+            const int pedal = low ? 26 : 38;
+            auto foot = r.removeFromBottom (low ? 34 : 62);
+            footswitch = foot.removeFromBottom (pedal + (low ? 5 : 11)).withSizeKeepingCentre (pedal, pedal);
+            footLed = low ? juce::Rectangle<int>() : foot.withSizeKeepingCentre (10, 10);
+            r.removeFromTop (2);
+
+            display = {};
+
+            if (hasDisplay())
+            {
+                display = r.removeFromTop (hasImage() ? r.getHeight() * 45 / 100 : 24);
+                display = display.withSizeKeepingCentre (juce::jmin (display.getWidth(), hasImage() ? 170 : 124), display.getHeight());
+                r.removeFromTop (4);
+            }
 
             const int n = (int) controls.size();
+            const int cell = juce::jmin (effect.faders ? 40 : 78, r.getWidth() / juce::jmax (1, n));
+            r = r.withSizeKeepingCentre (cell * n, juce::jmin (r.getHeight(), effect.faders ? 130 : juce::jmin (cell, 72) + 14));
 
-            const bool curve = hasDisplay (strip.getHeight());
-
-            if (graph != nullptr)
-                graph->setVisible (curve);
-
-            if (curve)
-            {
-                // Il nome e il valore si leggono sempre; il grafico prende quello che resta
-                auto knobs = r.removeFromBottom (juce::jlimit (54, 68, r.getHeight() * 55 / 100));
-                r.removeFromBottom (6);
-
-                for (int i = 0; i < n; ++i)
-                    controls[(size_t) i]->setBounds (knobs.getX() + knobs.getWidth() * i / n, knobs.getY(), knobs.getWidth() / n, knobs.getHeight());
-            }
-            else if (n > 0)
-            {
-                const int columns = getColumns (strip.getHeight()), rows = (n + columns - 1) / columns;
-
-                for (int row = 0; row < rows; ++row)
-                {
-                    // Una riga piu' corta sta al centro
-                    const int inRow = juce::jmin (columns, n - row * columns), w = r.getWidth() / columns;
-                    auto line = juce::Rectangle<int> (r.getX(), r.getY() + r.getHeight() * row / rows, r.getWidth(), r.getHeight() / rows).withSizeKeepingCentre (w * inRow, juce::jmin (84, r.getHeight() / rows));
-
-                    for (int i = 0; i < inRow; ++i)
-                        controls[(size_t) (row * columns + i)]->setBounds (line.removeFromLeft (w));
-                }
-
-                r = {};
-            }
-
-            display = r;
-
-            if (graph != nullptr)
-                graph->setBounds (display);
+            for (auto& c : controls)
+                c->setBounds (r.removeFromLeft (cell));
         }
 
         void mouseMove (const juce::MouseEvent& e) override
         {
-            setMouseCursor (switchArea().contains (e.position) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+            setMouseCursor (isSwitch (e.position) || menuArea.contains (e.getPosition()) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
         }
 
         void mouseEnter (const juce::MouseEvent&) override      { repaint(); }
@@ -1417,11 +1391,14 @@ private:
         {
             pressed = false;
 
-            if (e.mods.isPopupMenu())
+            if (e.mods.isPopupMenu() || (! part && menuArea.contains (e.getPosition())))
                 return showMenu();
 
-            if (switchArea().contains (e.position))
+            if (isSwitch (e.position))
+            {
+                stepped = ! part;
                 return toggle();
+            }
 
             pressed = true;
             startX = getX();
@@ -1451,6 +1428,9 @@ private:
 
         void mouseUp (const juce::MouseEvent&) override
         {
+            if (std::exchange (stepped, false))
+                repaint();
+
             if (strip.dragging == this)
                 strip.endDrag (*this);
             else if (pressed)
@@ -1466,27 +1446,16 @@ private:
         juce::String key() const        { return juce::String (guitar::getSource (*plugin).model.id); }
         bool hasImage() const           { return guitar::getSource (*plugin).isValid(); }
 
-        /** Una curva, l'immagine di un pedale o il nome del modello. */
-        bool hasDisplay (int height) const
-        {
-            // Una curva schiacciata non si legge: nella finestra bassa lo spazio va alle manopole
-            return graph != nullptr ? height >= 180 : hasImage() || isModel;
-        }
+        /** Il valore da leggere sul display, se l'effetto ne ha uno. */
+        juce::String readout() const    { return effect.readout != nullptr ? effect.readout->getCurrentValueAsStringWithLabel() : juce::String(); }
 
-        /** Due righe di manopole se ci stanno in altezza. */
-        int getColumns (int height) const
-        {
-            const int n = juce::jmax (1, (int) controls.size());
-            return height >= 190 ? (n + 1) / 2 : n;
-        }
+        /** Un valore, l'immagine di un pedale o il nome del modello: le curve stanno nel pannello sopra. */
+        bool hasDisplay() const         { return effect.readout != nullptr || hasImage() || isModel; }
 
         /** Escluso: tutto sbiadito, ma ancora da leggere e da regolare. */
         void updateState()
         {
             const bool on = plugin->isEnabled();
-
-            if (graph != nullptr)
-                graph->setAlpha (on ? 1.0f : 0.4f);
 
             for (size_t i = 0; i < controls.size(); ++i)
             {
@@ -1518,13 +1487,18 @@ private:
             m.showMenuAsync (juce::PopupMenu::Options().withDeletionCheck (*this));
         }
 
-        juce::Rectangle<float> switchArea() const   { return juce::Rectangle<float> (32.0f, 32.0f).withCentre (ledCentre()); }
-        juce::Point<float> ledCentre() const        { return { (float) getWidth() - (part ? 17.0f : 19.0f), part ? 17.0f : 23.0f }; }
+        bool isSwitch (juce::Point<float> p) const
+        {
+            return juce::Rectangle<float> (30.0f, 28.0f).withCentre (ledCentre()).contains (p) || (! part && footswitch.expanded (4).toFloat().contains (p));
+        }
+
+        juce::Point<float> ledCentre() const        { return { part ? (float) getWidth() * 0.5f : 16.0f, (float) headerHeight * 0.5f }; }
 
         void paintPart (juce::Graphics& g, bool on)
         {
             const bool isCabinet = dynamic_cast<devices::CabinetDevice*> (plugin.get()) != nullptr;
-            auto c = getLocalBounds().withTrimmedBottom (4).withSizeKeepingCentre (getWidth() - 12, 74).translated (0, 6);
+            auto c = getLocalBounds().withTrimmedBottom (4).withSizeKeepingCentre (getWidth() - 8, 74).translated (0, 8);
+            surface::dotted (g, 8.0f, (float) getWidth() - 8.0f, (float) headerHeight);
             icons::draw (g, isCabinet ? icons::space() : icons::amp(), c.removeFromTop (34).withSizeKeepingCentre (27, 27).toFloat(), on ? colours::text : colours::textDim);
             g.setColour (on ? colours::text : colours::textMid);
             g.setFont (fonts::ui (13.0f, fonts::Weight::semibold));
@@ -1536,30 +1510,25 @@ private:
 
         void paintEffect (juce::Graphics& g, bool on)
         {
-            // Simbolo su una piastrella del suo colore; escluso, la piastrella si spegne ma il colore resta
-            auto r = header;
-            const auto tile = r.removeFromLeft (30).toFloat();
-            const auto fill = theme::fill (effect.colour);
-            g.setColour (on ? fill : fill.withAlpha (0.16f));
-            g.fillRoundedRectangle (tile, 8.0f);
+            surface::dotted (g, 8.0f, (float) getWidth() - 8.0f, (float) headerHeight);
 
-            if (! on)
-            {
-                g.setColour (theme::line (effect.colour).withAlpha (0.7f));
-                g.drawRoundedRectangle (tile.reduced (0.75f), 8.0f, 1.5f);
-            }
+            // Le tre righe del menu
+            const auto bars = menuArea.toFloat().withSizeKeepingCentre (14.0f, 9.0f);
+            g.setColour (isMouseOver() && menuArea.contains (getMouseXYRelative()) ? colours::text : colours::textDim);
 
-            icons::draw (g, effect.icon, tile.withSizeKeepingCentre (17.0f, 17.0f), on ? theme::textOn (effect.colour) : theme::line (effect.colour));
+            for (float y : { 0.0f, 3.75f, 7.5f })
+                g.fillRect (bars.getX(), bars.getY() + y, bars.getWidth(), 1.3f);
 
-            r = r.withTrimmedLeft (8).withTrimmedRight (18);
             g.setColour (on ? colours::text : colours::textMid);
-            g.setFont (fonts::ui (13.0f, fonts::Weight::semibold));
-            g.drawFittedText (guitar::getModuleName (*plugin), r.removeFromTop (16), juce::Justification::centredLeft, 1, 0.8f);
-            g.setColour (colours::textMid);
-            g.setFont (fonts::ui (11.0f));
-            g.drawText (on ? effect.role : juce::String ("Escluso"), r, juce::Justification::centredLeft, true);
+            g.setFont (fonts::ui (footLed.isEmpty() ? 13.0f : 15.0f, fonts::Weight::semibold));
+            g.drawFittedText (guitar::getModuleName (*plugin), nameArea, juce::Justification::centred, 1, 0.75f);
 
-            if (display.isEmpty() || graph != nullptr)
+            if (! footLed.isEmpty())
+                surface::led (g, footLed.toFloat().getCentre(), 10.0f, gear::amber, on);
+
+            gear::footswitch (g, footswitch.toFloat(), stepped);
+
+            if (display.isEmpty())
                 return;
 
             const auto area = display.toFloat();
@@ -1573,9 +1542,9 @@ private:
                 return;
             }
 
-            // Un modello caricato da file: il suo nome
-            surface::display (g, area, 7.0f);
-            dots::text (g, dots::fit (guitar::getModuleSummary (*plugin), 2.0f, area.getWidth() - 14.0f), area, 2.0f,
+            // Il valore, o il nome di un modello caricato da file
+            surface::display (g, area, 5.0f);
+            dots::text (g, dots::fit (isModel ? guitar::getModuleSummary (*plugin) : readout(), 2.0f, area.getWidth() - 12.0f), area, 2.0f,
                         colours::displayWarm.withMultipliedAlpha (on ? 1.0f : 0.5f), juce::Justification::centred, juce::Colour());
         }
 
@@ -1583,11 +1552,11 @@ private:
         const juce::String modelKey;
         gear::Effect effect;
         std::vector<std::unique_ptr<ParameterControl>> controls;
-        std::unique_ptr<DeviceVisualiser> graph;
-        juce::Rectangle<int> header, display;
+        static constexpr int headerHeight = 27;
+        juce::Rectangle<int> header, nameArea, menuArea, display, footswitch, footLed;
         juce::String shown;
         int startX = 0;
-        bool pressed = false, isModel = false;
+        bool pressed = false, stepped = false, hovered = false, isModel = false;
     };
 
     int selectedIndex() const

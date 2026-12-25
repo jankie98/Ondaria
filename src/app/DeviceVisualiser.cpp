@@ -688,168 +688,35 @@ private:
 };
 
 //==============================================================================
-/** Delay: le ripetizioni nel tempo, sempre piu' deboli secondo il feedback. */
-class DelayVisualiser final : public DeviceVisualiser
+/** Un valore solo sul suo piccolo display, per gli effetti che non hanno una curva da mostrare. */
+class ReadoutVisualiser final : public DeviceVisualiser
 {
 public:
-    DelayVisualiser (te::DelayPlugin& p, juce::Colour c) : DeviceVisualiser (c), delay (p) {}
+    ReadoutVisualiser (juce::Colour c, std::function<juce::String()> textIn) : DeviceVisualiser (c), text (std::move (textIn))
+    {
+        setInterceptsMouseClicks (false, false);
+    }
+
+    int getWantedWidth() const override     { return 132; }
 
     void refresh() override
     {
-        const double h = fingerprint (delay.feedbackDb->getCurrentValue(), delay.mixProportion->getCurrentValue(), (float) delay.lengthMs.get());
-
-        if (! juce::approximatelyEqual (h, lastFingerprint))
-        {
-            lastFingerprint = h;
+        if (auto now = text(); std::exchange (shown, now) != now)
             repaint();
-        }
     }
 
     void paint (juce::Graphics& g) override
     {
-        paintBackground (g);
-        auto r = plotArea().withTrimmedBottom (12.0f);
-
-        const float lengthMs = (float) juce::jmax (1, delay.lengthMs.get());
-        const float windowMs = juce::jmax (1000.0f, lengthMs * 6.0f);
-        const float fb = juce::Decibels::decibelsToGain (delay.feedbackDb->getCurrentValue(), te::DelayPlugin::getMinDelayFeedbackDb());
-        const float mix = delay.mixProportion->getCurrentValue();
-
-        // Il segnale originale, poi le ripetizioni
-        auto drawTap = [&] (float ms, float level, juce::Colour c)
-        {
-            const float h = juce::jmax (3.0f, r.getHeight() * juce::jlimit (0.0f, 1.0f, level));
-            g.setColour (c);
-            g.fillRoundedRectangle (juce::jmin (r.getRight() - 6.0f, r.getX() + r.getWidth() * ms / windowMs), r.getBottom() - h, 6.0f, h, 2.0f);
-        };
-
-        drawTap (0.0f, 1.0f - mix * 0.5f, display::dim());
-
-        float level = mix;
-
-        for (float ms = lengthMs; ms < windowMs && level > 0.01f; ms += lengthMs)
-        {
-            drawTap (ms, level, colour.withAlpha (0.35f + 0.65f * level));
-            level *= fb;
-        }
-
-        g.setColour (display::dim());
-        g.setFont (fonts::mono (10.5f));
-        g.drawText (juce::String ((int) lengthMs) + " ms", plotArea().removeFromBottom (11.0f), juce::Justification::centredLeft);
-        g.drawText (juce::String (juce::roundToInt (windowMs)) + " ms", plotArea().removeFromBottom (11.0f), juce::Justification::centredRight);
+        const auto all = getLocalBounds().toFloat();
+        const auto box = all.withSizeKeepingCentre (juce::jmin (all.getWidth(), 190.0f), juce::jmin (all.getHeight(), all.getWidth() > 160.0f ? 48.0f : 38.0f));
+        const float pitch = dots::textWidth (shown, 3.0f) <= box.getWidth() - 20.0f ? 3.0f : 2.0f;
+        surface::display (g, box, 6.0f);
+        dots::text (g, dots::fit (shown, pitch, box.getWidth() - 12.0f), box, pitch, colours::displayWarm, juce::Justification::centred, juce::Colour());
     }
 
 private:
-    te::DelayPlugin& delay;
-    double lastFingerprint = 0.0;
-};
-
-//==============================================================================
-/** Riverbero: la coda che si spegne, lunga quanto la stanza e piu' scura con lo smorzamento. */
-class ReverbVisualiser final : public DeviceVisualiser
-{
-public:
-    ReverbVisualiser (te::ReverbPlugin& p, juce::Colour c) : DeviceVisualiser (c), reverb (p) {}
-
-    void refresh() override
-    {
-        const double h = fingerprint (reverb.getRoomSize(), reverb.getDamp(), reverb.getWet());
-
-        if (! juce::approximatelyEqual (h, lastFingerprint))
-        {
-            lastFingerprint = h;
-            repaint();
-        }
-    }
-
-    void paint (juce::Graphics& g) override
-    {
-        paintBackground (g);
-        auto r = plotArea();
-
-        const float room = juce::jlimit (0.0f, 1.0f, reverb.getRoomSize());
-        const float damp = juce::jlimit (0.0f, 1.0f, reverb.getDamp());
-        const float wet = juce::jlimit (0.05f, 1.0f, reverb.getWet() * 3.0f);
-        const float decay = 0.08f + room * 0.85f;   // frazione della larghezza in cui la coda si spegne
-
-        // Un suono che si spegne: sopra e sotto la linea centrale, sempre uguale a parita' di valori
-        juce::Random random (1234);
-
-        juce::RectangleList<float> bars;
-
-        for (float x = 0.0f; x < r.getWidth(); x += 4.0f)
-        {
-            const float level = wet * std::exp (-x / r.getWidth() / (decay * 0.35f)) * (0.55f + 0.45f * random.nextFloat());
-            const float h = juce::jmax (1.5f, r.getHeight() * juce::jmin (1.0f, level));
-            bars.addWithoutMerging ({ r.getX() + x, r.getCentreY() - h * 0.5f, 2.5f, h });
-        }
-
-        g.setColour (colour.interpolatedWith (display::dim(), damp * 0.6f));
-        g.fillRectList (bars);
-
-        if (compact)
-            return;
-
-        g.setColour (display::dim());
-        g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
-        g.drawText ("Stanza " + juce::String (juce::roundToInt (room * 100.0f)) + "%", r.withHeight (12.0f), juce::Justification::topRight);
-    }
-
-private:
-    te::ReverbPlugin& reverb;
-    double lastFingerprint = 0.0;
-};
-
-//==============================================================================
-/** LFO che si muove davvero alla velocita' del chorus o del phaser. */
-class LfoVisualiser final : public DeviceVisualiser
-{
-public:
-    LfoVisualiser (juce::Colour c, std::function<float()> rateHzIn, std::function<float()> depthIn)
-        : DeviceVisualiser (c), rateHz (std::move (rateHzIn)), depth (std::move (depthIn))
-    {
-    }
-
-    void refresh() override
-    {
-        const auto now = juce::Time::getMillisecondCounterHiRes();
-        phase += (float) ((now - lastTime) / 1000.0) * juce::jlimit (0.01f, 20.0f, rateHz());
-        phase -= std::floor (phase);
-        lastTime = now;
-        repaint();
-    }
-
-    void paint (juce::Graphics& g) override
-    {
-        paintBackground (g);
-        auto r = plotArea().reduced (0.0f, 4.0f);
-        const float amp = juce::jlimit (0.1f, 1.0f, depth()) * r.getHeight() * 0.45f;
-        constexpr float cycles = 2.0f;
-
-        g.setColour (display::grid());
-        g.fillRect (r.getX(), r.getCentreY(), r.getWidth(), 1.0f);
-
-        surface::curve (g, r, tint, [&] (float x)
-        {
-            return 0.5f + std::sin ((x * cycles - phase) * juce::MathConstants<float>::twoPi) * amp / r.getHeight();
-        }, 0.5f);
-
-        // Punto che segna il valore attuale, a sinistra
-        const float y = r.getCentreY() - std::sin (-phase * juce::MathConstants<float>::twoPi) * amp;
-        drawHandle (g, { r.getX() + 2.0f, y }, tint, true, {});
-
-        if (compact)
-            return;
-
-        g.setColour (display::dim());
-        g.setFont (fonts::mono (10.5f));
-        g.drawText (juce::String (rateHz(), 2) + " Hz", plotArea().withHeight (12.0f), juce::Justification::topRight);
-    }
-
-private:
-    std::function<float()> rateHz, depth;
-    float phase = 0.0f;
-    double lastTime = juce::Time::getMillisecondCounterHiRes();
+    std::function<juce::String()> text;
+    juce::String shown;
 };
 
 //==============================================================================
@@ -1005,7 +872,7 @@ private:
 //==============================================================================
 juce::Colour getBandColour (int band)
 {
-    static constexpr juce::uint32 all[] { 0xff7c9cff, 0xfff2a93b, 0xfff472b6, 0xff4ade80 };
+    static constexpr juce::uint32 all[] { 0xffffd21f, 0xff22c3f3, 0xffff7f93, 0xffa284f7 };
     return juce::Colour (all[juce::jlimit (0, 3, band)]);
 }
 
@@ -1020,28 +887,27 @@ std::unique_ptr<DeviceVisualiser> DeviceVisualiser::create (te::Plugin& p, juce:
     if (auto comp = dynamic_cast<te::CompressorPlugin*> (&p))
         return std::make_unique<CompressorVisualiser> (*comp, c);
 
+    // Quello che si legge al volo: il tempo delle ripetizioni, la stanza, la velocita'.
+    // La scheda tiene in vita il device finche' esiste il disegno
+    const auto hertz = [] (float hz) { return juce::String (hz, 2) + " Hz"; };
+
     if (auto d = dynamic_cast<te::DelayPlugin*> (&p))
-        return std::make_unique<DelayVisualiser> (*d, c);
+        return std::make_unique<ReadoutVisualiser> (c, [d] { return juce::String (d->lengthMs.get()) + " ms"; });
+
+    if (auto echo = dynamic_cast<devices::EchoDevice*> (&p))
+        return std::make_unique<ReadoutVisualiser> (c, [echo] { return echo->time.getCurrentValueAsStringWithLabel(); });
 
     if (auto rv = dynamic_cast<te::ReverbPlugin*> (&p))
-        return std::make_unique<ReverbVisualiser> (*rv, c);
+        return std::make_unique<ReadoutVisualiser> (c, [rv] { return juce::String (juce::roundToInt (rv->getRoomSize() * 100.0f)) + "%"; });
 
     if (auto ch = dynamic_cast<te::ChorusPlugin*> (&p))
-    {
-        // La scheda tiene in vita il device finche' esiste il disegno
-        return std::make_unique<LfoVisualiser> (c, [ch] { return ch->speedHz.get(); },
-                                                [ch] { return ch->depthMs.get() / 10.0f; });
-    }
+        return std::make_unique<ReadoutVisualiser> (c, [ch, hertz] { return hertz (ch->speedHz.get()); });
 
     if (auto ch = dynamic_cast<devices::ChorusDevice*> (&p))
-        return std::make_unique<LfoVisualiser> (c, [ch] { return ch->rate.getCurrentValue(); },
-                                                [ch] { return ch->depth.getCurrentNormalisedValue(); });
+        return std::make_unique<ReadoutVisualiser> (c, [ch, hertz] { return hertz (ch->rate.getCurrentValue()); });
 
     if (auto ph = dynamic_cast<te::PhaserPlugin*> (&p))
-    {
-        return std::make_unique<LfoVisualiser> (c, [ph] { return ph->rate.get(); },
-                                                [ph] { return ph->depth.get() / 8.0f; });
-    }
+        return std::make_unique<ReadoutVisualiser> (c, [ph, hertz] { return hertz (ph->rate.get()); });
 
     if (auto synth = dynamic_cast<te::FourOscPlugin*> (&p))
         return std::make_unique<SynthVisualiser> (*synth, c);

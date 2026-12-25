@@ -41,13 +41,12 @@ namespace colours
     inline juce::Colour panelBottom  { 0xff292a2e };
     inline juce::Colour knobTop      { 0xff4b4d55 };
     inline juce::Colour knobBottom   { 0xff303137 };
-    inline juce::Colour capTop       { 0xff6e727c };        ///< cursore dei fader
-    inline juce::Colour capBottom    { 0xff3c3e46 };
+    inline juce::Colour slot         { 0xff0c0d0f };        ///< guida dei fader
     inline juce::Colour ledOff       { 0xff5c5f69 };        ///< spia spenta, puntini spenti dei livelli
     inline juce::Colour edge         { 0x14ffffff };        ///< filo di luce sul bordo alto
     inline juce::Colour shadow       { 0x70000000 };
 
-    // I display seguono il tema: vetro scuro o grigio chiaro. Per i colori li' sopra usa theme::lit
+    // I display sono vetro scuro in tutti i temi. Per i colori li' sopra usa theme::lit
     inline juce::Colour display      { 0xff101114 };
     inline juce::Colour displayText  { 0xffeeeff2 };
     inline juce::Colour displayDim   { 0xffaeb1b9 };
@@ -139,6 +138,9 @@ inline const juce::Identifier bipolarKnob { "bipolarKnob" };
 
 /** Valore iniziale (0..1) segnato sulla corona di una manopola. */
 inline const juce::Identifier knobDefault { "knobDefault" };
+
+/** Proprieta' di uno slider lineare: la parte percorsa si riempie del suo colore. */
+inline const juce::Identifier filledFader { "filledFader" };
 
 class SonoraLookAndFeel final : public juce::LookAndFeel_V4
 {
