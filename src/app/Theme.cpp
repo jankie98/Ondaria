@@ -372,6 +372,81 @@ juce::Font SonoraLookAndFeel::getPopupMenuFont()
     return fonts::ui (13.0f);
 }
 
+void SonoraLookAndFeel::getIdealPopupMenuItemSize (const juce::String& text, bool isSeparator, int, int& width, int& height)
+{
+    // Righe alte abbastanza da prenderle al primo colpo
+    height = isSeparator ? 9 : 25;
+    width = isSeparator ? 50 : (int) std::ceil (juce::GlyphArrangement::getStringWidth (getPopupMenuFont(), text)) + 56;
+}
+
+void SonoraLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<int>& area, bool isSeparator, bool isActive, bool isHighlighted, bool isTicked,
+                                           bool hasSubMenu, const juce::String& text, const juce::String& shortcut, const juce::Drawable* icon, const juce::Colour* textColour)
+{
+    if (isSeparator)
+    {
+        g.setColour (colours::outline);
+        g.fillRect (area.reduced (8, 0).withSizeKeepingCentre (area.getWidth() - 16, 1));
+        return;
+    }
+
+    auto r = area.reduced (5, 0);
+    const bool lit = isHighlighted && isActive;
+
+    if (lit)
+    {
+        g.setColour (colours::accent);
+        g.fillRoundedRectangle (r.toFloat(), 5.0f);
+    }
+
+    const auto colour = lit ? theme::textOn (colours::accent) : textColour != nullptr ? *textColour : colours::text;
+    const auto dim = isActive ? 1.0f : 0.45f;
+    auto mark = r.removeFromLeft (24).toFloat();
+    g.setColour (colour.withMultipliedAlpha (dim));
+
+    if (icon != nullptr)
+    {
+        icon->drawWithin (g, mark.withSizeKeepingCentre (14.0f, 14.0f), juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize, dim);
+    }
+    else if (isTicked)
+    {
+        const auto c = mark.withSizeKeepingCentre (10.0f, 8.0f);
+        juce::Path tick;
+        tick.startNewSubPath (c.getX(), c.getCentreY());
+        tick.lineTo (c.getX() + 3.6f, c.getBottom());
+        tick.lineTo (c.getRight(), c.getY());
+        g.strokePath (tick, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    r.removeFromRight (6);
+
+    if (hasSubMenu)
+    {
+        const auto c = r.removeFromRight (12).toFloat().withSizeKeepingCentre (4.0f, 8.0f);
+        juce::Path arrow;
+        arrow.startNewSubPath (c.getX(), c.getY());
+        arrow.lineTo (c.getRight(), c.getCentreY());
+        arrow.lineTo (c.getX(), c.getBottom());
+        g.strokePath (arrow, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    g.setFont (getPopupMenuFont());
+    g.drawFittedText (text, r, juce::Justification::centredLeft, 1, 0.85f);
+
+    if (shortcut.isNotEmpty())
+    {
+        g.setColour ((lit ? colour : colours::textMid).withMultipliedAlpha (lit ? 0.8f : dim));
+        g.setFont (fonts::mono (11.0f));
+        g.drawText (shortcut, r, juce::Justification::centredRight, false);
+    }
+}
+
+void SonoraLookAndFeel::drawPopupMenuSectionHeader (juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& name)
+{
+    g.setColour (colours::textMid);
+    g.setFont (fonts::ui (12.0f, fonts::Weight::semibold));
+    g.drawFittedText (name, area.withTrimmedLeft (13).withTrimmedRight (8), juce::Justification::centredLeft, 1, 0.85f);
+}
+
 juce::Font SonoraLookAndFeel::getLabelFont (juce::Label& l)
 {
     return l.getFont();
