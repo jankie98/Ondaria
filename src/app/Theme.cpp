@@ -70,10 +70,10 @@ namespace
     };
 
 // Tre livelli piatti: sfondo, scheda, comando. Un solo accento, l'arancione dei display
-    constexpr Palette darkPalette  { 0xff17181b, 0xff17181c, 0xff212226, 0xff2b2d32, 0xff34363c, 0xff25262a, 0xff40434b, 0xff1c1d21,
-                                     0xfff2f2f4, 0xffb9bcc4, 0xff989ba4, 0xffff9352, 0xff4fd890, 0xffff6767, 0xfff5c451, 0xff363940,
-                                     0xff2d2f35, 0xff2d2f34, 0xff212227, 0xff212228, 0xff494c55, 0xff494c54, 0xff0e0f11,
-                                     0xff4d5059, 0x0affffff, 0x70000000, 0xff0f1012, 0xffeeeff3, 0xffa3a6af, 0xff25272c,
+    constexpr Palette darkPalette  { 0xff1d1e22, 0xff1d1e23, 0xff282a2f, 0xff33353b, 0xff3c3f46, 0xff2b2d32, 0xff4a4d56, 0xff222328,
+                                     0xfff2f2f4, 0xffb9bcc4, 0xffa2a5ae, 0xffff9352, 0xff4fd890, 0xffff6767, 0xfff5c451, 0xff3f424a,
+                                     0xff35373e, 0xff35373d, 0xff282a30, 0xff282a31, 0xff52555f, 0xff52555e, 0xff0e0f11,
+                                     0xff585b65, 0x0affffff, 0x70000000, 0xff0f1012, 0xffeeeff3, 0xffa3a6af, 0xff25272c,
                                      0xff2c2e34, 0xffff8a3c };
 
     // Chiaro: sfondo grigio, schede piu' chiare, comandi quasi bianchi
