@@ -277,6 +277,41 @@ void dots::ring (juce::Graphics& g, juce::Rectangle<float> bounds, float startAn
     g.fillPath (on);
 }
 
+void dots::curve (juce::Graphics& g, juce::Rectangle<float> area, float pitch, juce::Colour colour,
+                  const std::function<float (float)>& yAt, float fillTo)
+{
+    Grid line (g, area, pitch), fill (g, area, pitch);
+
+    if (line.columns < 2 || line.rows < 2)
+        return;
+
+    const int last = line.rows - 1;
+    const auto rowFor = [last] (float y) { return (float) last * (1.0f - y); };
+    const int base = juce::jlimit (0, last, juce::roundToInt (rowFor (fillTo)));
+    int previous = -1;
+
+    for (int i = 0; i < line.columns; ++i)
+    {
+        const float wanted = rowFor (yAt (((float) i + 0.5f) / (float) line.columns));
+        const int row = juce::jlimit (0, last, juce::roundToInt (wanted));
+
+        // Fuori dal riquadro la curva non c'e', ma il riempimento si'
+        if (wanted > -0.6f && wanted < (float) last + 0.6f)
+        {
+            const int from = previous < 0 || std::abs (previous - row) < 2 ? row : previous < row ? previous + 1 : previous - 1;
+            line.add (i, juce::jmin (from, row), 1, std::abs (from - row) + 1);
+        }
+
+        if (fillTo >= 0.0f && row != base)
+            fill.add (i, juce::jmin (row, base), 1, std::abs (row - base));
+
+        previous = row;
+    }
+
+    fill.fill (colour.withMultipliedAlpha (0.28f));
+    line.fill (colour);
+}
+
 void dots::progress (juce::Graphics& g, juce::Rectangle<float> bounds, float proportion, juce::Colour colour)
 {
     constexpr int n = 10;

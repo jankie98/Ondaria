@@ -5,6 +5,7 @@
 */
 
 #include "DeviceVisualiser.h"
+#include "Surface.h"
 #include "Theme.h"
 #include "session/ParameterEdit.h"
 
@@ -63,18 +64,18 @@ namespace
     /** Righe di frequenza (100 Hz, 1 kHz, 10 kHz) e di livello. */
     void drawFreqGrid (juce::Graphics& g, juce::Rectangle<float> r, std::initializer_list<float> dbLines, float minDb, float maxDb)
     {
-        g.setColour (colours::divider.brighter (0.15f));
+        g.setColour (display::grid());
 
         for (float f : { 100.0f, 1000.0f, 10000.0f })
             g.fillRect (xForFreq (r, f), r.getY(), 1.0f, r.getHeight());
 
         for (float db : dbLines)
         {
-            g.setColour (juce::approximatelyEqual (db, 0.0f) ? colours::outline : colours::divider.brighter (0.15f));
+            g.setColour (juce::approximatelyEqual (db, 0.0f) ? display::grid() : display::grid());
             g.fillRect (r.getX(), yForDb (r, db, minDb, maxDb), r.getWidth(), 1.0f);
         }
 
-        g.setColour (colours::textDim.withAlpha (0.6f));
+        g.setColour (display::dim().withAlpha (0.6f));
         g.setFont (fonts::mono (10.5f));
 
         for (auto [f, label] : { std::pair { 100.0f, "100" }, { 1000.0f, "1k" }, { 10000.0f, "10k" } })
@@ -82,33 +83,13 @@ namespace
                         juce::Justification::centredLeft);
     }
 
-    /** Curva piena (dal livello 0 dB) piu' il contorno. */
+    /** Curva a puntini, accesa piano fino al livello zeroY. */
     void drawCurve (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, float zeroY,
                     const std::function<float (float x)>& yAtX)
     {
-        juce::Path line, fill;
-        fill.startNewSubPath (r.getX(), zeroY);
-
-        for (float x = r.getX(); x <= r.getRight(); x += 1.0f)
-        {
-            const float y = juce::jlimit (r.getY() - 2.0f, r.getBottom() + 2.0f, yAtX (x));
-
-            if (line.isEmpty())
-                line.startNewSubPath (x, y);
-            else
-                line.lineTo (x, y);
-
-            fill.lineTo (x, y);
-        }
-
-        fill.lineTo (r.getRight(), zeroY);
-        fill.closeSubPath();
-
-        g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.32f), 0.0f, r.getY(),
-                                                 colour.withAlpha (0.04f), 0.0f, r.getBottom(), false));
-        g.fillPath (fill);
-        g.setColour (colour);
-        g.strokePath (line, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        dots::curve (g, r, display::pitch, colour,
+                     [&] (float x) { return (r.getBottom() - yAtX (r.getX() + x * r.getWidth())) / r.getHeight(); },
+                     (r.getBottom() - zeroY) / r.getHeight());
     }
 
     void drawHandle (juce::Graphics& g, juce::Point<float> p, juce::Colour colour, bool active, const juce::String& label)
@@ -121,7 +102,7 @@ namespace
             g.fillEllipse (juce::Rectangle<float> (radius * 4.0f, radius * 4.0f).withCentre (p));
         }
 
-        const auto fill = active ? colours::text : theme::line (colour, 0.4f);
+        const auto fill = active ? display::text() : colour.brighter (0.4f);
         g.setColour (fill);
         g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (p));
 
@@ -142,9 +123,9 @@ namespace
         g.setFont (fonts::mono (10.5f));
         const float w = juce::GlyphArrangement::getStringWidth (fonts::mono (10.5f), text) + 10.0f;
         auto box = juce::Rectangle<float> (r.getRight() - w, r.getY(), w, 15.0f);
-        g.setColour (colours::background.withAlpha (0.85f));
+        g.setColour (colours::display.withAlpha (0.9f));
         g.fillRoundedRectangle (box, 3.0f);
-        g.setColour (colours::text);
+        g.setColour (display::text());
         g.drawText (text, box, juce::Justification::centred);
     }
 
@@ -191,11 +172,8 @@ namespace
 
 void DeviceVisualiser::paintBackground (juce::Graphics& g) const
 {
-    auto r = getLocalBounds().toFloat();
-    g.setColour (colours::background.withAlpha (0.7f));
-    g.fillRoundedRectangle (r, 8.0f);
-    g.setColour (colours::divider);
-    g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, 1.0f);
+    surface::display (g, getLocalBounds().toFloat(), 8.0f);
+    dots::background (g, plotArea(), display::pitch);
 }
 
 //==============================================================================
@@ -210,7 +188,8 @@ public:
                   Band { p.midFreq2, p.midGain2, p.midQ2, Band::peak },
                   Band { p.hiFreq, p.hiGain, p.hiQ, Band::highShelf } };
         setRepaintsOnMouseActivity (true);
-        setTooltip ("Trascina i punti per frequenza e guadagno, rotella per la larghezza, doppio clic per azzerare");
+        setTooltip ("Trascina i punti per frequenza e guadagno, rotella per la larghezza, doppio clic per azzerare. "
+                    "Le manopole accanto sono quelle della banda scelta");
     }
 
     void refresh() override
@@ -227,19 +206,59 @@ public:
         }
     }
 
+    int getWantedWidth() const override     { return 344; }
+    int getMaxControls() const override     { return 12; }
+
+    bool showsControl (te::AutomatableParameter& p) const override
+    {
+        auto& b = bands[(size_t) selected];
+        return &p == b.freq.get() || &p == b.gain.get() || &p == b.q.get();
+    }
+
+    juce::String controlName (te::AutomatableParameter& p) const override
+    {
+        for (auto& b : bands)
+        {
+            if (&p == b.freq.get())     return "Frequenza";
+            if (&p == b.gain.get())     return "Guadagno";
+            if (&p == b.q.get())        return "Larghezza";
+        }
+
+        return {};
+    }
+
     void paint (juce::Graphics& g) override
     {
-        paintBackground (g);
-        auto r = plotArea();
+        surface::display (g, getLocalBounds().toFloat().withTrimmedBottom (chipsHeight()), 8.0f);
+        const auto r = graphArea();
+        dots::background (g, r, display::pitch);
         drawFreqGrid (g, r, { -12.0f, 0.0f, 12.0f }, minDb, maxDb);
 
         const double sr = sampleRateOf (eq);
+        const float zeroY = yForDb (r, 0.0f, minDb, maxDb);
         std::array<juce::IIRCoefficients, 4> coeffs;
 
+        // Ogni banda col suo colore, poi la somma: cio' che si sente davvero
         for (size_t i = 0; i < bands.size(); ++i)
+        {
             coeffs[i] = bands[i].coefficients (sr);
 
-        auto dbAt = [&] (float f)
+            if (juce::approximatelyEqual (bands[i].gain->getCurrentValue(), 0.0f))
+                continue;
+
+            juce::Path fill;
+            fill.startNewSubPath (r.getX(), zeroY);
+
+            for (float x = r.getX(); x <= r.getRight(); x += 2.0f)
+                fill.lineTo (x, juce::jlimit (r.getY(), r.getBottom(), yForDb (r, magnitudeDb (coeffs[i], freqForX (r, x), sr), minDb, maxDb)));
+
+            fill.lineTo (r.getRight(), zeroY);
+            fill.closeSubPath();
+            g.setColour (bandColours[i].withAlpha ((int) i == selected ? 0.42f : 0.24f));
+            g.fillPath (fill);
+        }
+
+        const auto dbAt = [&] (float f)
         {
             float db = 0.0f;
 
@@ -250,25 +269,41 @@ public:
             return db;
         };
 
-        const float zeroY = yForDb (r, 0.0f, minDb, maxDb);
-        drawCurve (g, r, colour, zeroY, [&] (float x) { return yForDb (r, dbAt (freqForX (r, x)), minDb, maxDb); });
+        // Piena e sottile: qui si regola al decibel, i puntini sarebbero troppo grossi
+        juce::Path total;
+
+        for (float x = r.getX(); x <= r.getRight(); x += 1.0f)
+        {
+            const float y = juce::jlimit (r.getY(), r.getBottom(), yForDb (r, dbAt (freqForX (r, x)), minDb, maxDb));
+            x > r.getX() ? total.lineTo (x, y) : total.startNewSubPath (x, y);
+        }
+
+        g.setColour (display::text());
+        g.strokePath (total, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
         const int hot = dragging >= 0 ? dragging : (isMouseOver() ? handleAt (getMouseXYRelative().toFloat()) : -1);
 
         for (int i = 0; i < (int) bands.size(); ++i)
-            drawHandle (g, handlePos (i), colour, i == hot, juce::String (i + 1));
+            drawHandle (g, handlePos (i), bandColours[i], i == hot, juce::String (i + 1));
 
         if (hot >= 0)
         {
             auto& b = bands[(size_t) hot];
-            const float gain = b.gain->getCurrentValue();
-            drawReadout (g, r, freqText (b.freq->getCurrentValue()) + "  " + (gain > 0 ? "+" : "") + juce::String (gain, 1) + " dB");
+            drawReadout (g, r, freqText (b.freq->getCurrentValue()) + "  " + gainText (b));
         }
+
+        if (chipsHeight() > 0)
+            for (int i = 0; i < (int) bands.size(); ++i)
+                drawChip (g, i);
     }
 
     void mouseDown (const juce::MouseEvent& e) override
     {
         dragging = handleAt (e.position);
+
+        for (int i = 0; i < (int) bands.size(); ++i)
+            if (i == dragging || (chipsHeight() > 0 && chipArea (i).contains (e.position)))
+                select (i);
 
         if (dragging >= 0)
         {
@@ -282,7 +317,7 @@ public:
         if (dragging < 0)
             return;
 
-        auto r = plotArea();
+        auto r = graphArea();
         auto& b = bands[(size_t) dragging];
         b.freq->setParameter (juce::jlimit (te::EqualiserPlugin::minFreq, te::EqualiserPlugin::maxFreq, freqForX (r, e.position.x)),
                               juce::sendNotification);
@@ -349,10 +384,65 @@ private:
     };
 
     static constexpr float minDb = -21.0f, maxDb = 21.0f;
+    const std::array<juce::Colour, 4> bandColours { juce::Colour (0xff7c9cff), juce::Colour (0xfff2a93b), juce::Colour (0xfff472b6), juce::Colour (0xff4ade80) };
+
+    void select (int band)
+    {
+        if (std::exchange (selected, band) == band)
+            return;
+
+        repaint();
+
+        if (onControlsChanged != nullptr)
+            onControlsChanged();
+    }
+
+    static juce::String gainText (const Band& b)
+    {
+        const float gain = b.gain->getCurrentValue();
+        return (gain > 0.05f ? "+" : "") + juce::String (gain, 1) + " dB";
+    }
+
+    /** Le quattro bande in fondo, se c'e' altezza: nome, guadagno e frequenza. */
+    float chipsHeight() const                   { return getHeight() >= 110 ? 38.0f : 0.0f; }
+
+    juce::Rectangle<float> graphArea() const
+    {
+        return getLocalBounds().toFloat().withTrimmedBottom (chipsHeight()).reduced (6.0f);
+    }
+
+    juce::Rectangle<float> chipArea (int i) const
+    {
+        const float w = ((float) getWidth() - 3.0f * 5.0f) / 4.0f;
+        return { (float) i * (w + 5.0f), (float) getHeight() - 32.0f, w, 32.0f };
+    }
+
+    void drawChip (juce::Graphics& g, int i) const
+    {
+        static const char* const names[] { "Bassi", "Medi 1", "Medi 2", "Alti" };
+        const auto area = chipArea (i);
+        const auto& b = bands[(size_t) i];
+        surface::raised (g, area, metrics::radius, isMouseOver() && area.contains (getMouseXYRelative().toFloat()), i == selected);
+
+        if (i == selected)
+            surface::ring (g, area, metrics::radius, theme::readable (bandColours[(size_t) i]), 1.2f);
+
+        auto text = area.reduced (7.0f, 3.0f);
+        auto top = text.removeFromTop (13.0f);
+        g.setColour (colours::text);
+        g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
+        g.drawText (names[i], top, juce::Justification::centredLeft, false);
+        g.setFont (fonts::mono (10.5f));
+        g.setColour (theme::readable (bandColours[(size_t) i]));
+        const float f = b.freq->getCurrentValue();
+        g.drawText (f >= 1000.0f ? juce::String (f / 1000.0f, 1) + "k" : juce::String (juce::roundToInt (f)), top, juce::Justification::centredRight, false);
+        g.setColour (colours::textMid);
+        g.drawText (gainText (b), text, juce::Justification::centredLeft, false);
+    }
 
     juce::Point<float> handlePos (int i) const
     {
-        auto r = plotArea();
+        auto r = graphArea();
         auto& b = bands[(size_t) i];
         return { xForFreq (r, b.freq->getCurrentValue()), yForDb (r, b.gain->getCurrentValue(), minDb, maxDb) };
     }
@@ -371,7 +461,7 @@ private:
 
     te::EqualiserPlugin& eq;
     std::array<Band, 4> bands;
-    int dragging = -1;
+    int dragging = -1, selected = 0;
     double lastFingerprint = 0.0;
     ParamGesture gesture;
 };
@@ -415,7 +505,7 @@ public:
         const bool hot = dragging || (isMouseOver() && std::abs (getMouseXYRelative().x - handlePos().x) < 12.0f);
         drawHandle (g, handlePos(), colour, hot, {});
 
-        g.setColour (colours::textDim);
+        g.setColour (display::dim());
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.drawText (filter.isLowPass() ? "Passa basso" : "Passa alto", r.withHeight (14.0f), juce::Justification::topLeft);
 
@@ -472,7 +562,7 @@ public:
     CompressorVisualiser (te::CompressorPlugin& p, juce::Colour c) : DeviceVisualiser (c), comp (p)
     {
         setRepaintsOnMouseActivity (true);
-        setTooltip ("Trascina per la soglia, rotella per il rapporto");
+        setTooltip ("Trascina per la soglia (dB), rotella per il rapporto");
     }
 
     void refresh() override
@@ -492,7 +582,7 @@ public:
         auto r = square();
 
         // Griglia ogni 12 dB e diagonale 1:1
-        g.setColour (colours::divider.brighter (0.15f));
+        g.setColour (display::grid());
 
         for (float db = -48.0f; db < 0.0f; db += 12.0f)
         {
@@ -500,28 +590,15 @@ public:
             g.fillRect (r.getX(), yForOut (r, db), r.getWidth(), 1.0f);
         }
 
-        g.setColour (colours::outline);
+        g.setColour (display::grid());
         g.drawLine ({ r.getBottomLeft(), r.getTopRight() }, 1.0f);
 
         // Curva di trasferimento
         const float makeup = comp.outputDb.getCurrentValue();
-        juce::Path curve;
-
-        for (float x = r.getX(); x <= r.getRight(); x += 1.0f)
+        dots::curve (g, r, display::pitch, colour, [&] (float x)
         {
-            const float in = juce::jmap (x, r.getX(), r.getRight(), minDb, 0.0f);
-            const float y = juce::jlimit (r.getY(), r.getBottom(), yForOut (r, outputFor (in) + makeup));
-            curve.isEmpty() ? curve.startNewSubPath (x, y) : curve.lineTo (x, y);
-        }
-
-        auto area = curve;
-        area.lineTo (r.getRight(), r.getBottom());
-        area.lineTo (r.getX(), r.getBottom());
-        area.closeSubPath();
-        g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.28f), 0.0f, r.getY(), colour.withAlpha (0.03f), 0.0f, r.getBottom(), false));
-        g.fillPath (area);
-        g.setColour (colour);
-        g.strokePath (curve, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            return 1.0f - (outputFor (minDb * (1.0f - x)) + makeup) / minDb;
+        });
 
         const bool hot = dragging || (isMouseOver() && handlePos().getDistanceFrom (getMouseXYRelative().toFloat()) < 14.0f);
         drawHandle (g, handlePos(), colour, hot, {});
@@ -529,20 +606,19 @@ public:
         // Testo a destra del quadrato
         auto info = plotArea().withLeft (r.getRight() + 8.0f);
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
-        g.setColour (colours::textDim);
+        g.setColour (display::dim());
         g.drawText ("Soglia", info.removeFromTop (13.0f), juce::Justification::centredLeft);
-        g.setColour (hot ? colours::text : colours::textMid);
-        g.setFont (fonts::mono (11.0f));
-        g.drawText (juce::String (thresholdDb(), 1) + " dB", info.removeFromTop (15.0f), juce::Justification::centredLeft);
-        info.removeFromTop (8.0f);
+        dots::text (g, juce::String (juce::roundToInt (thresholdDb())), info.removeFromTop (24.0f), 2.6f, hot ? display::text() : colour,
+                    juce::Justification::centredLeft, false);
+        info.removeFromTop (6.0f);
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
-        g.setColour (colours::textDim);
+        g.setColour (display::dim());
         g.drawText ("Rapporto", info.removeFromTop (13.0f), juce::Justification::centredLeft);
-        g.setColour (colours::textMid);
-        g.setFont (fonts::mono (11.0f));
         const float rat = comp.ratio.getCurrentValue();
-        g.drawText (rat > 0.001f ? juce::String (1.0f / rat, 1) + ":1" : juce::String ("inf:1"), info.removeFromTop (15.0f),
-                    juce::Justification::centredLeft);
+        const float ratio = rat > 0.001f ? 1.0f / rat : 0.0f;
+        const bool whole = std::abs (ratio - std::round (ratio)) < 0.05f || ratio >= 10.0f;
+        dots::text (g, ratio <= 0.0f || ratio > 99.0f ? juce::String ("inf") : (whole ? juce::String (juce::roundToInt (ratio)) : juce::String (ratio, 1)) + ":1", info.removeFromTop (24.0f), 2.6f, colour,
+                    juce::Justification::centredLeft, false);
     }
 
     void mouseDown (const juce::MouseEvent&) override
@@ -636,18 +712,17 @@ public:
         const float fb = juce::Decibels::decibelsToGain (delay.feedbackDb->getCurrentValue(), te::DelayPlugin::getMinDelayFeedbackDb());
         const float mix = delay.mixProportion->getCurrentValue();
 
-        auto xFor = [&] (float ms) { return r.getX() + r.getWidth() * ms / windowMs; };
+        dots::Grid grid (g, r, display::pitch);
 
         // Il segnale originale, poi le ripetizioni
         auto drawTap = [&] (float ms, float level, juce::Colour c)
         {
-            const float h = r.getHeight() * juce::jlimit (0.0f, 1.0f, level);
-            auto bar = juce::Rectangle<float> (xFor (ms) - 2.0f, r.getBottom() - h, 4.0f, h);
-            g.setColour (c);
-            g.fillRoundedRectangle (bar, 2.0f);
+            const int lit = juce::jlimit (1, grid.rows, juce::roundToInt ((float) grid.rows * level));
+            grid.add (juce::jmin (grid.columns - 2, juce::roundToInt ((float) grid.columns * ms / windowMs)), grid.rows - lit, 2, lit);
+            grid.fill (c);
         };
 
-        drawTap (0.0f, 1.0f - mix * 0.5f, colours::textMid);
+        drawTap (0.0f, 1.0f - mix * 0.5f, display::dim());
 
         float level = mix;
 
@@ -657,7 +732,7 @@ public:
             level *= fb;
         }
 
-        g.setColour (colours::textDim);
+        g.setColour (display::dim());
         g.setFont (fonts::mono (10.5f));
         g.drawText (juce::String ((int) lengthMs) + " ms", plotArea().removeFromBottom (11.0f), juce::Justification::centredLeft);
         g.drawText (juce::String (juce::roundToInt (windowMs)) + " ms", plotArea().removeFromBottom (11.0f), juce::Justification::centredRight);
@@ -696,23 +771,15 @@ public:
         const float wet = juce::jlimit (0.05f, 1.0f, reverb.getWet() * 3.0f);
         const float decay = 0.08f + room * 0.85f;   // frazione della larghezza in cui la coda si spegne
 
-        juce::Random rnd (1234);
-        juce::Path tail;
-        tail.startNewSubPath (r.getX(), r.getCentreY());
+        // Un suono che si spegne: sopra e sotto la linea centrale, sempre uguale a parita' di valori
+        juce::Random random (1234);
 
-        // Rumore che si spegne: sopra e sotto la linea centrale
-        for (float x = 0.0f; x <= r.getWidth(); x += 1.5f)
+        dots::wave (g, r, display::pitch, colour.interpolatedWith (display::dim(), damp * 0.6f), [&] (float t, float)
         {
-            const float t = x / r.getWidth();
-            const float env = wet * std::exp (-t / (decay * 0.35f)) * (t < 0.03f ? t / 0.03f : 1.0f);
-            const float n = rnd.nextFloat() * 2.0f - 1.0f;
-            tail.lineTo (r.getX() + x, r.getCentreY() + n * env * r.getHeight() * 0.48f);
-        }
+            return wet * std::exp (-t / (decay * 0.35f)) * (0.55f + 0.45f * random.nextFloat());
+        });
 
-        g.setColour (colour.interpolatedWith (colours::textDim, damp * 0.6f).withAlpha (0.85f));
-        g.strokePath (tail, juce::PathStrokeType (1.0f));
-
-        g.setColour (colours::textDim);
+        g.setColour (display::dim());
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.drawText ("Stanza " + juce::String (juce::roundToInt (room * 100.0f)) + "%", r.withHeight (12.0f), juce::Justification::topRight);
     }
@@ -748,26 +815,19 @@ public:
         const float amp = juce::jlimit (0.1f, 1.0f, depth()) * r.getHeight() * 0.45f;
         constexpr float cycles = 2.0f;
 
-        g.setColour (colours::divider.brighter (0.15f));
+        g.setColour (display::grid());
         g.fillRect (r.getX(), r.getCentreY(), r.getWidth(), 1.0f);
 
-        juce::Path wave;
-
-        for (float x = 0.0f; x <= r.getWidth(); x += 1.0f)
+        dots::curve (g, r, display::pitch, colour, [&] (float x)
         {
-            const float t = x / r.getWidth() * cycles - phase;
-            const float y = r.getCentreY() - std::sin (t * juce::MathConstants<float>::twoPi) * amp;
-            wave.isEmpty() ? wave.startNewSubPath (r.getX() + x, y) : wave.lineTo (r.getX() + x, y);
-        }
-
-        g.setColour (colour);
-        g.strokePath (wave, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            return 0.5f + std::sin ((x * cycles - phase) * juce::MathConstants<float>::twoPi) * amp / r.getHeight();
+        }, 0.5f);
 
         // Punto che segna il valore attuale, a sinistra
         const float y = r.getCentreY() - std::sin (-phase * juce::MathConstants<float>::twoPi) * amp;
-        drawHandle (g, { r.getX() + 4.0f, y }, colour, true, {});
+        drawHandle (g, { r.getX() + 2.0f, y }, colour, true, {});
 
-        g.setColour (colours::textDim);
+        g.setColour (display::dim());
         g.setFont (fonts::mono (10.5f));
         g.drawText (juce::String (rateHz(), 2) + " Hz", plotArea().withHeight (12.0f), juce::Justification::topRight);
     }
@@ -779,16 +839,51 @@ private:
 };
 
 //==============================================================================
-/** Inviluppo del volume del synth (attacco, decadimento, sostegno, rilascio). */
-class EnvelopeVisualiser final : public DeviceVisualiser
+/** Il synth: l'inviluppo e tre pagine di manopole (volume, voce, filtro). Tutte insieme sarebbero
+    una sessantina, e mostrare le prime otto lasciava fuori proprio attacco e rilascio.
+*/
+class SynthVisualiser final : public DeviceVisualiser
 {
 public:
-    EnvelopeVisualiser (te::FourOscPlugin& p, juce::Colour c) : DeviceVisualiser (c), synth (p) {}
+    SynthVisualiser (te::FourOscPlugin& p, juce::Colour c) : DeviceVisualiser (c), synth (p)
+    {
+        auto& osc = *p.oscParams[0];
+        params = { { { p.ampAttack, p.ampDecay, p.ampSustain, p.ampRelease, p.ampVelocity, p.legato, p.masterLevel },
+                     { osc.tune, osc.fineTune, osc.level, osc.pulseWidth, osc.detune, osc.spread, osc.pan },
+                     { p.filterAttack, p.filterDecay, p.filterSustain, p.filterRelease, p.filterFreq, p.filterResonance, p.filterAmount, p.filterKey } } };
+        setRepaintsOnMouseActivity (true);
+        hasFilter = p.filterTypeValue.get() != 0;
+    }
+
+    int getMaxControls() const override                                 { return 22; }
+    bool offersControl (te::AutomatableParameter& p) const override     { return pageOf (p) >= 0; }
+    bool showsControl (te::AutomatableParameter& p) const override      { return pageOf (p) == page; }
+
+    juce::String controlName (te::AutomatableParameter& p) const override
+    {
+        // Dentro la pagina del filtro il prefisso "Filtro" e' di troppo
+        static const char* const filterNames[] { "Attacco", "Decadim.", "Sostegno", "Rilascio", "Frequenza", "Risonanza", "Quanto", "Segue nota" };
+
+        for (size_t i = 0; i < params[filter].size(); ++i)
+            if (params[filter][i].get() == &p)
+                return filterNames[i];
+
+        return &p == synth.ampDecay.get() ? "Decadim." : "";
+    }
 
     void refresh() override
     {
-        const double h = fingerprint (synth.ampAttack->getCurrentValue(), synth.ampDecay->getCurrentValue(),
-                                      synth.ampSustain->getCurrentValue(), synth.ampRelease->getCurrentValue());
+        const auto env = envelope();
+        const double h = fingerprint (env[0]->getCurrentValue(), env[1]->getCurrentValue(), env[2]->getCurrentValue(), env[3]->getCurrentValue());
+
+        // Un preset puo' accendere o spegnere il filtro
+        if (std::exchange (hasFilter, synth.filterTypeValue.get() != 0) != hasFilter)
+        {
+            if (! hasFilter && page == filter)
+                select (volume);
+
+            repaint();
+        }
 
         if (! juce::approximatelyEqual (h, lastFingerprint))
         {
@@ -799,43 +894,98 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        paintBackground (g);
-        auto r = plotArea().reduced (2.0f, 4.0f);
+        const auto screen = getLocalBounds().toFloat().withTrimmedBottom (chipsHeight());
+        surface::display (g, screen, 8.0f);
+        dots::background (g, screen.reduced (6.0f), display::pitch);
+        auto r = screen.reduced (8.0f, 10.0f);
 
         // Tempi su scala compressa, cosi' anche quelli lunghi stanno nel riquadro
+        const auto env = envelope();
         auto squash = [] (float seconds) { return std::sqrt (juce::jmax (0.0f, seconds)); };
-        const float a = squash (synth.ampAttack->getCurrentValue());
-        const float d = squash (synth.ampDecay->getCurrentValue());
-        const float rel = squash (synth.ampRelease->getCurrentValue());
+        const float a = squash (env[0]->getCurrentValue());
+        const float d = squash (env[1]->getCurrentValue());
+        const float rel = squash (env[3]->getCurrentValue());
         const float hold = 0.6f;
         const float total = juce::jmax (0.001f, a + d + hold + rel);
-        const float sustain = juce::jlimit (0.0f, 1.0f, synth.ampSustain->getCurrentValue() / 100.0f);
+        const float sustain = juce::jlimit (0.0f, 1.0f, env[2]->getCurrentValue() / 100.0f);
 
-        auto px = [&] (float t) { return r.getX() + r.getWidth() * t / total; };
-        auto py = [&] (float level) { return r.getBottom() - r.getHeight() * level; };
+        dots::curve (g, r, display::pitch, colour, [&] (float x)
+        {
+            // Decadimento e rilascio rapidi all'inizio, poi piu' lenti
+            const float t = x * total;
 
-        juce::Path env;
-        env.startNewSubPath (r.getX(), r.getBottom());
-        env.lineTo (px (a), r.getY());
-        env.quadraticTo (px (a + d * 0.3f), py (sustain), px (a + d), py (sustain));
-        env.lineTo (px (a + d + hold), py (sustain));
-        env.quadraticTo (px (a + d + hold + rel * 0.3f), r.getBottom(), px (total), r.getBottom());
+            if (t < a)                  return t / a;
+            if (t < a + d)              return sustain + (1.0f - sustain) * std::pow (1.0f - (t - a) / d, 2.0f);
+            if (t < a + d + hold)       return sustain;
+            return sustain * std::pow (juce::jmax (0.0f, 1.0f - (t - a - d - hold) / juce::jmax (0.001f, rel)), 2.0f);
+        });
 
-        auto fill = env;
-        fill.closeSubPath();
-        g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.3f), 0.0f, r.getY(), colour.withAlpha (0.03f), 0.0f, r.getBottom(), false));
-        g.fillPath (fill);
-        g.setColour (colour);
-        g.strokePath (env, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (display::dim());
+        g.setFont (fonts::ui (11.0f));
+        g.drawText (page == filter ? "Inviluppo del filtro" : "Inviluppo del volume", screen.reduced (8.0f, 5.0f).removeFromTop (12.0f), juce::Justification::topRight);
 
-        g.setColour (colours::textDim);
-        g.setFont (fonts::mono (10.5f));
-        auto labels = plotArea().removeFromTop (11.0f);
-        g.drawText ("A D S R", labels, juce::Justification::topRight);
+        if (chipsHeight() > 0)
+            for (int i = 0; i < numPages(); ++i)
+            {
+                static const char* const names[] { "Volume", "Voce", "Filtro" };
+                const auto area = chipArea (i);
+                surface::raised (g, area, metrics::radius, isMouseOver() && area.contains (getMouseXYRelative().toFloat()), i == page);
+
+                if (i == page)
+                    surface::ring (g, area, metrics::radius, theme::readable (colour), 1.2f);
+
+                g.setColour (i == page ? colours::text : colours::textMid);
+                g.setFont (fonts::ui (11.5f, fonts::Weight::medium));
+                g.drawText (names[i], area, juce::Justification::centred, false);
+            }
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        for (int i = 0; i < numPages() && chipsHeight() > 0; ++i)
+            if (chipArea (i).contains (e.position))
+                select (i);
     }
 
 private:
+    enum { volume, voice, filter };
+
+    int numPages() const            { return hasFilter ? 3 : 2; }
+    float chipsHeight() const       { return getHeight() >= 100 ? 30.0f : 0.0f; }
+
+    juce::Rectangle<float> chipArea (int i) const
+    {
+        const float n = (float) numPages(), w = ((float) getWidth() - (n - 1.0f) * 5.0f) / n;
+        return { (float) i * (w + 5.0f), (float) getHeight() - 24.0f, w, 24.0f };
+    }
+
+    int pageOf (te::AutomatableParameter& p) const
+    {
+        for (int i = 0; i < (int) params.size(); ++i)
+            for (auto& q : params[(size_t) i])
+                if (q.get() == &p)
+                    return i;
+
+        return -1;
+    }
+
+    const std::vector<te::AutomatableParameter::Ptr>& envelope() const     { return params[page == filter ? filter : volume]; }
+
+    void select (int newPage)
+    {
+        if (std::exchange (page, newPage) == newPage)
+            return;
+
+        repaint();
+
+        if (onControlsChanged != nullptr)
+            onControlsChanged();
+    }
+
     te::FourOscPlugin& synth;
+    std::array<std::vector<te::AutomatableParameter::Ptr>, 3> params;
+    int page = volume;
+    bool hasFilter = false;
     double lastFingerprint = 0.0;
 };
 
@@ -871,7 +1021,7 @@ std::unique_ptr<DeviceVisualiser> DeviceVisualiser::create (te::Plugin& p, juce:
     }
 
     if (auto synth = dynamic_cast<te::FourOscPlugin*> (&p))
-        return std::make_unique<EnvelopeVisualiser> (*synth, c);
+        return std::make_unique<SynthVisualiser> (*synth, c);
 
     if (auto amp = createAmpVisualiser (p, c))
         return amp;

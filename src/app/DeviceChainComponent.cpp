@@ -104,6 +104,7 @@ public:
     DeviceBox (te::Plugin::Ptr p, juce::Colour c, te::RackType::Ptr containingRack)
         : plugin (std::move (p)), rack (std::move (containingRack)), colour (c)
     {
+        powerButton.setRadius (12.0f);
         powerButton.setActiveColour (colour);
         powerButton.setIconColour (colours::textDim);
         powerButton.onClick = [this]
@@ -167,20 +168,28 @@ public:
             if (isolated)
                 setTooltip ("Gira in un processo separato: se va in crash, Ondaria continua a suonare");
         }
-        else
-        {
-            format = isOndariaDevice() ? "Ondaria" : "Integrato";
-        }
 
         if ((visualiser = DeviceVisualiser::create (*plugin, colour)))
             addAndMakeVisible (*visualiser);
 
-        // Le prime otto manopole: per tutti i parametri di un plugin esterno c'e' la sua finestra.
-        auto params = plugin->getAutomatableParameters();
+        if (visualiser != nullptr)
+            visualiser->onControlsChanged = [this] { resized(); };
 
-        for (int i = 0; i < juce::jmin (8, params.size()); ++i)
+        // Le prime otto manopole: per tutti i parametri di un plugin esterno c'e' la sua finestra.
+        for (auto* param : plugin->getAutomatableParameters())
         {
-            auto* k = knobs.add (new ParameterControl (params[i], rack));
+            if (knobs.size() >= (visualiser != nullptr ? visualiser->getMaxControls() : 8))
+                break;
+
+            if (visualiser != nullptr && ! visualiser->offersControl (*param))
+                continue;
+
+            auto* k = knobs.add (new ParameterControl (param, rack));
+            knobParams.push_back (param);
+
+            if (visualiser != nullptr)
+                k->setTitle (visualiser->controlName (*param));
+
             k->setColour (colour);
             addAndMakeVisible (k);
         }
@@ -225,7 +234,7 @@ public:
 
         // Col disegno, la scheda e' larga quanto le manopole che mostra davvero
         const int columns = getColumns();
-        return 24 + DeviceVisualiser::preferredWidth + 10 + columns * (boxWidth - 24) / knobsPerRow;
+        return 24 + visualiser->getWantedWidth() + 10 + columns * (boxWidth - 24) / knobsPerRow;
     }
 
     void mouseDown (const juce::MouseEvent& e) override
@@ -258,7 +267,7 @@ public:
         {
             juce::Graphics::ScopedSaveState s (g);
             g.reduceClipRegion (getLocalBounds().removeFromTop (3));
-            g.setColour (plugin->isEnabled() ? colour : colour.withSaturation (0.15f));
+            g.setColour (plugin->isEnabled() ? colour : colours::outline);
             g.fillRoundedRectangle (r, 10.0f);
         }
 
@@ -269,16 +278,19 @@ public:
         }
 
         auto header = getLocalBounds().reduced (12, 10).removeFromTop (24);
-        header.removeFromLeft (26);
+        header.removeFromLeft (32);
         header.removeFromRight (26 + (openButton.isVisible() ? 50 + 6 : 4) + (presetButton.isVisible() ? 24 : 0));
 
-        auto badgeWidth = (int) juce::GlyphArrangement::getStringWidth (fonts::mono (10.5f), format) + 12;
-        auto badge = header.removeFromRight (badgeWidth).withSizeKeepingCentre (badgeWidth, 18);
-        g.setColour (colours::panelLight);
-        g.fillRoundedRectangle (badge.toFloat(), 4.0f);
-        g.setColour (colours::textDim);
-        g.setFont (fonts::mono (10.5f));
-        g.drawText (format, badge, juce::Justification::centred);
+        if (format.isNotEmpty())
+        {
+            const int badgeWidth = (int) juce::GlyphArrangement::getStringWidth (fonts::mono (10.5f), format) + 12;
+            const auto badge = header.removeFromRight (badgeWidth).withSizeKeepingCentre (badgeWidth, 18);
+            g.setColour (colours::panelLight);
+            g.fillRoundedRectangle (badge.toFloat(), 4.0f);
+            g.setColour (colours::textDim);
+            g.setFont (fonts::mono (10.5f));
+            g.drawText (format, badge, juce::Justification::centred);
+        }
 
         // Gira in un processo suo: un punto accanto al formato (rosso se e' morto)
         if (isolated)
@@ -325,7 +337,7 @@ public:
 
         if (visualiser != nullptr)
         {
-            visualiser->setBounds (r.removeFromLeft (DeviceVisualiser::preferredWidth).withTrimmedBottom (2));
+            visualiser->setBounds (r.removeFromLeft (visualiser->getWantedWidth()).withTrimmedBottom (2));
             r.removeFromLeft (10);
         }
 
@@ -333,9 +345,18 @@ public:
         // Due righe devono starci anche nel pannello all'altezza normale
         const int knobH = juce::jlimit (58, 70, (r.getHeight() - 2) / 2);
 
+        int shown = 0;
+
         for (int i = 0; i < knobs.size(); ++i)
         {
-            const int row = i / columns, col = i % columns;
+            if (! isShown (i))
+            {
+                knobs[i]->setVisible (false);
+                continue;
+            }
+
+            const int row = shown / columns, col = shown % columns;
+            ++shown;
             auto area = juce::Rectangle<int> (r.getX() + col * knobW, r.getY() + row * (knobH + 2), knobW, knobH);
             knobs[i]->setBounds (area);
             knobs[i]->setVisible (area.getBottom() <= getHeight() - 4);
@@ -347,11 +368,23 @@ public:
 private:
     bool isOndariaDevice() const    { return dynamic_cast<devices::Device*> (plugin.get()) != nullptr; }
 
-    /** Manopole per riga: i device di Ondaria le dispongono su due righe pari. */
+    /** Manopole per riga: accanto a un disegno stanno su due righe pari. */
     int getColumns() const
     {
-        return isOndariaDevice() ? juce::jmax (2, (knobs.size() + 1) / 2)
-                                 : (visualiser == nullptr ? knobsPerRow : juce::jlimit (2, knobsPerRow, knobs.size()));
+        int count = 0;
+
+        for (int i = 0; i < knobs.size(); ++i)
+            count += isShown (i) ? 1 : 0;
+
+        if (visualiser == nullptr && ! isOndariaDevice())
+            return knobsPerRow;
+
+        return juce::jmax (isOndariaDevice() ? 2 : 1, (count + 1) / 2);
+    }
+
+    bool isShown (int knob) const
+    {
+        return visualiser == nullptr || visualiser->showsControl (*knobParams[(size_t) knob]);
     }
 
     te::RackType::Ptr rack;
@@ -363,6 +396,7 @@ private:
     IconButton presetButton { "Preset", icons::folder() };
     IconButton removeButton { "Rimuovi", icons::close() };
     juce::OwnedArray<ParameterControl> knobs;
+    std::vector<te::AutomatableParameter::Ptr> knobParams;      ///< uno per manopola
     std::unique_ptr<DeviceVisualiser> visualiser;
 };
 
