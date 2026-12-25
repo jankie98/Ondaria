@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "Surface.h"
 #include "Theme.h"
 #include "session/AudioInputs.h"
 #include "session/Recording.h"
@@ -176,8 +177,7 @@ public:
     void paintButton (juce::Graphics& g, bool highlighted, bool) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour (highlighted ? colours::hover : colours::panelLight);
-        g.fillRoundedRectangle (r, 4.0f);
+        surface::raised (g, r, metrics::radius, highlighted);
         drawArmButton (g, r, getToggleState(), autoArmed, highlighted);
     }
 };

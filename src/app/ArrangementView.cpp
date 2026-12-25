@@ -5,6 +5,7 @@
 */
 
 #include "ArrangementView.h"
+#include "Surface.h"
 #include "AudioClipEditor.h"
 #include "Animation.h"
 #include "DeviceDrag.h"
@@ -80,8 +81,7 @@ public:
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour (down ? colours::hover.brighter (0.1f) : over && isEnabled() ? colours::hover : colours::panel);
-        g.fillRoundedRectangle (r, metrics::radius);
+        surface::raised (g, r, metrics::radius, over && isEnabled(), down);
         r.reduce (9.0f, 0.0f);
 
         const float alpha = isEnabled() ? 1.0f : 0.45f;
@@ -555,10 +555,7 @@ void ArrangementView::drawHeader (juce::Graphics& g, te::AudioTrack& t, int lane
     const auto mouse = getMouseXYRelative();
     const auto over = [&] (juce::Rectangle<int> r) { return isMouseOver() && r.contains (mouse); };
 
-    g.setColour (selected ? colours::selection : colours::panel);
-    g.fillRoundedRectangle (header.toFloat(), metrics::radius);
-    g.setColour (colour.withAlpha (selected ? 0.2f : 0.1f));
-    g.fillRoundedRectangle (header.toFloat(), metrics::radius);
+    surface::panel (g, header.toFloat());
 
     // Fascia verticale col colore della traccia
     {
@@ -598,8 +595,7 @@ void ArrangementView::drawHeader (juce::Graphics& g, te::AudioTrack& t, int lane
 
     const auto toggle = [&] (juce::Rectangle<int> r, const juce::String& text, bool on, juce::Colour onColour)
     {
-        g.setColour (on ? onColour : over (r) ? colours::hover : colours::panelLight);
-        g.fillRoundedRectangle (r.toFloat(), 4.0f);
+        surface::raised (g, r.toFloat(), 5.0f, over (r), false, on ? onColour : juce::Colour());
         g.setColour (on ? theme::textOn (onColour) : colours::textMid);
         g.setFont (fonts::ui (11.0f, fonts::Weight::semibold));
         g.drawText (text, r, juce::Justification::centred, false);
@@ -635,16 +631,14 @@ void ArrangementView::drawHeader (juce::Graphics& g, te::AudioTrack& t, int lane
 void ArrangementView::drawMaster (juce::Graphics& g)
 {
     const auto p = masterParts();
-    g.setColour (colours::panel);
-    g.fillRoundedRectangle (p.all.toFloat(), metrics::radius);
+    surface::panel (g, p.all.toFloat());
     g.setColour (colours::text);
     g.setFont (fonts::ui (12.5f, fonts::Weight::medium));
     g.drawText ("Master", p.name, juce::Justification::centredLeft, true);
     drawVolume (g, p, edit->getMasterVolumePlugin().get(), colours::textMid);
 
     const auto lane = masterRow().withTrimmedLeft (headerWidth + 6);
-    g.setColour (colours::emptySlot.withAlpha (0.6f));
-    g.fillRoundedRectangle (lane.toFloat(), metrics::radius);
+    surface::well (g, lane.toFloat());
 
     const int end = xForBeat (arrangement::getEndOfContent (*edit, 0).inBeats());
 
@@ -661,8 +655,7 @@ void ArrangementView::drawAutomationLane (juce::Graphics& g, const AutomationLan
     const bool hover = isMouseOver() && l.lane.contains (mouse);
 
     // Intestazione: nome del parametro, valore attuale, chiudi
-    g.setColour (colours::panel.withAlpha (selected ? 0.95f : 0.7f));
-    g.fillRoundedRectangle (l.header.toFloat(), metrics::radius);
+    surface::panel (g, l.header.toFloat());
     g.setColour (colour.withAlpha (0.55f));
     g.fillRect (l.header.getX() + 1, l.header.getY() + 6, 2, l.header.getHeight() - 12);
 
@@ -687,8 +680,7 @@ void ArrangementView::drawAutomationLane (juce::Graphics& g, const AutomationLan
     g.drawLine (close.getRight() - 4.0f, close.getY() + 4.0f, close.getX() + 4.0f, close.getBottom() - 4.0f, 1.3f);
 
     // Corsia
-    g.setColour (colours::emptySlot.withAlpha (0.35f));
-    g.fillRoundedRectangle (l.lane.toFloat(), metrics::radius);
+    surface::well (g, l.lane.toFloat());
 
     if (l.param == nullptr)
         return;
@@ -932,8 +924,7 @@ void ArrangementView::paint (juce::Graphics& g)
     auto tracks = te::getAudioTracks (*edit);
 
     // Righello con le battute e il loop
-    g.setColour (colours::panel);
-    g.fillRoundedRectangle (ruler.toFloat(), metrics::radius);
+    surface::well (g, ruler.toFloat(), 4.0f);
 
     auto& transport = edit->getTransport();
     const auto loop = ts.toBeats (transport.getLoopRange());
@@ -1031,10 +1022,14 @@ void ArrangementView::paint (juce::Graphics& g)
         drawHeader (g, *t, i, selected);
 
         auto lane = juce::Rectangle<int> (lanes.getX(), y, lanes.getWidth(), laneHeight);
-        g.setColour (colours::emptySlot.withAlpha (0.6f));
-        g.fillRoundedRectangle (lane.toFloat(), metrics::radius);
-        g.setColour (colour.withAlpha (selected ? 0.07f : 0.035f));
-        g.fillRoundedRectangle (lane.toFloat(), metrics::radius);
+        surface::well (g, lane.toFloat());
+
+        if (selected)
+        {
+            g.setColour (colour.withAlpha (0.07f));
+            g.fillRoundedRectangle (lane.toFloat(), metrics::radius);
+        }
+
 
         g.reduceClipRegion (lanes);
 

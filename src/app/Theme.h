@@ -17,22 +17,41 @@ namespace sonora
     disegnare, non copiarli in membri. */
 namespace colours
 {
-    inline juce::Colour background   { 0xff141518 };
-    inline juce::Colour sidebar      { 0xff17181b };
-    inline juce::Colour panel        { 0xff1c1d21 };
-    inline juce::Colour panelLight   { 0xff25272c };
-    inline juce::Colour hover        { 0xff2e3036 };
-    inline juce::Colour divider      { 0xff202227 };
-    inline juce::Colour outline      { 0xff33363d };
-    inline juce::Colour emptySlot    { 0xff1a1b1f };
+    inline juce::Colour background   { 0xff1b1d22 };
+    inline juce::Colour sidebar      { 0xff202227 };
+    inline juce::Colour panel        { 0xff292c32 };
+    inline juce::Colour panelLight   { 0xff343840 };
+    inline juce::Colour hover        { 0xff3c404a };
+    inline juce::Colour divider      { 0xff2e3138 };
+    inline juce::Colour outline      { 0xff474b56 };
+    inline juce::Colour emptySlot    { 0xff131519 };
     inline juce::Colour text         { 0xffe8e9ec };
-    inline juce::Colour textMid      { 0xffb4b8c0 };
-    inline juce::Colour textDim      { 0xff959aa3 };
+    inline juce::Colour textMid      { 0xffbfc3cb };
+    inline juce::Colour textDim      { 0xffa3a8b1 };
     inline juce::Colour accent       { 0xff7c9cff };
     inline juce::Colour play         { 0xff4ade80 };
     inline juce::Colour record       { 0xfff87171 };
     inline juce::Colour warning      { 0xfff2a93b };
-    inline juce::Colour selection    { 0xff2a2c32 };
+    inline juce::Colour selection    { 0xff3a3e48 };
+
+    // Rilievo: ogni superficie sfuma da un tono all'altro. Le disegna surface::
+    inline juce::Colour raisedTop    { 0xff3b3f48 };
+    inline juce::Colour raisedBottom { 0xff2f3239 };
+    inline juce::Colour panelTop     { 0xff2f3239 };
+    inline juce::Colour panelBottom  { 0xff272a2f };
+    inline juce::Colour knobTop      { 0xff4a4f5a };
+    inline juce::Colour knobBottom   { 0xff292c32 };
+    inline juce::Colour capTop       { 0xff6a707c };        ///< cursore dei fader
+    inline juce::Colour capBottom    { 0xff3a3e47 };
+    inline juce::Colour ledOff       { 0xff565b67 };        ///< spia spenta, puntini spenti dei livelli
+    inline juce::Colour edge         { 0x12ffffff };        ///< filo di luce sul bordo alto
+    inline juce::Colour shadow       { 0x6b000000 };
+
+    // I display restano scuri in tutti i temi: per i colori li' sopra usa theme::lit
+    inline juce::Colour display      { 0xff0e1013 };
+    inline juce::Colour displayText  { 0xffeef0f4 };
+    inline juce::Colour displayDim   { 0xffa3a8b1 };
+    inline juce::Colour dotOff       { 0xff24272d };        ///< puntini spenti di un display
 
     /** Testo e icone sopra il colore pieno di una traccia o di una clip: scuro in tutti i temi.
         Sopra i colori della palette, che nel tema chiaro sono piu' scuri, usa theme::textOn. */
@@ -55,6 +74,16 @@ namespace theme
         corrispondente nella palette attiva, alpha compresa; gli altri restano uguali.
         Per i colori salvati nei membri dei widget. */
     juce::Colour follow (juce::Colour);
+
+    /** Un colore di traccia per segni piccoli (tacche, contorni, icone): resta com'e' se si
+        distingue dai pannelli, altrimenti si scurisce. */
+    juce::Colour readable (juce::Colour);
+
+    /** Il colore della palette da usare sopra un display, che e' scuro anche nel tema chiaro. */
+    juce::Colour lit (juce::Colour);
+
+    /** Vero per i grigi dei pannelli e dei pulsanti: chi li disegna usa surface::raised. */
+    bool isNeutral (juce::Colour);
 
     /** Testo o icona sopra un colore pieno: scuro o bianco, quello che si legge meglio. */
     juce::Colour textOn (juce::Colour fill);
@@ -102,6 +131,9 @@ namespace fonts
 /** Proprieta' di uno Slider rotante: l'arco parte dal centro invece che dall'inizio. */
 inline const juce::Identifier bipolarKnob { "bipolarKnob" };
 
+/** Valore iniziale (0..1) segnato sulla corona di una manopola. */
+inline const juce::Identifier knobDefault { "knobDefault" };
+
 class SonoraLookAndFeel final : public juce::LookAndFeel_V4
 {
 public:
@@ -131,10 +163,14 @@ public:
 
     void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos,
                            float minSliderPos, float maxSliderPos, juce::Slider::SliderStyle, juce::Slider&) override;
+    int getSliderThumbRadius (juce::Slider&) override;
     void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height, float sliderPosProportional,
                            float rotaryStartAngle, float rotaryEndAngle, juce::Slider&) override;
 
     juce::Font getLabelFont (juce::Label&) override;
+
+private:
+    static juce::Point<float> getCapSize (juce::Slider&);
 };
 
 } // namespace sonora

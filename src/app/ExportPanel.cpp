@@ -5,6 +5,7 @@
 */
 
 #include "ExportPanel.h"
+#include "Surface.h"
 #include "Animation.h"
 #include "session/Arrangement.h"
 
@@ -51,8 +52,7 @@ juce::Rectangle<float> Segmented::optionArea (int i) const
 
 void Segmented::paint (juce::Graphics& g)
 {
-    g.setColour (colours::panel);
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
+    surface::well (g, getLocalBounds().toFloat(), 8.0f);
 
     const auto mouse = getMouseXYRelative().toFloat();
 
@@ -64,8 +64,13 @@ void Segmented::paint (juce::Graphics& g)
 
         if (on || hover)
         {
-            g.setColour (on ? colours::hover : colours::panelLight);
-            g.fillRoundedRectangle (r, 6.0f);
+            if (on)
+                surface::raised (g, r);
+            else
+            {
+                g.setColour (colours::hover.withAlpha (0.5f));
+                g.fillRoundedRectangle (r, 6.0f);
+            }
         }
 
         g.setColour (! enabled[i] ? colours::textDim.withAlpha (0.45f) : (on ? colours::text : colours::textMid));
@@ -551,8 +556,7 @@ void ExportPanel::paint (juce::Graphics& g)
                     body.removeFromTop (24), juce::Justification::centredLeft);
 
         auto bar = body.removeFromTop (10).toFloat();
-        g.setColour (colours::panel);
-        g.fillRoundedRectangle (bar, 5.0f);
+        surface::well (g, bar, 5.0f);
         g.setColour (colours::accent);
         g.fillRoundedRectangle (bar.withWidth (juce::jmax (10.0f, bar.getWidth() * progress)), 5.0f);
     }

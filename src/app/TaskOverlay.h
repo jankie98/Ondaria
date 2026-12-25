@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "Surface.h"
 #include "Theme.h"
 #include "session/Tasks.h"
 
@@ -58,8 +59,7 @@ public:
         g.fillAll (juce::Colours::black.withAlpha (0.45f));
 
         auto card = getLocalBounds().withSizeKeepingCentre (380, 96).toFloat();
-        g.setColour (colours::panel);
-        g.fillRoundedRectangle (card, 10.0f);
+        surface::panel (g, card, 10.0f);
         g.setColour (colours::outline);
         g.drawRoundedRectangle (card.reduced (0.5f), 10.0f, 1.0f);
 
@@ -75,8 +75,7 @@ public:
                     juce::Justification::centredLeft, false);
 
         auto bar = inner.removeFromBottom (6.0f);
-        g.setColour (colours::panelLight);
-        g.fillRoundedRectangle (bar, 3.0f);
+        surface::well (g, bar, 3.0f);
         g.setColour (colours::accent);
         g.fillRoundedRectangle (bar.withWidth (std::max (6.0f, bar.getWidth() * progress)), 3.0f);
     }

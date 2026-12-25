@@ -11,6 +11,7 @@
 #include "FreezeUI.h"
 #include "PluginIsolation.h"
 #include "Settings.h"
+#include "Surface.h"
 #include "Theme.h"
 #include "session/Arrangement.h"
 #include "session/Chain.h"
@@ -653,8 +654,7 @@ void MainComponent::paint (juce::Graphics& g)
 
     // Contenitore delle schede Device / Clip
     auto tabs = devicesTab.getBounds().getUnion (clipTab.getBounds()).expanded (3);
-    g.setColour (colours::panel);
-    g.fillRoundedRectangle (tabs.toFloat(), 8.0f);
+    surface::well (g, tabs.toFloat(), 8.0f);
     }
 
     // Barra di stato
