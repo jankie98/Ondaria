@@ -18,11 +18,11 @@ namespace sonora
 
 namespace
 {
-    constexpr int logoSize = 30, gap = 9;
+    constexpr int logoSize = 30, gap = 9, iconWidth = 32;
 }
 
 //==============================================================================
-/** REC, con scritto dove finisce la registrazione. */
+/** Il punto rosso, con scritto dove finisce la registrazione. */
 class TopBar::RecordButton final : public juce::Button
 {
 public:
@@ -43,35 +43,76 @@ public:
     /** Larghezza per la destinazione piu' lunga: cosi' la barra non si sposta cambiando vista. */
     static int getBestWidth()
     {
-        return 47 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (font(), text ("Arrangement")));
+        return 40 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (font(), "Arrangement"));
     }
 
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override
     {
         const auto r = getLocalBounds().toFloat();
         const bool on = getToggleState();
-        surface::raised (g, r, r.getHeight() * 0.5f, highlighted, down, on ? colours::record : juce::Colour());
+        surface::raised (g, r, metrics::radius, highlighted, down, on ? colours::record : juce::Colour());
 
         const auto colour = on ? theme::textOn (colours::record) : colours::record;
-        const auto s = text (target);
-        const float width = juce::GlyphArrangement::getStringWidth (font(), s);
+        const float width = juce::GlyphArrangement::getStringWidth (font(), target);
         auto content = r.withTrimmedBottom (1.0f).withSizeKeepingCentre (17.0f + width, r.getHeight());
         g.setColour (colour.withMultipliedAlpha (on && ! recordingui::blinkOn() ? 0.35f : 1.0f));
         g.fillEllipse (content.removeFromLeft (10.0f).withSizeKeepingCentre (10.0f, 10.0f));
-        g.setColour (colour);
+        g.setColour (on ? colour : colours::text);
         g.setFont (font());
-        g.drawText (s, content.withTrimmedLeft (7.0f).expanded (2.0f, 0.0f), juce::Justification::centredLeft, false);
+        g.drawText (target, content.withTrimmedLeft (7.0f).expanded (2.0f, 0.0f), juce::Justification::centredLeft, false);
     }
 
 private:
-    static juce::Font font()                                { return fonts::ui (12.5f, fonts::Weight::semibold); }
-    static juce::String text (const juce::String& t)        { return juce::String::fromUTF8 ("REC \xc2\xb7 ") + t; }
+    static juce::Font font()                                { return fonts::ui (12.5f, fonts::Weight::medium); }
 
     juce::String target { "Arrangement" };
 };
 
 //==============================================================================
-TopBar::TopBar (te::Engine& e) : engine (e), recordButton (std::make_unique<RecordButton>())
+/** Una scritta del display che si preme. Con un suggerimento, sotto il mouse mostra cosa fa. */
+class TopBar::DisplayButton final : public juce::Button
+{
+public:
+    DisplayButton (const juce::String& name, float dotPitch, juce::Justification j, const juce::String& hint = {})
+        : juce::Button (name), pitch (dotPitch), justification (j), hoverText (hint)
+    {
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    }
+
+    void setText (const juce::String& t)
+    {
+        if (std::exchange (text, t) != t)
+            repaint();
+    }
+
+    const juce::String& getText() const     { return text; }
+
+    void paintButton (juce::Graphics& g, bool highlighted, bool down) override
+    {
+        const auto r = getLocalBounds().toFloat();
+
+        if (highlighted || down)
+        {
+            g.setColour (colours::displayText.withAlpha (down ? 0.14f : 0.07f));
+            g.fillRoundedRectangle (r, 4.0f);
+        }
+
+        const auto& shown = highlighted && hoverText.isNotEmpty() ? hoverText : text;
+        dots::text (g, shown, r, dots::textWidth (shown, pitch) <= r.getWidth() ? pitch : 2.0f, colours::displayWarm, justification);
+    }
+
+private:
+    float pitch;
+    juce::Justification justification;
+    juce::String text, hoverText;
+};
+
+//==============================================================================
+TopBar::TopBar (te::Engine& e)
+    : engine (e), recordButton (std::make_unique<RecordButton>()),
+      positionButton (std::make_unique<DisplayButton> ("Posizione", 3.0f, juce::Justification::centred)),
+      tapButton (std::make_unique<DisplayButton> ("Batti il tempo", 2.0f, juce::Justification::centred, "TAP")),
+      timeSigButton (std::make_unique<DisplayButton> ("Metro", 2.0f, juce::Justification::centred))
 {
     menuButton.onClick = [this] { if (onShowMenu) onShowMenu(); };
 
@@ -93,17 +134,15 @@ TopBar::TopBar (te::Engine& e) : engine (e), recordButton (std::make_unique<Reco
     setView (View::session);
 
     for (auto* b : { &menuButton, &undoButton, &redoButton, &playButton, &stopButton, &captureButton, &automationButton,
-                     &loopButton, &metronomeButton, &moreButton })
-    {
+                     &loopButton, &metronomeButton, &moreButton, &paletteButton })
+        b->setIconSize (15.0f);
+
+    // In rilievo solo il trasporto: il resto si accende sotto il mouse
+    for (auto* b : { &playButton, &stopButton })
         b->setDrawsBackground (true);
-        b->setIconSize (14.0f);
-    }
 
     undoButton.onClick = [this] { if (edit != nullptr) edit->undo(); };
     redoButton.onClick = [this] { if (edit != nullptr) edit->redo(); };
-
-    for (auto* b : { &playButton, &stopButton })
-        b->setRadius (19.0f);
 
     playButton.setIconColour (colours::text);
     playButton.setActiveColour (colours::play);
@@ -113,7 +152,6 @@ TopBar::TopBar (te::Engine& e) : engine (e), recordButton (std::make_unique<Reco
     stopButton.onClick = [this] { if (onStop) onStop(); };
 
     recordButton->onClick = [this] { if (onRecord) onRecord(); };
-    captureButton.setActiveColour (colours::accent);
     captureButton.setClickingTogglesState (false);
     captureButton.onClick = [this] { if (onCapture) onCapture(); };
 
@@ -144,31 +182,30 @@ TopBar::TopBar (te::Engine& e) : engine (e), recordButton (std::make_unique<Reco
         }
     };
 
-    tapButton.setBaseColour (colours::panel);
-    tapButton.setTooltip ("Batti il tempo: almeno tre clic a ritmo");
-    tapButton.setTriggeredOnMouseDown (true);
-    tapButton.onClick = [this] { tap(); };
+    positionButton->onClick = [this] { showClock = ! showClock; timerCallback(); };
 
-    timeSigButton.setTextColour (colours::displayText);
-    timeSigButton.setTooltip ("Metro del brano");
-    timeSigButton.onClick = [this] { showTimeSigMenu(); };
+    tapButton->setText ("BPM");
+    tapButton->setTooltip ("Batti il tempo: almeno tre clic a ritmo");
+    tapButton->setTriggeredOnMouseDown (true);
+    tapButton->onClick = [this] { tap(); };
+
+    timeSigButton->setTooltip ("Metro del brano");
+    timeSigButton->onClick = [this] { showTimeSigMenu(); };
 
     quantisationButton.setBaseColour (colours::panel);
-    quantisationButton.setTooltip ("Quantizzazione del lancio delle clip");
+    quantisationButton.setTooltip ("Quantizzazione del lancio delle clip: aspettano l'inizio di questa misura");
     quantisationButton.onClick = [this] { quantisationMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&quantisationButton)); };
 
-    paletteButton.setBaseColour (colours::panel);
-    paletteButton.setIcon (icons::command());
-    paletteButton.setTooltip ("Palette comandi: cerca azioni, device e plugin (Ctrl+K)");
     paletteButton.onClick = [this] { if (onShowCommandPalette) onShowCommandPalette(); };
+    moreButton.setActiveColour (colours::record);
     moreButton.onClick = [this] { showHiddenMenu(); };
 
     for (auto* c : std::initializer_list<juce::Component*> { &menuButton, &undoButton, &redoButton, &playButton, &stopButton,
                                                              recordButton.get(), &captureButton, &automationButton, &loopButton, &metronomeButton,
-                                                             &tempo, &tapButton, &timeSigButton, &quantisationButton, &paletteButton })
+                                                             &tempo, &quantisationButton, &paletteButton, &moreButton, positionButton.get(),
+                                                             tapButton.get(), timeSigButton.get() })
         addAndMakeVisible (c);
 
-    addChildComponent (moreButton);
     startTimerHz (30);
 }
 
@@ -185,6 +222,8 @@ void TopBar::setView (View v)
     sessionButton.setToggleState (v == View::session, juce::dontSendNotification);
     arrangementButton.setToggleState (v == View::arrangement, juce::dontSendNotification);
     guitarButton.setToggleState (v == View::guitar, juce::dontSendNotification);
+    view = v;
+    resized();
 }
 
 void TopBar::toggleAutomation()
@@ -210,20 +249,21 @@ void TopBar::tap()
 
 void TopBar::timerCallback()
 {
-    juce::String position ("01.1.1"), clock ("00:00.0");
-    int newBeat = -1, newBeats = 4;
+    juce::String position ("01.1.1");
 
     if (edit != nullptr)
     {
         auto& t = edit->getTransport();
         auto& ts = edit->tempoSequence;
         const auto bb = ts.toBarsAndBeats (t.getPosition());
-        position = juce::String (bb.bars + 1).paddedLeft ('0', 2) + "." + juce::String (bb.getWholeBeats() + 1) + "."
-                    + juce::String ((int) (bb.getFractionalBeats().inBeats() * 4.0) + 1);
-
         const double seconds = std::max (0.0, t.getPosition().inSeconds());
-        clock = juce::String ((int) seconds / 60).paddedLeft ('0', 2) + ":"
-                    + juce::String (std::fmod (std::floor (seconds * 10.0) / 10.0, 60.0), 1).paddedLeft ('0', 4);
+        const auto bars = juce::String (bb.bars + 1).paddedLeft ('0', 2) + "." + juce::String (bb.getWholeBeats() + 1) + "."
+                              + juce::String ((int) (bb.getFractionalBeats().inBeats() * 4.0) + 1);
+        const auto clock = juce::String ((int) seconds / 60).paddedLeft ('0', 2) + ":"
+                              + juce::String (std::fmod (std::floor (seconds * 10.0) / 10.0, 60.0), 1).paddedLeft ('0', 4);
+        position = showClock ? clock : bars;
+        positionButton->setTooltip (showClock ? "Tempo trascorso, " + bars + " in battute. Clic per le battute"
+                                              : "Battuta, movimento e sedicesimo, " + clock + " di tempo. Clic per il tempo");
 
         const bool recording = isRecording != nullptr && isRecording();
         playButton.setToggleState (t.isPlaying(), juce::dontSendNotification);
@@ -238,8 +278,10 @@ void TopBar::timerCallback()
         if (recording)
             recordButton->repaint();        // il punto lampeggia
 
-        // Si accende quando c'e' qualcosa di appena suonato da catturare
-        captureButton.setToggleState (canCapture != nullptr && canCapture(), juce::dontSendNotification);
+        // Si colora quando c'e' qualcosa di appena suonato da catturare: non e' uno stato, quindi non si riempie
+        if (const bool can = canCapture != nullptr && canCapture(); std::exchange (capturable, can) != can)
+            captureButton.setIconColour (can ? colours::accent : colours::textMid);
+
         automationButton.setToggleState (automation::isWriting (*edit), juce::dontSendNotification);
         loopButton.setToggleState (t.looping.get(), juce::dontSendNotification);
         metronomeButton.setToggleState (edit->clickTrackEnabled.get(), juce::dontSendNotification);
@@ -250,20 +292,15 @@ void TopBar::timerCallback()
             tempo.setValue (ts.getTempos()[0]->getBpm(), juce::dontSendNotification);
 
         auto& sig = *ts.getTimeSigs()[0];
-        newBeats = sig.numerator.get();
-        newBeat = t.isPlaying() ? bb.getWholeBeats() : -1;
-        timeSigButton.setButtonText (juce::String (newBeats) + "/" + juce::String (sig.denominator.get()));
-        quantisationButton.setButtonText (session::getQuantisationNames()[(int) edit->getLaunchQuantisation().type.get()]);
+        timeSigButton->setText (juce::String (sig.numerator.get()) + "/" + juce::String (sig.denominator.get()));
+        quantisation = session::getQuantisationNames()[(int) edit->getLaunchQuantisation().type.get()];
+        quantisationButton.setButtonText (longQuantisation ? "Lancio: " + quantisation : quantisation);
+
+        // Una scrittura accesa si deve vedere anche dove il suo pulsante non c'e'
+        moreButton.setToggleState (automationButton.getToggleState() && ! automationButton.isVisible(), juce::dontSendNotification);
     }
 
-    if (position != positionText || clock != clockText || newBeat != beat || newBeats != beatsPerBar)
-    {
-        positionText = position;
-        clockText = clock;
-        beat = newBeat;
-        beatsPerBar = newBeats;
-        repaint (positionArea.getUnion (clockArea));
-    }
+    positionButton->setText (position);
 }
 
 void TopBar::showTimeSigMenu()
@@ -274,7 +311,7 @@ void TopBar::showTimeSigMenu()
     juce::PopupMenu m;
 
     for (auto s : { "2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "12/8" })
-        m.addItem (s, true, timeSigButton.getButtonText() == s, [this, s]
+        m.addItem (s, true, timeSigButton->getText() == s, [this, s]
         {
             if (edit != nullptr)
             {
@@ -283,7 +320,7 @@ void TopBar::showTimeSigMenu()
             }
         });
 
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&timeSigButton));
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (timeSigButton.get()));
 }
 
 juce::PopupMenu TopBar::quantisationMenu()
@@ -324,13 +361,13 @@ void TopBar::showHiddenMenu()
     juce::PopupMenu m;
 
     if (! quantisationButton.isVisible())
-        m.addSubMenu ("Quantizzazione del lancio: " + quantisationButton.getButtonText(), quantisationMenu());
+        m.addSubMenu ("Quantizzazione del lancio: " + quantisation, quantisationMenu());
 
     if (! automationButton.isVisible())
         m.addItem ("Scrivi automazioni", true, automation::isWriting (*edit), [this] { toggleAutomation(); });
 
     if (! captureButton.isVisible())
-        m.addItem ("Cattura quello che hai appena suonato", captureButton.getToggleState(), false, [this] { if (onCapture) onCapture(); });
+        m.addItem ("Cattura quello che hai appena suonato", capturable, false, [this] { if (onCapture) onCapture(); });
 
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&moreButton));
 }
@@ -345,30 +382,15 @@ void TopBar::paint (juce::Graphics& g)
 
     drawLogo (g, juce::Rectangle<int> (menuButton.getRight() + gap, 0, logoSize, getHeight()).withSizeKeepingCentre (logoSize, logoSize).toFloat());
     surface::well (g, sessionButton.getBounds().getUnion (guitarButton.getBounds()).expanded (3).toFloat(), 9.0f);
+    surface::well (g, playButton.getBounds().getUnion (recordButton->getBounds()).expanded (3).toFloat(), 9.0f);
+    surface::well (g, metronomeButton.getBounds().getUnion (loopButton.getBounds()).expanded (3).toFloat(), 9.0f);
 
-    // Display: posizione, orologio, tempo del brano
+    // Display: posizione, tempo del brano, metro
     surface::display (g, displayArea.toFloat(), 9.0f);
-    dots::text (g, positionText, positionArea.toFloat(), positionText.length() > 6 ? 2.0f : 2.6f, colours::displayWarm);
-
-    g.setColour (colours::displayText);
-    g.setFont (fonts::mono (11.0f));
-    g.drawText (clockText, clockArea.withHeight (16), juce::Justification::centredLeft);
-
-    const auto lamps = clockArea.withTrimmedTop (18).toFloat();
-    const float step = juce::jmin (10.0f, lamps.getWidth() / (float) juce::jmax (1, beatsPerBar));
-
-    for (int i = 0; i < beatsPerBar; ++i)
-    {
-        g.setColour (i != beat ? colours::displayDim.withAlpha (0.35f) : theme::lit (i == 0 ? colours::warning : colours::accent));
-        g.fillEllipse (juce::Rectangle<float> (6.0f, 6.0f).withSizeKeepingCentre (juce::jmin (6.0f, step - 1.0f), juce::jmin (6.0f, step - 1.0f))
-                           .withPosition (lamps.getX() + (float) i * step, lamps.getY()));
-    }
-
     g.setColour (colours::displayDim.withAlpha (0.25f));
-    g.fillRect (separatorArea);
-    g.setColour (colours::displayDim);
-    g.setFont (fonts::ui (11.0f, fonts::Weight::semibold));
-    g.drawText ("BPM", bpmArea, juce::Justification::centred);
+
+    for (auto& s : separators)
+        g.fillRect (s);
 }
 
 void TopBar::resized()
@@ -380,96 +402,84 @@ void TopBar::resized()
         x += width;
     };
 
-    constexpr int displayWidth = 286, iconWidth = 32;
+    // Tre gruppi: dove sei, il trasporto intorno al display, il resto
+    constexpr int displayWidth = 326, groupGap = 13, zoneGap = 18, playWidth = 38;
     const int recordWidth = RecordButton::getBestWidth();
-    const int transport = 38 + 6 + 38 + 6 + recordWidth + gap + displayWidth + gap + 40 + gap + 2 * (iconWidth + 4);
+    const int centreWidth = 3 + 2 * (playWidth + 2) + recordWidth + 3 + groupGap + displayWidth + groupGap + 3 + 2 * iconWidth + 2 + 3;
 
-    // Quanto serve in tutto; cedono, nell'ordine, la scorciatoia della palette, i nomi delle viste, poi i comandi meno urgenti
-    bool shortcut = true, names = true, quantisation = true, writing = true, capture = true;
+    // Cedono, nell'ordine, la parola "Lancio", i nomi delle viste, poi i comandi della vista: quelli passano in "..."
+    bool named = true, names = true, tools = true;
+    const auto leftWidth = [&] { return iconWidth + gap + logoSize + gap + 3 + (names ? 90 + 116 + 124 : 3 * 40) + 4 + 3; };
 
-    auto needed = [&]
-    {
-        return 32 + gap + logoSize + gap + (names ? 90 + 118 + 128 : 3 * 40) + 10 + gap + 2 * iconWidth + 4 + gap + transport
-                 + (capture ? iconWidth + 4 : 0) + (writing ? iconWidth + 4 : 0) + (quantisation ? 5 + 78 : 0)
-                 + (capture && writing && quantisation ? 0 : iconWidth + 4) + gap + (shortcut ? 80 : iconWidth);
-    };
+    // Lo spazio dei comandi della vista e' lo stesso in tutte: cambiando vista non si sposta niente
+    const auto toolsWidth = [&] { return tools ? (named ? 126 : 78) + 4 + iconWidth + 4 : 0; };
+    const auto rightWidth = [&] { return toolsWidth() + 4 * iconWidth + 3 * 2; };
 
-    for (auto* option : { &shortcut, &names, &quantisation, &writing, &capture })
-        if (needed() > r.getWidth())
+    for (auto* option : { &named, &names, &tools })
+        if (leftWidth() + zoneGap + centreWidth + zoneGap + rightWidth() > r.getWidth())
             *option = false;
 
-    const int spare = juce::jmax (0, r.getWidth() - needed());
-
     int x = r.getX();
-    place (menuButton, x, 32, 32);
+    place (menuButton, x, iconWidth, 32);
     x += gap + logoSize + gap + 3;
     place (sessionButton, x, names ? 90 : 40, 32);
     x += 2;
-    place (arrangementButton, x, names ? 118 : 40, 32);
+    place (arrangementButton, x, names ? 116 : 40, 32);
     x += 2;
-    place (guitarButton, x, names ? 128 : 40, 32);
-    x += 3 + gap;
-    place (undoButton, x, iconWidth, 32);
-    x += 4;
-    place (redoButton, x, iconWidth, 32);
+    place (guitarButton, x, names ? 124 : 40, 32);
 
-    // Il trasporto sta al centro dello spazio che resta
-    x += gap + spare / 2;
-    place (playButton, x, 38, 38);
-    x += 6;
-    place (stopButton, x, 38, 38);
-    x += 6;
-    place (*recordButton, x, recordWidth, 38);
-    x += gap;
+    // Il display sta a meta' finestra finche' i lati glielo permettono
+    const int first = r.getX() + leftWidth() + zoneGap, last = juce::jmax (first, r.getRight() - rightWidth() - zoneGap - centreWidth);
+    x = juce::jlimit (first, last, getWidth() / 2 - centreWidth / 2) + 3;
+    place (playButton, x, playWidth, 34);
+    x += 2;
+    place (stopButton, x, playWidth, 34);
+    x += 2;
+    place (*recordButton, x, recordWidth, 34);
+    x += 3 + groupGap;
 
     displayArea = juce::Rectangle<int> (x, 0, displayWidth, r.getHeight()).withSizeKeepingCentre (displayWidth, 42);
-    auto d = displayArea.reduced (11, 0);
-    positionArea = d.removeFromLeft (89);
-    d.removeFromLeft (9);
-    clockArea = d.removeFromLeft (52).reduced (0, 7);
+    auto d = displayArea.reduced (10, 5);
+    const auto separate = [&d] { d.removeFromLeft (8); auto line = d.removeFromLeft (1).reduced (0, 4); d.removeFromLeft (8); return line; };
+    positionButton->setBounds (d.removeFromLeft (114));
+    separators[0] = separate();
+    tempo.setBounds (d.removeFromLeft (58));
     d.removeFromLeft (4);
-    separatorArea = d.removeFromLeft (1).reduced (0, 8);
-    d.removeFromLeft (6);
-    auto metre = d.removeFromRight (34).reduced (0, 4);
-    bpmArea = metre.removeFromTop (metre.getHeight() / 2);
-    timeSigButton.setBounds (metre);
-    d.removeFromRight (5);
-    tempo.setBounds (d.reduced (0, 6));
-    x += displayWidth + gap;
+    tapButton->setBounds (d.removeFromLeft (42));
+    separators[1] = separate();
+    timeSigButton->setBounds (d);
+    x += displayWidth + groupGap + 3;
+    place (metronomeButton, x, iconWidth, 34);
+    x += 2;
+    place (loopButton, x, iconWidth, 34);
 
-    place (tapButton, x, 40, 34);
-    x += gap;
+    // Da destra: palette, altri comandi, ripeti, annulla, poi quelli della vista
+    x = r.getRight();
+    const auto placeBack = [&] (juce::Component& c, int width) { x -= width; int at = x; place (c, at, width, 32); x -= 2; };
 
-    for (auto* b : { &metronomeButton, &loopButton })
-    {
-        place (*b, x, iconWidth, 32);
-        x += 4;
-    }
+    for (auto* b : { &paletteButton, &moreButton, &redoButton, &undoButton })
+        placeBack (*b, iconWidth);
 
-    captureButton.setVisible (capture);
-    automationButton.setVisible (writing);
-    quantisationButton.setVisible (quantisation);
-    moreButton.setVisible (! (capture && writing && quantisation));
+    x -= 2;
+    const bool inSession = view == View::session, inArrangement = view == View::arrangement;
+    captureButton.setVisible (tools && (inSession || inArrangement));
+    automationButton.setVisible (tools && inArrangement);
+    quantisationButton.setVisible (tools && inSession);
 
-    for (auto* b : { &captureButton, &automationButton })
-        if (b->isVisible())
-        {
-            place (*b, x, iconWidth, 32);
-            x += 4;
-        }
+    if (captureButton.isVisible())
+        placeBack (captureButton, iconWidth);
 
-    if (quantisation)
-    {
-        x += 5;
-        place (quantisationButton, x, 78, 32);
-    }
+    if (automationButton.isVisible())
+        placeBack (automationButton, iconWidth);
 
-    if (moreButton.isVisible())
-        place (moreButton, x, iconWidth, 32);
+    x -= 2;
 
-    const int paletteWidth = shortcut ? 80 : iconWidth;
-    x = r.getRight() - paletteWidth;
-    place (paletteButton, x, paletteWidth, 32);
+    if (quantisationButton.isVisible())
+        placeBack (quantisationButton, named ? 126 : 78);
+
+    longQuantisation = named;
+    timerCallback();
+    repaint();
 }
 
 } // namespace sonora

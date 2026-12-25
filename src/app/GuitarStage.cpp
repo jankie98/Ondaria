@@ -715,7 +715,7 @@ void GuitarCompact::paint (juce::Graphics& g)
         const float level = input->getLevel();
         const int lit = juce::roundToInt ((float) grid.rows * juce::jlimit (0.0f, 1.0f, (level + 60.0f) / 66.0f));
         grid.add (0, grid.rows - lit, grid.columns, lit);
-        grid.fill (theme::readable (level > guitarlevel::high ? colours::record : colours::play));
+        grid.fill (theme::lit (level > guitarlevel::high ? colours::record : colours::play));
     }
 }
 

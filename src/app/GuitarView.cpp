@@ -604,6 +604,117 @@ private:
 };
 
 //==============================================================================
+/** L'ampli della catena, nella riga in alto accanto al preset: i canali e le sue azioni. Dove lo
+    spazio e' poco, e con un modello NAM, e' un solo pulsante con l'elenco. */
+class GuitarView::AmpBar final : public juce::Component
+{
+public:
+    explicit AmpBar (GuitarView& v) : view (v)
+    {
+        list.setTooltip ("L'ampli: canale e altre azioni");
+        list.onClick = [this] { showMenu (list); };
+        more.onClick = [this] { showMenu (more); };
+        addChildComponent (list);
+        addChildComponent (more);
+    }
+
+    /** Dal timer della vista. Dice se l'ampli e' cambiato, e quindi la larghezza che gli serve. */
+    bool refresh (te::AudioTrack* track)
+    {
+        auto now = track != nullptr ? guitar::getAmp (*track) : nullptr;
+        const bool changed = now != plugin.get();
+
+        if (changed)
+        {
+            voices.clear();
+            plugin = now;
+            amp = dynamic_cast<devices::AmpDevice*> (now);
+
+            for (int i = 0; amp != nullptr && i < amp->voice.spec.choices.size(); ++i)
+            {
+                auto b = std::make_unique<FlatButton> (amp->voice.spec.choices[i], 12.0f);
+                b->setOnColours (gear::amber, colours::ink);
+                b->setTextColour (colours::textMid);
+                b->onClick = [this, i] { chooseVoice (i); };
+                addChildComponent (*b);
+                voices.push_back (std::move (b));
+            }
+
+            resized();
+        }
+
+        for (int i = 0; i < (int) voices.size(); ++i)
+            voices[(size_t) i]->setToggleState (amp->voice.getChoice() == i, juce::dontSendNotification);
+
+        list.setButtonText (plugin != nullptr ? guitar::getModuleSummary (*plugin) : juce::String());
+        return changed;
+    }
+
+    bool hasAmp() const                 { return plugin != nullptr; }
+
+    /** Quanto spazio vuole, con o senza tutti i canali in vista. */
+    int widthFor (bool open) const      { return plugin == nullptr ? 0 : open && amp != nullptr ? 256 : open ? 150 : 104; }
+
+    void paint (juce::Graphics& g) override
+    {
+        if (isOpen())
+            surface::well (g, voicesArea().toFloat(), 8.0f);
+    }
+
+    void resized() override
+    {
+        const bool open = isOpen();
+        list.setVisible (plugin != nullptr && ! open);
+        list.setBounds (getLocalBounds());
+        more.setVisible (open);
+        more.setBounds (getLocalBounds().removeFromRight (30).withSizeKeepingCentre (28, 28));
+        auto r = voicesArea().reduced (3);
+
+        for (int i = 0; i < (int) voices.size(); ++i)
+        {
+            voices[(size_t) i]->setVisible (open);
+            voices[(size_t) i]->setBounds (r.removeFromLeft (r.getWidth() / ((int) voices.size() - i)));
+        }
+    }
+
+private:
+    bool isOpen() const                             { return amp != nullptr && getWidth() >= 220; }
+    juce::Rectangle<int> voicesArea() const         { return getLocalBounds().withTrimmedRight (34); }
+
+    void chooseVoice (int i)
+    {
+        if (amp != nullptr)
+            changeParameter (amp->voice, (float) i, "Voce dell'ampli");
+    }
+
+    void showMenu (juce::Component& target)
+    {
+        if (plugin == nullptr)
+            return;
+
+        juce::PopupMenu m;
+
+        if (amp != nullptr && ! isOpen())
+        {
+            for (int i = 0; i < amp->voice.spec.choices.size(); ++i)
+                m.addItem (amp->voice.spec.choices[i], true, amp->voice.getChoice() == i, [this, i] { chooseVoice (i); });
+
+            m.addSeparator();
+        }
+
+        view.addAmpItems (m, plugin);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target).withDeletionCheck (*this));
+    }
+
+    GuitarView& view;
+    te::Plugin::Ptr plugin;
+    devices::AmpDevice* amp = nullptr;
+    std::vector<std::unique_ptr<FlatButton>> voices;
+    MenuButton list;
+    IconButton more { "Altre azioni", icons::more() };
+};
+
+//==============================================================================
 /** Il modulo scelto, in grande. Un ampli e' una testata con la sua cassa accanto; gli altri moduli
     aprono qui tutti i loro controlli. */
 class GuitarView::ModulePanel final : public juce::Component
@@ -636,9 +747,7 @@ public:
         back.setTooltip ("Torna all'ampli (Esc)");
         back.onClick = [this] { view.showAmp(); };
 
-        more.onClick = [this] { showHeadMenu(); };
-
-        for (auto c : std::initializer_list<juce::Component*> { &power, &remove, &openWindow, &back, &headPower, &more })
+        for (auto c : std::initializer_list<juce::Component*> { &power, &remove, &openWindow, &back, &headPower })
             addChildComponent (c);
     }
 
@@ -648,7 +757,6 @@ public:
             return;
 
         // Prima i controlli, poi il device a cui sono attaccati
-        voices.clear();
         controls.clear();
         visualiser.reset();
         picture.reset();
@@ -664,13 +772,10 @@ public:
         power.setVisible (p != nullptr && ! head);
         remove.setVisible (p != nullptr && ! head);
         headPower.setVisible (head);
-        more.setVisible (head);
         back.setVisible (p != nullptr && ! guitar::isAmp (*p));
-        openWindow.setVisible (nam != nullptr || dynamic_cast<te::ExternalPlugin*> (p) != nullptr);
+        openWindow.setVisible (! head && (nam != nullptr || dynamic_cast<te::ExternalPlugin*> (p) != nullptr));
         openWindow.setButtonText (nam != nullptr ? "Importa un .nam" : "Apri la sua finestra");
-        openWindow.setTextColour (head ? colours::text : colours::textMid);
         resized();
-        view.placePresetControls();
         repaint();
     }
 
@@ -703,9 +808,6 @@ public:
 
         if (picture != nullptr)
             picture->refresh();
-
-        for (int i = 0; i < (int) voices.size(); ++i)
-            voices[(size_t) i]->setToggleState (amp->voice.getChoice() == i, juce::dontSendNotification);
 
         const bool on = plugin->isEnabled();
         power.setToggleState (on, juce::dontSendNotification);
@@ -772,7 +874,11 @@ public:
     void mouseUp (const juce::MouseEvent& e) override
     {
         if (e.mods.isPopupMenu() && isHead())
-            showHeadMenu();
+        {
+            juce::PopupMenu m;
+            view.addAmpItems (m, plugin);
+            m.showMenuAsync (juce::PopupMenu::Options().withDeletionCheck (*this));
+        }
     }
 
     void resized() override
@@ -796,11 +902,6 @@ public:
         if (openWindow.isVisible())
             openWindow.setBounds (header.removeFromRight (140).reduced (0, 2));
 
-        // Senza ampli in vista il preset resta raggiungibile da qui
-        // In una finestra stretta il posto va al nome dell'effetto
-        const int preset = juce::jmin (330, header.getWidth() - 130);
-        presetArea = header.removeFromRight (preset >= 260 ? preset : 0).reduced (0, 1);
-        header.removeFromRight (8);
         titleArea = header;
         r.removeFromTop (10);
         body = r;
@@ -853,9 +954,6 @@ public:
         }
     }
 
-    /** Dove GuitarView mette il preset con le sue frecce. */
-    juce::Rectangle<int> getPresetArea() const      { return presetArea; }
-
 private:
     /** La spia e la levetta d'accensione della testata. */
     class HeadPower final : public juce::Button
@@ -896,32 +994,6 @@ private:
 
         for (int i = 0, n = (int) controls.size(); i < n; ++i)
             controls[(size_t) i]->setBounds (p.getX() + p.getWidth() * i / n, p.getY() + 5, p.getWidth() / n, p.getHeight() - 9);
-
-        // Il preset con le sue frecce, che amplificatore e' e i canali: al centro in altezza
-        const bool low = screen.getHeight() < 140;
-        const int display = low ? 36 : 46, note = low && ! voices.empty() ? 0 : 20, buttons = 32;
-        auto left = screen.reduced (screen.getWidth() < 340 ? 6 : 20, 0);
-        left = left.withSizeKeepingCentre (left.getWidth(), juce::jmin (left.getHeight(), display + note + 10 + buttons));
-        presetArea = left.removeFromTop (display);
-        presetArea = presetArea.withSizeKeepingCentre (juce::jmin (presetArea.getWidth(), 500), display);
-        noteArea = left.removeFromTop (note + 2);
-        left.removeFromTop (8);
-        left = left.withHeight (buttons);
-
-        // I tre canali e, accanto, le altre azioni dell'ampli
-        const int choices = juce::jmin (left.getWidth(), 270 + 36);
-        left = left.withSizeKeepingCentre (choices, buttons);
-        more.setBounds (left.removeFromRight (30).withSizeKeepingCentre (28, 28));
-        left.removeFromRight (6);
-        voicesArea = left;
-
-        if (openWindow.isVisible())
-            openWindow.setBounds (voicesArea.withSizeKeepingCentre (132, 28));
-
-        auto v = voicesArea.reduced (3);
-
-        for (int i = 0; i < (int) voices.size(); ++i)
-            voices[(size_t) i]->setBounds (v.removeFromLeft ((v.getWidth()) / ((int) voices.size() - i)));
     }
 
     void paintHead (juce::Graphics& g)
@@ -933,21 +1005,15 @@ private:
         g.setColour (colours::outline.withAlpha (0.6f));
         g.fillRect (plateArea.toFloat().withHeight (1.0f));
 
-        const auto problem = nam != nullptr ? nam->getProblem() : juce::String();
-        const auto note = nam == nullptr ? juce::String ("Ampli di Ondaria") : problem.isNotEmpty() ? "Non suona: " + problem
-                              : nam->hasModel() ? guitar::getModuleSummary (*plugin) + ", " + nam->getAbout() : juce::String ("Importa un file .nam, o scegline uno da Ampli");
+        // Il frontale resta vuoto: ci scrive solo un modello che manca o che non suona
+        if (nam == nullptr || (nam->hasModel() && nam->getProblem().isEmpty()))
+            return;
 
-        if (noteArea.getHeight() > 8)
-        {
-            g.setColour (problem.isNotEmpty() ? theme::readable (colours::warning) : colours::textMid);
-            g.setFont (fonts::ui (12.0f));
-            g.drawText (shownOn ? note : juce::String ("Spento: la chitarra passa pulita"), noteArea, juce::Justification::centred, true);
-        }
-
-        if (! voices.empty())
-        {
-            surface::well (g, voicesArea.toFloat(), 8.0f);
-        }
+        const auto problem = nam->getProblem();
+        g.setColour (problem.isNotEmpty() ? theme::readable (colours::warning) : colours::textMid);
+        g.setFont (fonts::ui (13.0f));
+        g.drawFittedText (problem.isNotEmpty() ? "Non suona: " + problem : juce::String ("Importa un file .nam, o scegline uno da Ampli"),
+                          screen.reduced (20, 8), juce::Justification::centred, 2);
     }
 
     void paintModelName (juce::Graphics& g, juce::Rectangle<float> r) const
@@ -964,16 +1030,6 @@ private:
         g.setFont (fonts::ui (12.0f));
         g.drawText (problem.isNotEmpty() ? "Non suona: " + problem : nam->hasModel() ? nam->getAbout() : juce::String ("Importa un file .nam, o scegline uno da Effetti"),
                     lines, juce::Justification::centred, true);
-    }
-
-    void showHeadMenu()
-    {
-        juce::PopupMenu m;
-        m.addItem (plugin->isEnabled() ? "Spegni l'ampli" : "Accendi l'ampli", [this] { headPower.onClick(); });
-        m.addItem ("Importa un modello NAM...", [this] { view.importModels(); });
-        m.addSeparator();
-        m.addItem ("Togli dalla catena", [this] { view.removeModule (plugin); });
-        m.showMenuAsync (juce::PopupMenu::Options().withDeletionCheck (*this));
     }
 
     void updateTone()
@@ -1043,20 +1099,8 @@ private:
         };
 
         if (amp != nullptr)
-        {
-            for (int i = 0; i < amp->voice.spec.choices.size(); ++i)
-            {
-                auto b = std::make_unique<FlatButton> (amp->voice.spec.choices[i], 12.0f);
-                b->setOnColours (gear::amber, colours::ink);
-                b->setTextColour (colours::textMid);
-                b->onClick = [this, i] { changeParameter (amp->voice, (float) i, "Voce dell'ampli"); };
-                addAndMakeVisible (*b);
-                voices.push_back (std::move (b));
-            }
-
             for (auto p : { &amp->gain, &amp->bass, &amp->mid, &amp->treble, &amp->presence, &amp->master })
                 addControl (p);
-        }
 
         if (nam != nullptr)
             for (auto p : { &nam->input, &nam->bass, &nam->mid, &nam->treble, &nam->level, &nam->normalise })
@@ -1104,17 +1148,15 @@ private:
     te::Plugin::Ptr plugin;
     devices::AmpDevice* amp = nullptr;
     devices::NamDevice* nam = nullptr;
-    IconButton power { "Accendi o spegni il modulo", icons::power() }, remove { "Togli il modulo dalla catena", icons::close() },
-               more { "Altre azioni", icons::more() };
+    IconButton power { "Accendi o spegni il modulo", icons::power() }, remove { "Togli il modulo dalla catena", icons::close() };
     HeadPower headPower;
     FlatButton openWindow { "Apri la sua finestra", 12.0f }, back { "Ampli", 12.0f };
-    std::vector<std::unique_ptr<FlatButton>> voices;
     std::vector<std::unique_ptr<ParameterControl>> controls;
     std::unique_ptr<DeviceVisualiser> visualiser;
     std::unique_ptr<CabinetPicture> picture;
     devices::CabinetDevice* pictured = nullptr;         ///< solo per confronto: potrebbe non esserci piu'
     std::unique_ptr<TonePanel> tonePanel;
-    juce::Rectangle<int> titleArea, body, screen, voicesArea, headArea, plateArea, presetArea, noteArea;
+    juce::Rectangle<int> titleArea, body, screen, headArea, plateArea;
     juce::String shownSummary;
     bool shownOn = true;
 };
@@ -1616,7 +1658,7 @@ GuitarView::GuitarView (te::Engine& e)
       saveButton ("Salva il preset", icons::folder()),
       compactButton ("Finestra compatta: resta sopra alle altre", icons::miniWindow()),
       liveButton (juce::String::fromUTF8 ("Modalit\xc3\xa0 live a schermo intero (F11)"), icons::expand()),
-      title (std::make_unique<PresetDisplay>()), tuner (std::make_unique<TunerStrip>()),
+      title (std::make_unique<PresetDisplay>()), ampBar (std::make_unique<AmpBar> (*this)), tuner (std::make_unique<TunerStrip>()),
       input (std::make_unique<InputColumn> (*this)), output (std::make_unique<OutputColumn> (*this)),
       panel (std::make_unique<ModulePanel> (*this)), chain (std::make_unique<ChainStrip> (*this)),
       setup (e), recordBar (e), live (*this)
@@ -1674,7 +1716,7 @@ GuitarView::GuitarView (te::Engine& e)
     recordBar.onStatus = [this] (const juce::String& s) { notice (s); };
     recordBar.onProblem = [this] (const juce::String& s) { notice (s); problem (s); };
 
-    for (auto c : std::initializer_list<juce::Component*> { &browser, &previousButton, &nextButton, &saveButton, &compactButton, &liveButton, title.get(), &variants, tuner.get(),
+    for (auto c : std::initializer_list<juce::Component*> { &browser, &previousButton, &nextButton, &saveButton, &compactButton, &liveButton, title.get(), ampBar.get(), &variants, tuner.get(),
                                                             input.get(), output.get(), panel.get(), chain.get(), &recordBar })
         addAndMakeVisible (c);
 
@@ -1769,6 +1811,9 @@ void GuitarView::timerCallback()
     chain->refresh();
     panel->refresh();
 
+    if (ampBar->refresh (track))
+        resized();
+
     if (tick % 2 == 0)
         tuner->refresh (track);
 
@@ -1816,6 +1861,7 @@ void GuitarView::trackChanged()
     browser.setTrack (track);
     recordBar.setTrack (track, recorder);
     variants.refresh (track);
+    ampBar->refresh (track);
     input->refresh();
     tuner->refresh (track);
 
@@ -1855,13 +1901,12 @@ void GuitarView::updateVisibility()
         toneWelcome.setVisible (false);
     }
 
-    for (auto c : std::initializer_list<juce::Component*> { &compactButton, &liveButton, tuner.get(), &browser })
+    for (auto c : std::initializer_list<juce::Component*> { &previousButton, title.get(), &nextButton, &saveButton, ampBar.get(), &variants,
+                                                            &compactButton, &liveButton, tuner.get(), &browser })
         c->setVisible (ready);
 
     for (auto c : std::initializer_list<juce::Component*> { input.get(), output.get(), panel.get(), chain.get(), &recordBar })
         c->setVisible (ready && ! showingTones);
-
-    placePresetControls();
 
     toneList.setVisible (ready && showingTones);
 }
@@ -2130,6 +2175,21 @@ void GuitarView::showSaveMenu()
     juce::PopupMenu m;
     addSaveItems (m);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (saveButton));
+}
+
+void GuitarView::addAmpItems (juce::PopupMenu& m, te::Plugin::Ptr amp)
+{
+    m.addItem (amp->isEnabled() ? "Spegni l'ampli" : "Accendi l'ampli", [this, amp]
+    {
+        if (! canEdit())
+            return;
+
+        amp->edit.getUndoManager().beginNewTransaction ("Accendi o spegni " + guitar::getModuleName (*amp));
+        amp->setEnabled (! amp->isEnabled());
+    });
+    m.addItem ("Importa un modello NAM...", [this] { importModels(); });
+    m.addSeparator();
+    m.addItem ("Togli dalla catena", [this, amp] { removeModule (amp); });
 }
 
 void GuitarView::addSaveItems (juce::PopupMenu& m)
@@ -2496,14 +2556,36 @@ void GuitarView::resized()
 
     r.reduce (13, 11);
     auto header = r.removeFromTop (headerHeight);
-    const auto square = [] (juce::Rectangle<int> a) { return a.withSizeKeepingCentre (36, 36); };
-    liveButton.setBounds (square (header.removeFromRight (36)));
+    const bool tight = header.getWidth() < 960;
+    const int side = tight ? 32 : 36, space = tight ? 8 : 12;
+    const auto square = [side] (juce::Rectangle<int> a) { return a.withSizeKeepingCentre (side, 36); };
+    liveButton.setBounds (square (header.removeFromRight (side)));
     header.removeFromRight (6);
-    compactButton.setBounds (square (header.removeFromRight (36)));
-    header.removeFromRight (10);
-    variants.setBounds (header.removeFromRight (juce::jmin (200, header.getWidth() / 2)).reduced (0, 2));
-    header.removeFromRight (10);
-    tuner->setBounds (header.removeFromLeft (juce::jmin (460, header.getWidth())));
+    compactButton.setBounds (square (header.removeFromRight (side)));
+    header.removeFromRight (space);
+
+    // Il preset, l'ampli, le varianti e l'accordatore. Dove non ci stanno interi si stringono i canali
+    // dell'ampli (un elenco), poi la cartella: si salva anche dal menu del preset
+    const int width = header.getWidth();
+    const bool roomy = width >= 1060, folder = ! tight;
+    previousButton.setBounds (square (header.removeFromLeft (side)));
+    header.removeFromLeft (6);
+
+    const int ampWidth = ampBar->widthFor (roomy), variantsWidth = tight || (roomy && width < 1160) ? 138 : 200;
+    const int fixed = 6 + side + (folder ? 6 + side : 0) + (ampWidth > 0 ? space + ampWidth : 0) + space + variantsWidth + space;
+    const int free = header.getWidth() - fixed;
+    const int tunerWidth = juce::jlimit (180, 420, tight ? free - 228 : free / 2);
+    title->setBounds (header.removeFromLeft (juce::jmin (360, free - tunerWidth)).reduced (0, 1));
+    header.removeFromLeft (6);
+    nextButton.setBounds (square (header.removeFromLeft (side)));
+    header.removeFromLeft (folder ? 6 : space);
+    saveButton.setBounds (folder ? square (header.removeFromLeft (side)) : juce::Rectangle<int>());
+    header.removeFromLeft (folder ? space : 0);
+    ampBar->setBounds (header.removeFromLeft (ampWidth).reduced (0, 2));
+    header.removeFromLeft (ampWidth > 0 ? space : 0);
+    tuner->setBounds (header.removeFromRight (tunerWidth).reduced (0, 1));
+    header.removeFromRight (space);
+    variants.setBounds (header.removeFromLeft (variantsWidth).reduced (0, 2));
 
     r.removeFromTop (gap);
     toneList.setBounds (r);
@@ -2518,37 +2600,6 @@ void GuitarView::resized()
     output->setBounds (r.removeFromRight (outputWidth));
     r.removeFromRight (gap);
     panel->setBounds (r);
-    placePresetControls();
-}
-
-void GuitarView::placePresetControls()
-{
-    // Stanno dentro l'ampli, ma sono di questa vista: il preset riguarda tutta la catena
-    auto r = panel->getPresetArea() + panel->getPosition();
-    const int side = juce::jmin (r.getWidth() < 320 ? 30 : 36, r.getHeight());
-    const auto square = [side] (juce::Rectangle<int> a) { return a.withSizeKeepingCentre (side, side); };
-    previousButton.setBounds (square (r.removeFromLeft (side)));
-    r.removeFromLeft (6);
-    const bool folder = r.getWidth() >= 280;
-
-    if (folder)
-    {
-        saveButton.setBounds (square (r.removeFromRight (side)));
-        r.removeFromRight (6);
-    }
-
-    nextButton.setBounds (square (r.removeFromRight (side)));
-    r.removeFromRight (6);
-    title->setBounds (r);
-
-    // Con un effetto aperto in una finestra stretta non ci starebbe: si torna all'ampli
-    const bool fits = r.getWidth() >= 90 && panel->isVisible();
-
-    for (auto* c : std::initializer_list<juce::Component*> { &previousButton, title.get(), &nextButton, &saveButton })
-    {
-        c->setVisible (fits && (folder || c != &saveButton));
-        c->toFront (false);
-    }
 }
 
 } // namespace sonora

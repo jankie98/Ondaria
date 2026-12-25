@@ -179,7 +179,9 @@ void dots::text (juce::Graphics& g, const juce::String& s, juce::Rectangle<float
     const float step = probe.cellWidth();
     const int numColumns = columnsFor (s);
     const auto box = justification.appliedToRectangle (juce::Rectangle<float> ((float) numColumns * step, 7.0f * step), area);
-    Grid grid (g, box.getTopLeft(), pitch, pitch, step * 0.8f);
+    // Sul grigio del tema chiaro i puntini piccoli si perderebbero: li' sono piu' pieni
+    const float ratio = step < 2.4f && theme::current() == theme::Kind::light ? 1.0f : 0.8f;
+    Grid grid (g, box.getTopLeft(), pitch, pitch, step * ratio);
 
     // A 2 pixel di passo i puntini spenti sarebbero solo una macchia
     if (! unlit.isTransparent() && step >= 2.4f)

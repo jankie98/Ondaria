@@ -46,7 +46,7 @@ namespace colours
     inline juce::Colour edge         { 0x14ffffff };        ///< filo di luce sul bordo alto
     inline juce::Colour shadow       { 0x70000000 };
 
-    // I display sono vetro scuro in tutti i temi. Per i colori li' sopra usa theme::lit
+    // I display sono vetro scuro: nero nel tema scuro, grigio in quello chiaro. Per i colori li' sopra usa theme::lit
     inline juce::Colour display      { 0xff101114 };
     inline juce::Colour displayText  { 0xffeeeff2 };
     inline juce::Colour displayDim   { 0xffaeb1b9 };

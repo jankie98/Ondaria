@@ -78,8 +78,8 @@ namespace
     constexpr Palette lightPalette { 0xffcfd0d2, 0xffc9cacd, 0xffdadbdd, 0xffd2d3d5, 0xffe4e5e6, 0xffb9babd, 0xff9b9da1, 0xffbfc0c3,
                                      0xff17181a, 0xff303236, 0xff43454a, 0xff2a45b8, 0xff0c5628, 0xff9c1212, 0xff743a04, 0xffc6cee8,
                                      0xffe9eaeb, 0xffdadbdd, 0xffe2e3e4, 0xffd8d9db, 0xfffdfdfe, 0xffe3e4e6, 0xff3a3b3f,
-                                     0xff8e9095, 0xccffffff, 0x54303238, 0xff18191b, 0xffeeeff3, 0xffaeb1ba, 0xff292b30,
-                                     0xff37393f, 0xffff8433 };
+                                     0xff8e9095, 0xccffffff, 0x54303238, 0xff45484f, 0xfff2f3f6, 0xffc5c8cf, 0xff53575f,
+                                     0xff62666f, 0xffffa157 };
 }
 
 theme::Kind theme::current()        { return currentTheme; }
