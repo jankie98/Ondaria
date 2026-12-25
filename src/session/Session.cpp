@@ -430,6 +430,70 @@ std::optional<float> getPlayProgress (te::Clip& clip)
     return handle.getProgress (played->getEnd());
 }
 
+std::optional<double> getBeatsToLaunch (te::Clip& clip)
+{
+    auto lh = clip.getLaunchHandle();
+
+    if (lh == nullptr || lh->getQueuedStatus() != te::LaunchHandle::QueueState::playQueued)
+        return std::nullopt;
+
+    const auto at = lh->getQueuedEventPosition();
+    auto context = clip.edit.getTransport().getCurrentPlaybackContext();
+    const auto now = context != nullptr ? context->getSyncPoint() : std::nullopt;
+
+    if (! at || ! now)
+        return std::nullopt;
+
+    return juce::jmax (0.0, (at->v - now->monotonicBeat.v).inBeats());
+}
+
+SceneState getSceneState (te::Edit& e, int sceneIndex)
+{
+    SceneState result;
+    int numClips = 0, numPlaying = 0, numQueued = 0;
+    double longest = 0.0;
+    te::Clip* leader = nullptr;
+
+    for (auto t : te::getAudioTracks (e))
+    {
+        auto slot = getSlot (*t, sceneIndex);
+        auto clip = slot != nullptr ? slot->getClip() : nullptr;
+
+        if (clip == nullptr)
+            continue;
+
+        ++numClips;
+        const auto state = getSlotState (*slot);
+        numPlaying += state == SlotState::playing ? 1 : 0;
+
+        if (state == SlotState::playQueued)
+        {
+            ++numQueued;
+            result.beatsToLaunch = juce::jmax (result.beatsToLaunch, getBeatsToLaunch (*clip).value_or (0.0));
+        }
+
+        if (const double beats = clip->getLengthInBeats().inBeats(); beats > longest)
+        {
+            longest = beats;
+            leader = clip;
+        }
+    }
+
+    if (leader == nullptr)
+        return result;
+
+    const auto& signature = e.tempoSequence.getTimeSigAt (e.getTransport().getPosition());
+    const double beatsPerBar = juce::jmax (1, signature.numerator.get());
+    result.bars = juce::jmax (1, juce::roundToInt (std::ceil (longest / beatsPerBar - 0.01)));
+    result.playing = numPlaying == numClips;
+    result.queued = numQueued > 0 && numQueued + numPlaying == numClips;
+
+    if (result.playing)
+        result.currentBar = juce::jlimit (1, result.bars, 1 + (int) (getPlayProgress (*leader).value_or (0.0f) * longest / beatsPerBar));
+
+    return result;
+}
+
 std::optional<LaunchPoint> nextLaunchPoint (te::Edit& e)
 {
     auto& transport = e.getTransport();

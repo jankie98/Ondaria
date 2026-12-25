@@ -10,6 +10,7 @@
 #include "Animation.h"
 #include "DeviceDrag.h"
 #include "FreezeUI.h"
+#include "NotePreview.h"
 #include "RecordingUI.h"
 #include "TrackUI.h"
 #include "session/Automation.h"
@@ -1159,50 +1160,8 @@ void ArrangementView::drawClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<
 
     if (auto mc = dynamic_cast<te::MidiClip*> (&c))
     {
-        // Anteprima delle note
-        auto& notes = mc->getSequence().getNotes();
-        int lo = 127, hi = 0;
-
-        for (auto n : notes)
-        {
-            lo = juce::jmin (lo, n->getNoteNumber());
-            hi = juce::jmax (hi, n->getNoteNumber());
-        }
-
-        if (lo <= hi)
-        {
-            const int range = juce::jmax (12, hi - lo + 1);
-            const double length = juce::jmax (0.001, (c.getEndBeat() - c.getStartBeat()).inBeats());
-            const double offset = c.getOffsetInBeats().inBeats();
-            g.setColour (theme::line (colour, 0.4f));
-
-            // Ingrandendo le note diventano piu' spesse e mostrano la velocity
-            const bool detailed = pixelsPerBeat >= 48.0;
-            const float noteH = detailed ? juce::jlimit (2.0f, 6.0f, (float) body.getHeight() / (float) range) : 2.0f;
-
-            for (auto n : notes)
-            {
-                const double s = (n->getStartBeat().inBeats() - offset) / length;
-                const double e = (n->getEndBeat().inBeats() - offset) / length;
-
-                if (e <= 0.0 || s >= 1.0)
-                    continue;
-
-                const float x1 = (float) body.getX() + (float) body.getWidth() * (float) juce::jmax (0.0, s);
-                const float x2 = (float) body.getX() + (float) body.getWidth() * (float) juce::jmin (1.0, e);
-                const float y = (float) body.getBottom() - (float) body.getHeight() * (float) (n->getNoteNumber() - lo + 1) / (float) range;
-
-                if (detailed)
-                {
-                    g.setColour (theme::line (colour, 0.4f).withAlpha (0.45f + 0.55f * (float) n->getVelocity() / 127.0f));
-                    g.fillRoundedRectangle (x1, y, juce::jmax (2.0f, x2 - x1 - 1.0f), noteH, 1.0f);
-                }
-                else
-                {
-                    g.fillRect (x1, y, juce::jmax (1.5f, x2 - x1), noteH);
-                }
-            }
-        }
+        // Ingrandendo le note diventano piu' spesse e mostrano la velocity
+        drawNotePreview (g, *mc, body.toFloat(), theme::line (colour, 0.4f), pixelsPerBeat >= 48.0);
     }
     else if (auto wc = dynamic_cast<te::WaveAudioClip*> (&c))
     {

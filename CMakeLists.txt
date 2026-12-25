@@ -273,6 +273,7 @@ target_sources (Sonora PRIVATE
     src/app/MainComponent.h
     src/app/AudioClipEditor.cpp
     src/app/AudioClipEditor.h
+    src/app/NotePreview.h
     src/app/PianoRoll.cpp
     src/app/PianoRoll.h
     src/app/CommandPalette.cpp

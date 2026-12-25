@@ -16,7 +16,7 @@ namespace sonora
 
 /** Manopola rotante con gli stessi gesti ovunque: trascinamento (Maiusc = fine), rotella,
     doppio clic per il valore iniziale, clic destro per il menu. Si puo' bloccare
-    (parametro mosso da una macro). Il valore va da 0 a 1. */
+    (parametro mosso da una macro). Di partenza il valore va da 0 a 1. */
 class KnobSlider final : public juce::Slider
 {
 public:
@@ -37,7 +37,7 @@ private:
 
     bool ignoreDrag = false;
     juce::Point<float> lastDrag;
-    double dragValue = 0.0;
+    double dragValue = 0.0;             ///< in proporzione alla corsa
 };
 
 //==============================================================================

@@ -434,7 +434,8 @@ void SonoraLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
     const auto bounds = area.withSizeKeepingCentre (size, size);
 
     // Gli slider bipolari (es. pan) partono dal centro.
-    const bool bipolar = (s.getMinimum() < 0.0 && s.getMaximum() > 0.0) || s.getProperties()[bipolarKnob];
+    const auto declared = s.getProperties()[bipolarKnob];
+    const bool bipolar = declared.isVoid() ? s.getMinimum() < 0.0 && s.getMaximum() > 0.0 : (bool) declared;
     const auto colour = theme::readable (s.findColour (juce::Slider::rotarySliderFillColourId)).withMultipliedAlpha (s.isEnabled() ? 1.0f : 0.4f);
     dots::ring (g, bounds, startAngle, endAngle, bipolar ? 0.5f : 0.0f, proportion, colour);
 
