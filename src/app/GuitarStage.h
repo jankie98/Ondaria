@@ -95,7 +95,8 @@ private:
 
     GuitarRemote& remote;
     IconButton previousButton, nextButton, pinButton, liveButton;
-    FlatButton soundButton { {}, 15.0f }, recordButton { "Registra", 13.5f }, listenButton { "Ascolto", 13.0f }, muteButton { "Muto e accorda", 12.5f };
+    PresetDisplay soundButton;
+    FlatButton recordButton { "Registra", 13.5f }, listenButton { "Ascolto", 13.0f }, muteButton { "Muto e accorda", 12.5f };
     TunerStrip tuner;
     LevelMeter output;
     std::unique_ptr<InputLevel> input;

@@ -298,6 +298,8 @@ target_sources (Sonora PRIVATE
     src/app/DeviceVisualiser.h
     src/app/AmpVisualisers.cpp
     src/app/GuitarBrowser.cpp
+    src/app/GuitarGear.cpp
+    src/app/GuitarGear.h
     src/app/GuitarPanels.cpp
     src/app/GuitarStage.cpp
     src/app/GuitarView.cpp

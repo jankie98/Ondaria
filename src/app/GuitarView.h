@@ -16,8 +16,8 @@ namespace sonora
 {
 
 /** Guitar Studio: tutto quello che serve per suonare la chitarra in una schermata. A
-    sinistra i suoni, in alto suono e accordatore, al centro il modulo scelto tra ingresso e
-    uscita, sotto la catena.
+    sinistra i preset, in alto preset e accordatore, al centro la testata con la cassa (o il
+    pedale aperto) tra ingresso e uscita, sotto la pedaliera e la barra per registrare.
 
     Lavora sulla traccia della chitarra (session/GuitarRig.h): quello che si fa qui si
     ritrova in session e arrangement, e viceversa. */
@@ -72,9 +72,9 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void visibilityChanged() override;
+    bool keyPressed (const juce::KeyPress&) override;
 
 private:
-    class SoundTitle;
     class InputColumn;
     class OutputColumn;
     class ModulePanel;
@@ -103,6 +103,9 @@ private:
     void toneFailed (const tone3000::Status&);
     void updateVisibility();
     void addModule (const juce::String& type);
+    void removeModule (tracktion::Plugin::Ptr);
+    void showPedalMenu (juce::Component& target);
+    void showAmp();                                 ///< torna alla testata, se c'e'
     void select (tracktion::Plugin*);
     void status (const juce::String&);
     void problem (const juce::String&);
@@ -128,7 +131,7 @@ private:
     ToneList toneList;
     ToneWelcome toneWelcome;
     IconButton previousButton, nextButton, saveButton, compactButton, liveButton;
-    std::unique_ptr<SoundTitle> title;
+    std::unique_ptr<PresetDisplay> title;
     std::unique_ptr<TunerStrip> tuner;
     std::unique_ptr<InputColumn> input;
     std::unique_ptr<OutputColumn> output;
@@ -140,7 +143,6 @@ private:
     std::unique_ptr<juce::DocumentWindow> compact;
     bool settingUp = false;                         ///< i tre passi, chiesti dal menu dell'ingresso
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::Rectangle<int> latencyArea;
     juce::String latencyText;
     int tick = 0;
 };

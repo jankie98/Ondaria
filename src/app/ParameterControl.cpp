@@ -237,6 +237,19 @@ void ParameterControl::setLarge (bool b)
     repaint();
 }
 
+void ParameterControl::setHardware (juce::Colour newInk, bool showValue)
+{
+    hardware = true;
+    ink = newInk;
+    valueShown = showValue;
+    slider.getProperties().set (hardwareKnob, (juce::int64) ink.withMultipliedAlpha (0.8f).getARGB());
+
+    // Sotto la manopola di un pedale c'e' il pedale: ci si clicca attraverso
+    setInterceptsMouseClicks (showValue, true);
+    resized();
+    repaint();
+}
+
 void ParameterControl::beginGesture (bool newUndoStep)
 {
     if (newUndoStep)
@@ -287,6 +300,9 @@ void ParameterControl::refresh()
     if (button == nullptr && ! slider.isMouseButtonDown())
         slider.setValue (param->getCurrentNormalisedValue(), juce::dontSendNotification);
 
+    if (hardware && ! valueShown && std::exchange (hot, slider.isMouseOverOrDragging()) != hot)
+        repaint();
+
     auto text = param->getCurrentValueAsStringWithLabel();
     const int newMacro = rack != nullptr ? racks::getMacroFor (*rack, *param) : -1;
 
@@ -334,9 +350,26 @@ void ParameterControl::paint (juce::Graphics& g)
     }
 
     auto r = getLocalBounds().withTrimmedTop (knobHeight());
+
+    if (hardware)
+    {
+        const bool valueOnly = hot && ! valueShown;
+        g.setColour (ink);
+        g.setFont (valueOnly ? fonts::mono (10.5f) : fonts::ui (11.0f, fonts::Weight::semibold));
+        g.drawFittedText (valueOnly ? valueText : title.isNotEmpty() ? title : param->getParameterShortName (10), r.removeFromTop (lineHeight()), juce::Justification::centred, 1, 0.8f);
+
+        if (valueShown && editor == nullptr && ! (spec != nullptr && spec->kind == devices::ParameterSpec::Kind::choice))
+        {
+            g.setFont (fonts::mono (10.5f));
+            g.drawText (valueText, valueArea(), juce::Justification::centred, true);
+        }
+
+        return;
+    }
+
     g.setColour (macro >= 0 ? colours::accent : colours::textDim);
     g.setFont (fonts::ui (large ? 13.0f : 11.0f));
-    g.drawFittedText (title.isNotEmpty() ? title : large ? param->getParameterName() : param->getParameterShortName (10), r.removeFromTop (lineHeight()), juce::Justification::centred, 1, 0.82f);
+    g.drawFittedText (title.isNotEmpty() ? title : large ? param->getParameterName() : param->getParameterShortName (10), r.removeFromTop (lineHeight()), juce::Justification::centred, 1, 0.72f);
 
     // Una scelta mostra gia' il valore sul pulsante
     if (editor == nullptr && ! (spec != nullptr && spec->kind == devices::ParameterSpec::Kind::choice))

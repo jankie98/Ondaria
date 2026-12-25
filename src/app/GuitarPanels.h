@@ -60,6 +60,21 @@ namespace guitarlevel
 }
 
 //==============================================================================
+/** Nome del preset in uso, sul display; un clic apre l'elenco. */
+class PresetDisplay final : public juce::Button
+{
+public:
+    PresetDisplay();
+
+    void set (const juce::String& newName, bool newModified);
+    void paintButton (juce::Graphics&, bool, bool) override;
+
+private:
+    juce::String name;
+    bool modified = false;
+};
+
+//==============================================================================
 /** Accordatore sempre in vista: nota, scala in cent e scostamento. Un clic zittisce la chitarra
     e lo lascia acceso; finche' e' muta lo dice, su ogni schermo. */
 class TunerStrip final : public juce::Component,
@@ -134,7 +149,7 @@ private:
 };
 
 //==============================================================================
-/** Registra, tempo della presa, onde e scelta di cosa registrare. */
+/** Registra, tempo e scelta delle prese, le due onde (pulita e col suono) e cosa registrare. */
 class GuitarRecordBar final : public juce::Component
 {
 public:
@@ -156,11 +171,21 @@ public:
 
 private:
     class RecordButton;
-    class TextButton;
     class Lane;
+
+    struct Take
+    {
+        tracktion::TimePosition start;
+        tracktion::EditItemID di, sound;
+
+        juce::uint64 order() const      { return juce::jmax (di.getRawID(), sound.getRawID()); }
+    };
 
     void showCountInMenu();
     juce::String countInText() const;
+    void findTakes (tracktion::AudioTrack* soundTrack);
+    void replay();
+    void updateReplay (const tracktion::Clip* shown);
 
     tracktion::Engine& engine;
     tracktion::AudioTrack* track = nullptr;
@@ -168,11 +193,14 @@ private:
 
     std::unique_ptr<RecordButton> button;
     std::unique_ptr<Lane> di, sound;
-    std::unique_ptr<juce::Button> countInButton;
+    IconButton previousTake { "Presa precedente", icons::chevron (-1) }, nextTake { "Presa successiva", icons::chevron (1) };
+    FlatButton replayButton { "Riascolta", 12.0f }, countInButton { {}, 12.0f };
     FlatButton modes[3] { FlatButton { "Solo DI", 12.0f }, FlatButton { "DI e suono", 12.0f }, FlatButton { "Solo suono", 12.0f } };
-    juce::Rectangle<int> timeArea, noteArea, diLabel, soundLabel, modeLabel, modeArea;
+    std::vector<Take> takes;            ///< dalla prima all'ultima
+    int chosen = 0;
+    juce::Rectangle<int> timeArea, noteArea, diLabel, soundLabel, modeArea;
     juce::String timeText { "00:00.0" }, noteText;
-    bool recording = false;
+    bool recording = false, replaying = false;
 };
 
 } // namespace sonora

@@ -62,6 +62,10 @@ public:
     /** Manopola e scritte grandi, per i pannelli con spazio e per il tocco. */
     void setLarge (bool);
 
+    /** Come su un ampli o un pedale: manopola nera e scritte del colore dato. Senza showValue il
+        valore prende il posto del nome solo mentre si tocca la manopola. */
+    void setHardware (juce::Colour ink, bool showValue);
+
     /** Dal timer del pannello: riprende valore e macro dal parametro. */
     void refresh();
 
@@ -74,8 +78,15 @@ private:
     class SwitchButton;
 
     /** Nome e valore occupano due righe; la manopola prende il resto, fino a 40 (o 68). */
-    int lineHeight() const                      { return large ? 19 : 14; }
-    int knobHeight() const                      { return juce::jlimit (24, large ? 68 : 40, getHeight() - 2 * lineHeight()); }
+    int lineHeight() const                      { return hardware ? 15 : large ? 19 : 14; }
+    int knobHeight() const
+    {
+        if (hardware)
+            return juce::jlimit (24, 64, juce::jmin (getWidth(), getHeight() - (valueShown ? 30 : 15)));
+
+        return juce::jlimit (24, large ? 68 : 40, getHeight() - 2 * lineHeight());
+    }
+
     juce::Rectangle<int> valueArea() const      { return { 0, knobHeight() + lineHeight(), getWidth(), lineHeight() }; }
     void beginGesture (bool newUndoStep);
     void endGesture();
@@ -96,7 +107,8 @@ private:
     juce::String valueText;
     juce::Colour colour { colours::accent };
     std::optional<float> defaultPosition;
-    bool typeable = false, large = false;
+    bool typeable = false, large = false, hardware = false, valueShown = true, hot = false;
+    juce::Colour ink;
     int macro = -2;
     float valueBefore = 0.0f;       ///< all'inizio del gesto, per annulla
     juce::uint32 lastWheel = 0;

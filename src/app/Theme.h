@@ -134,6 +134,9 @@ inline const juce::Identifier bipolarKnob { "bipolarKnob" };
 /** Valore iniziale (0..1) segnato sulla corona di una manopola. */
 inline const juce::Identifier knobDefault { "knobDefault" };
 
+/** Colore (ARGB) delle tacche: la manopola e' quella nera di un ampli o di un pedale vero. */
+inline const juce::Identifier hardwareKnob { "hardwareKnob" };
+
 class SonoraLookAndFeel final : public juce::LookAndFeel_V4
 {
 public:

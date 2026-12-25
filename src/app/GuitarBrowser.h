@@ -21,6 +21,7 @@ class GuitarBrowser final : public juce::Component,
 {
 public:
     explicit GuitarBrowser (tracktion::Engine&);
+    ~GuitarBrowser() override;
 
     /** La traccia della chitarra (nullptr se non c'e'). */
     void setTrack (tracktion::AudioTrack*);
@@ -29,6 +30,11 @@ public:
     void rebuild();
 
     void focusSearch()          { search.grabKeyboardFocus(); }
+    void showPedals()           { setPage (Page::pedals); }
+
+    /** I moduli che si possono aggiungere alla catena. */
+    struct PedalType { const char *name, *type, *kind; };
+    static const std::vector<PedalType>& getPedalTypes();
 
     /** Dal timer della vista: segna il suono e i modelli in uso. */
     void refresh();
@@ -36,7 +42,7 @@ public:
     std::function<void (const guitar::Sound&)> onSoundChosen;
     std::function<void (const guitar::Sound&, juce::Point<int> screenPosition)> onSoundMenu;
     std::function<void (const juce::String& type)> onAddModule;
-    std::function<void()> onImportCabinet, onImportModels;
+    std::function<void()> onImportCabinet, onImportModels, onSetup;
     std::function<void (const juce::File&)> onModelChosen;
     std::function<void (const juce::File&, juce::Point<int> screenPosition)> onModelMenu;
     std::function<void (const juce::File&)> onCabinetChosen;
@@ -93,7 +99,9 @@ private:
     std::vector<guitar::Sound> sounds;
     std::vector<Row> rows;
     juce::TextEditor search;
-    juce::OwnedArray<FlatButton> chips;
+    class Tab;
+    juce::OwnedArray<Tab> chips;
+    juce::Rectangle<int> tabsArea;
     juce::ListBox list;
     FlatButton importButton { {}, 12.0f }, tonesButton { "Sfoglia TONE3000", 13.0f };
     bool tonesAvailable = false;

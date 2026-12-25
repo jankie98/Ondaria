@@ -764,10 +764,10 @@ std::vector<Sound> getUserSounds (te::Engine& engine)
 juce::Result applySound (te::AudioTrack& t, const Sound& sound)
 {
     if (sound.content == nullptr || ! sound.content->hasTagName (rootTag))
-        return juce::Result::fail ("Questo suono non si legge");
+        return juce::Result::fail ("Questo preset non si legge");
 
     if (sound.content->getIntAttribute ("version") > formatVersion)
-        return juce::Result::fail (juce::String::fromUTF8 ("Il suono \xc3\xa8 stato salvato con una versione pi\xc3\xb9 recente di Ondaria"));
+        return juce::Result::fail (juce::String::fromUTF8 ("Il preset \xc3\xa8 stato salvato con una versione pi\xc3\xb9 recente di Ondaria"));
 
     std::vector<const juce::XmlElement*> wanted;
 
@@ -849,7 +849,7 @@ juce::Result saveSound (te::AudioTrack& t, const juce::String& name)
     const auto file = getSoundFile (t.edit.engine, name);
 
     if (file == juce::File())
-        return juce::Result::fail ("Scrivi un nome per il suono");
+        return juce::Result::fail ("Scrivi un nome per il preset");
 
     juce::XmlElement xml (rootTag);
     xml.setAttribute ("version", formatVersion);
@@ -857,7 +857,7 @@ juce::Result saveSound (te::AudioTrack& t, const juce::String& name)
     for (auto p : getModules (t))
     {
         if (racks::isRack (*p))
-            return juce::Result::fail ("I rack non entrano nei suoni: separa \"" + p->getName() + "\" prima di salvare");
+            return juce::Result::fail ("I rack non entrano nei preset: separa \"" + p->getName() + "\" prima di salvare");
 
         xml.addChildElement (describe (*p).release());
     }
