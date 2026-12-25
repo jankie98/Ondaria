@@ -273,7 +273,7 @@ public:
                             : "Clip: doppio clic per lanciarla" + dot + "le note sono nel pannello sotto" + dot
                                 + "Canc elimina" + dot + "clic destro per il menu";
 
-        if (view.recorder != nullptr && view.recorder->canRecordInto (*slot))
+        if (view.canRecordInto (track, *slot))
             return inLaunch ? "Registra in questo slot, a tempo" : "Slot vuoto: il cerchio registra" + dot + "doppio clic per una clip MIDI";
 
         return inLaunch ? "Ferma la traccia"
@@ -304,7 +304,7 @@ public:
         if (clip != nullptr)
             now << clip->getName() << previewKey (*clip) << (waveIsReady() ? "" : "...");
         else if (view.recorder != nullptr && slot != nullptr)
-            now << (view.recorder->canRecordInto (*slot) ? "r" : "-");
+            now << (view.canRecordInto (track, *slot) ? "r" : "-");
 
         const bool moving = state == session::SlotState::playing || state == session::SlotState::playQueued || state == session::SlotState::stopQueued
                              || recState != recording::Recorder::SlotRecordState::none;
@@ -378,7 +378,7 @@ public:
         {
             surface::well (g, r, metrics::radius, dragOver ? colours::hover : juce::Colour());
 
-            const bool canRecord = view.recorder != nullptr && slot != nullptr && view.recorder->canRecordInto (*slot);
+            const bool canRecord = slot != nullptr && view.canRecordInto (track, *slot);
             auto zone = r.removeFromLeft ((float) launchZone);
 
             if (canRecord && ! dragOver)
@@ -1631,6 +1631,12 @@ te::ClipSlot* SessionView::getSelectedSlot() const
     return nullptr;
 }
 
+bool SessionView::canRecordInto (te::AudioTrack& track, te::ClipSlot& slot) const
+{
+    // Un ritorno puo' essere pronto perche' selezionato, ma non ha niente da registrare
+    return recorder != nullptr && ! session::getReturnBus (track) && recorder->canRecordInto (slot);
+}
+
 void SessionView::triggerSlot (te::AudioTrack& track, te::ClipSlot& slot)
 {
     if (freeze::isFrozen (track))
@@ -1642,7 +1648,7 @@ void SessionView::triggerSlot (te::AudioTrack& track, te::ClipSlot& slot)
     if (recorder != nullptr && recorder->getSlotRecordState (slot) == recording::Recorder::SlotRecordState::recording)
         return recorder->stopSlotRecording (slot);
 
-    if (recorder == nullptr || ! recorder->canRecordInto (slot))
+    if (! canRecordInto (track, slot))
         return session::stopTrack (track);
 
     if (auto res = recorder->startSlotRecording (slot); res.failed() && onProblem != nullptr)
