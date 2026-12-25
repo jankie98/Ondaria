@@ -53,7 +53,7 @@ namespace colours
     inline juce::Colour displayDim   { 0xffaeb1b9 };
     inline juce::Colour dotOff       { 0xff26282d };        ///< puntini spenti di un display
     inline juce::Colour displayGrid  { 0xff34363d };        ///< righe di un grafico
-    inline juce::Colour displayWarm  { 0xffffbf6b };        ///< scritte ambra di Guitar Studio
+    inline juce::Colour displayWarm  { 0xffffbf6b };        ///< le cifre e le scritte a puntini, arancioni
 
     /** Testo e icone sopra il colore pieno di una traccia o di una clip: scuro in tutti i temi.
         Sopra i colori della palette, che nel tema chiaro sono piu' scuri, usa theme::textOn. */
@@ -139,9 +139,6 @@ inline const juce::Identifier bipolarKnob { "bipolarKnob" };
 
 /** Valore iniziale (0..1) segnato sulla corona di una manopola. */
 inline const juce::Identifier knobDefault { "knobDefault" };
-
-/** Colore (ARGB) delle tacche: la manopola e' quella nera di un ampli o di un pedale vero. */
-inline const juce::Identifier hardwareKnob { "hardwareKnob" };
 
 class SonoraLookAndFeel final : public juce::LookAndFeel_V4
 {

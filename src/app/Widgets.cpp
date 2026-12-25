@@ -523,17 +523,19 @@ void icons::draw (juce::Graphics& g, const Icon& icon, juce::Rectangle<float> ar
 
 void drawLogo (juce::Graphics& g, juce::Rectangle<float> area)
 {
-    // Coordinate e colori dell'icona, su un quadrato di 512
+    // Coordinate dell'icona, su un quadrato di 512. La piastrella segue il tema, e con lei l'onda:
+    // chiara sul nero, piu' carica sul bianco
+    const bool light = theme::current() == theme::Kind::light;
     const auto place = juce::AffineTransform::scale (area.getWidth() / 512.0f, area.getHeight() / 512.0f)
                                              .translated (area.getX(), area.getY());
     const float scale = area.getWidth() / 512.0f;
     // Piccolo com'e' nella barra, il tratto dell'icona sarebbe troppo sottile
     const float weight = area.getWidth() < 48.0f ? 1.3f : 1.0f;
 
-    g.setGradientFill ({ juce::Colour (0xff1b1f2b), area.getTopLeft(), juce::Colour (0xff0e1016), area.getBottomRight(), false });
+    g.setGradientFill ({ juce::Colour (light ? 0xfffafafb : 0xff25262b), area.getTopLeft(), juce::Colour (light ? 0xffe4e5e7 : 0xff131417), area.getBottomRight(), false });
     g.fillRoundedRectangle (area, 112.0f * scale);
 
-    g.setColour (juce::Colour (0xff7c9cff).withAlpha (0.18f * weight));
+    g.setColour (juce::Colour (light ? 0xff3557d6 : 0xff7c9cff).withAlpha (0.18f * weight));
     g.drawEllipse (juce::Rectangle<float> (106.0f, 106.0f, 300.0f, 300.0f).transformedBy (place), 10.0f * scale * weight);
 
     juce::Path wave;
@@ -544,9 +546,9 @@ void drawLogo (juce::Graphics& g, juce::Rectangle<float> area)
     wave.cubicTo (386.0f, 196.0f, 396.0f, 256.0f, 416.0f, 256.0f);
     wave.applyTransform (place);
 
-    auto gradient = juce::ColourGradient::horizontal (juce::Colour (0xff5ee6d0), area.getX() + 96.0f * scale,
-                                                      juce::Colour (0xffc08cff), area.getX() + 416.0f * scale);
-    gradient.addColour (0.5, juce::Colour (0xff7c9cff));
+    auto gradient = juce::ColourGradient::horizontal (juce::Colour (light ? 0xff0c9c8a : 0xff5ee6d0), area.getX() + 96.0f * scale,
+                                                      juce::Colour (light ? 0xff8a45d6 : 0xffc08cff), area.getX() + 416.0f * scale);
+    gradient.addColour (0.5, juce::Colour (light ? 0xff3557d6 : 0xff7c9cff));
     g.setGradientFill (gradient);
     g.strokePath (wave, juce::PathStrokeType (34.0f * scale * weight, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
@@ -764,7 +766,7 @@ void DragNumber::paint (juce::Graphics& g)
 
         const float width = (float) getWidth();
         dots::text (g, number, getLocalBounds().toFloat(), dots::textWidth (number, 3.0f) <= width ? 2.6f : 2.0f,
-                    theme::lit (displayColour), juce::Justification::centredRight);
+                    colours::displayWarm, juce::Justification::centredRight);
         return;
     }
 
@@ -934,6 +936,28 @@ void LevelMeter::paint (juce::Graphics& g)
     const float step = pitch(), dot = juce::jmin (thickness, step - 1.2f);
     const int n = (int) ((horizontal ? r.getWidth() : r.getHeight()) / step);
     const int yellow = dotsFor (-12.0f), red = dotsFor (0.0f);
+
+    if (horizontal && mono)
+    {
+        // Nell'intestazione delle tracce e' un filo pieno: a puntini sono solo i display
+        const auto line = r.withSizeKeepingCentre (r.getWidth(), juce::jmin (3.0f, r.getHeight()));
+        const auto part = [&] (int from, int to, juce::Colour c)
+        {
+            if (to <= from)
+                return;
+
+            g.setColour (c);
+            g.fillRect (line.withLeft (line.getX() + line.getWidth() * (float) from / (float) n).withRight (line.getX() + line.getWidth() * (float) to / (float) n));
+        };
+
+        const int level = dotsFor (levels[0]);
+        g.setColour (colours::ledOff.withMultipliedAlpha (0.6f));
+        g.fillRoundedRectangle (line, 1.5f);
+        part (0, juce::jmin (level, yellow), juce::Colour (0xff3ecf74));
+        part (yellow, juce::jmin (level, red), juce::Colour (0xfff2c14b));
+        part (red, level, juce::Colour (0xfff26a5e));
+        return;
+    }
 
     for (int ch = 0; ch < numBars; ++ch)
     {

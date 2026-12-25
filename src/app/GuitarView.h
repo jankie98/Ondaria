@@ -90,6 +90,7 @@ private:
     void chooseVariant (int index);
     void clearVariant (int index);
     void showSaveMenu();
+    void addSaveItems (juce::PopupMenu&);
     void showSoundMenu (const guitar::Sound&, juce::Point<int>);
     void askSoundName();
     void saveSound (const juce::String& name, bool replace);
@@ -105,6 +106,7 @@ private:
     void loadTone (const tone3000::Tone&, const tone3000::Model&, tracktion::Plugin* replacing = nullptr);
     void toneFailed (const tone3000::Status&);
     void updateVisibility();
+    void placePresetControls();
     void addModule (const juce::String& type);
     void removeModule (tracktion::Plugin::Ptr);
     void showPedalMenu (juce::Component& target);

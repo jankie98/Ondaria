@@ -13,10 +13,9 @@ namespace sonora
 
 /** Disegni a puntini, come su un display a matrice.
 
-    La regola in tutta l'app: a puntini e' quello che la macchina mostra (display, livelli,
-    corone delle manopole, accordatore, anteprime); quello che si legge per capire o si
-    preme resta testo normale. Le clip dell'arrangement tengono l'onda piena, per tagliare
-    con precisione.
+    La regola in tutta l'app: a puntini sono i display simulati (posizione e BPM, accordatore,
+    ampli, effetti) e i livelli. Le tracce, le loro onde e le note sono piene, e
+    quello che si legge per capire o si preme resta testo normale.
 
     I puntini stanno su una griglia allineata ai pixel dello schermo: sono tutti uguali e
     costano poco, perche' ogni passata e' un solo riempimento con un'immagine ripetuta. */
@@ -66,11 +65,6 @@ namespace dots
 
     /** Fondo di un display: tutti i puntini spenti. */
     void background (juce::Graphics&, juce::Rectangle<float> area, float pitch, juce::Colour = colours::dotOff);
-
-    /** Onda simmetrica: level (0..1) dell'area da x0 a x1, due proporzioni della larghezza.
-        lit dice fin dove la colonna e' accesa a pieno (per l'ascolto); 1 = tutta. */
-    void wave (juce::Graphics&, juce::Rectangle<float> area, float pitch, juce::Colour,
-               const std::function<float (float x0, float x1)>& level, float lit = 1.0f);
 
     /** Avanzamento in tondo: dieci puntini, accesi in proporzione. */
     void progress (juce::Graphics&, juce::Rectangle<float> bounds, float proportion, juce::Colour);

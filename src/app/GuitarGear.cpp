@@ -29,13 +29,15 @@ namespace
         g.fillPath (shape);
     }
 
+    bool isLight()      { return theme::current() == theme::Kind::light; }
+
     const juce::Image& clothTile()
     {
-        static const auto tile = []
+        const auto make = [] (juce::Colour ink)
         {
             juce::Image i (juce::Image::ARGB, 14, 14, true);
             juce::Graphics g (i);
-            g.setColour (juce::Colours::white.withAlpha (0.075f));
+            g.setColour (ink.withAlpha (0.075f));
 
             for (float x : { -14.0f, 0.0f, 14.0f })
             {
@@ -44,21 +46,23 @@ namespace
             }
 
             return i;
-        }();
-        return tile;
+        };
+        static const auto onDark = make (juce::Colours::white), onLight = make (juce::Colours::black);
+        return isLight() ? onLight : onDark;
     }
 
     const juce::Image& coveringTile()
     {
-        static const auto tile = []
+        const auto make = [] (juce::Colour ink)
         {
             juce::Image i (juce::Image::ARGB, 8, 8, true);
             juce::Graphics g (i);
-            g.setColour (juce::Colours::white.withAlpha (0.075f));
+            g.setColour (ink.withAlpha (0.075f));
             g.fillEllipse (3.0f, 3.0f, 2.4f, 2.4f);
             return i;
-        }();
-        return tile;
+        };
+        static const auto onDark = make (juce::Colours::white), onLight = make (juce::Colours::black);
+        return isLight() ? onLight : onDark;
     }
 
     void vertical (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour top, juce::Colour bottom)
@@ -79,12 +83,12 @@ namespace
 void gear::covering (juce::Graphics& g, juce::Rectangle<float> r, float radius)
 {
     r = r.withTrimmedBottom (2.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    g.setColour (juce::Colours::black.withAlpha (isLight() ? 0.2f : 0.35f));
     g.fillRoundedRectangle (r.translated (0.0f, 2.0f), radius);
-    vertical (g, r, juce::Colour (0xff31343b), juce::Colour (0xff26282e));
+    isLight() ? vertical (g, r, juce::Colour (0xfffbfbfc), juce::Colour (0xffeeeff0)) : vertical (g, r, juce::Colour (0xff232428), juce::Colour (0xff18191c));
     g.fillRoundedRectangle (r, radius);
     fillWithTile (g, r, radius, coveringTile());
-    bevel (g, r, radius, 0.14f, 0.25f);
+    bevel (g, r, radius, isLight() ? 0.9f : 0.14f, isLight() ? 0.12f : 0.25f);
 }
 
 void gear::cloth (juce::Graphics& g, juce::Rectangle<float> r, float radius, bool roundBottom)
@@ -93,18 +97,10 @@ void gear::cloth (juce::Graphics& g, juce::Rectangle<float> r, float radius, boo
     juce::Path shape;
     shape.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), r.getHeight(), radius, radius, true, true, roundBottom, roundBottom);
     g.reduceClipRegion (shape);
-    g.fillAll (juce::Colour (0xff101114));
+    g.fillAll (isLight() ? juce::Colour (0xffe4e5e7) : juce::Colour (0xff101114));
     fillWithTile (g, r, 0.0f, clothTile());
-    vertical (g, r.withHeight (12.0f), juce::Colours::black.withAlpha (0.7f), juce::Colours::transparentBlack);
+    vertical (g, r.withHeight (12.0f), juce::Colours::black.withAlpha (isLight() ? 0.12f : 0.7f), juce::Colours::transparentBlack);
     g.fillRect (r.withHeight (12.0f));
-}
-
-void gear::screen (juce::Graphics& g, juce::Rectangle<float> r, float radius)
-{
-    g.setColour (juce::Colours::white.withAlpha (0.08f));
-    g.fillRoundedRectangle (r, radius);
-    g.setColour (juce::Colour (0xff0c0d0f));
-    g.fillRoundedRectangle (r.withTrimmedBottom (1.0f), radius);
 }
 
 void gear::speaker (juce::Graphics& g, juce::Rectangle<float> r, bool dimmed)
@@ -116,39 +112,26 @@ void gear::speaker (juce::Graphics& g, juce::Rectangle<float> r, bool dimmed)
         g.fillEllipse (r.withSizeKeepingCentre (size * proportion, size * proportion));
     };
 
-    disc (1.0f, juce::Colour (0xff17181c));
-    disc (0.96f, juce::Colour (0xff26282e));
-    disc (0.76f, juce::Colour (0xff1a1c20));
-    disc (0.58f, juce::Colour (0xff202227));
-    disc (0.24f, juce::Colour (0xff3a3d45));
-    g.setColour (juce::Colours::white.withAlpha (dimmed ? 0.05f : 0.12f));
-    g.drawEllipse (r.reduced (0.5f), 1.0f);
-    g.drawEllipse (r.withSizeKeepingCentre (size * 0.76f, size * 0.76f), 1.0f);
-}
-
-void gear::valve (juce::Graphics& g, juce::Rectangle<float> r, float heat)
-{
-    const float corner = r.getWidth() * 0.45f;
-
-    if (heat > 0.0f)
+    if (isLight())
     {
-        const float glow = r.getHeight() * (0.6f + 0.25f * heat);
-        juce::ColourGradient halo (amber.withAlpha (0.1f + 0.22f * heat), r.getCentre(), amber.withAlpha (0.0f), r.getCentre().translated (glow, 0.0f), true);
-        halo.addColour (0.5, amber.withAlpha (0.03f + 0.07f * heat));
-        g.setGradientFill (halo);
-        g.fillEllipse (juce::Rectangle<float> (glow * 2.0f, glow * 2.0f).withCentre (r.getCentre()));
+        disc (1.0f, juce::Colour (0xffc9cbce));
+        disc (0.96f, juce::Colour (0xfffafafb));
+        disc (0.76f, juce::Colour (0xffeceded));
+        disc (0.58f, juce::Colour (0xfff6f6f7));
+        disc (0.24f, juce::Colour (0xffd3d5d8));
+    }
+    else
+    {
+        disc (1.0f, juce::Colour (0xff17181c));
+        disc (0.96f, juce::Colour (0xff26282e));
+        disc (0.76f, juce::Colour (0xff1a1c20));
+        disc (0.58f, juce::Colour (0xff202227));
+        disc (0.24f, juce::Colour (0xff3a3d45));
     }
 
-    juce::Path glass;
-    glass.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), r.getHeight(), corner, corner, true, true, false, false);
-    vertical (g, r, juce::Colours::white.withAlpha (0.14f), amber.withAlpha (heat > 0.0f ? 0.12f + 0.12f * heat : 0.03f));
-    g.fillPath (glass);
-    g.setColour (juce::Colours::white.withAlpha (0.18f));
-    g.strokePath (glass, juce::PathStrokeType (1.0f));
-
-    const auto filament = r.withSizeKeepingCentre (r.getWidth() * 0.3f, r.getHeight() * 0.56f).translated (0.0f, r.getHeight() * 0.07f);
-    g.setColour (heat > 0.0f ? juce::Colour (0xffffb765).withAlpha (0.5f + 0.5f * heat) : juce::Colour (0xff3a3d45));
-    g.fillRoundedRectangle (filament, filament.getWidth() * 0.5f);
+    g.setColour ((isLight() ? juce::Colours::black : juce::Colours::white).withAlpha (dimmed ? 0.05f : 0.12f));
+    g.drawEllipse (r.reduced (0.5f), 1.0f);
+    g.drawEllipse (r.withSizeKeepingCentre (size * 0.76f, size * 0.76f), 1.0f);
 }
 
 void gear::jewel (juce::Graphics& g, juce::Point<float> centre, float diameter, bool on)
@@ -161,7 +144,7 @@ void gear::jewel (juce::Graphics& g, juce::Point<float> centre, float diameter, 
         g.fillEllipse (r.expanded (diameter * 0.6f));
     }
 
-    g.setColour (juce::Colour (0xff8b8576));
+    g.setColour (colours::outline);
     g.fillEllipse (r.expanded (2.5f));
     const auto light = on ? juce::Colour (0xffffe0b8) : juce::Colour (0xff8a6a48), dark = on ? juce::Colour (0xffc56a18) : juce::Colour (0xff4a3420);
     g.setGradientFill ({ light, r.getRelativePoint (0.4f, 0.3f), dark, r.getBottomRight(), true });
@@ -170,13 +153,37 @@ void gear::jewel (juce::Graphics& g, juce::Point<float> centre, float diameter, 
 
 void gear::toggle (juce::Graphics& g, juce::Rectangle<float> r, bool on)
 {
-    g.setColour (juce::Colour (0xff8b8576));
+    g.setColour (colours::outline);
     g.fillRoundedRectangle (r.expanded (2.5f), 5.0f);
     g.setColour (juce::Colour (0xff34322d));
     g.fillRoundedRectangle (r, 3.5f);
     const auto lever = (on ? r.withTrimmedBottom (r.getHeight() * 0.36f) : r.withTrimmedTop (r.getHeight() * 0.36f)).reduced (1.0f);
     vertical (g, lever, juce::Colour (0xfff4f5f6), juce::Colour (0xff8b9099));
     g.fillRoundedRectangle (lever, 3.0f);
+}
+
+juce::Colour gear::knobColour (juce::Colour own, int index)
+{
+    static const juce::Colour all[] = { juce::Colour (0xfff2a04a), juce::Colour (0xff5fa8f5), juce::Colour (0xff5fd08a), juce::Colour (0xfff27fb8), juce::Colour (0xffb98cf5),
+                                        juce::Colour (0xfff0cc4a), juce::Colour (0xff35c4c9), juce::Colour (0xfff2706a), juce::Colour (0xff9ccf5a), juce::Colour (0xffa9b4c2) };
+
+    if (index == 0)
+        return own;
+
+    // Si saltano le tinte vicine a quella dell'oggetto, che e' gia' la prima
+    const auto near = [own] (juce::Colour c)
+    {
+        const float d = std::abs (c.getHue() - own.getHue());
+        return own.getSaturation() > 0.3f && c.getSaturation() > 0.3f ? juce::jmin (d, 1.0f - d) < 0.05f : c.getSaturation() <= 0.3f && own.getSaturation() <= 0.3f;
+    };
+
+    juce::Array<juce::Colour> others;
+
+    for (auto c : all)
+        if (! near (c))
+            others.add (c);
+
+    return others[(index - 1) % others.size()];
 }
 
 //==============================================================================
@@ -251,7 +258,7 @@ gear::Effect gear::effectFor (te::Plugin& p)
     {
         for (auto& [id, name] : k->controls)
             if (auto param = p.getAutomatableParameterByID (id))
-                e.controls.push_back ({ param, name, e.colour });
+                e.controls.push_back ({ param, name, knobColour (e.colour, (int) e.controls.size()) });
 
         // Ogni manopola dell'EQ ha il colore del suo punto sul grafico
         if (type == te::EqualiserPlugin::xmlTypeName)
@@ -264,7 +271,7 @@ gear::Effect gear::effectFor (te::Plugin& p)
     // Gli altri: i primi due parametri
     for (auto param : p.getAutomatableParameters())
         if (e.controls.size() < 2)
-            e.controls.push_back ({ param, {}, e.colour });
+            e.controls.push_back ({ param, {}, knobColour (e.colour, (int) e.controls.size()) });
 
     return e;
 }

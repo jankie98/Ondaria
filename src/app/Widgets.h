@@ -208,7 +208,7 @@ public:
     std::function<void (double)> onChange;
 
     /** Cifre a puntini, senza fondo ne' unita': per stare dentro un display. */
-    void setOnDisplay (juce::Colour digits)     { onDisplay = true; displayColour = digits; repaint(); }
+    void setOnDisplay()                          { onDisplay = true; repaint(); }
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -223,7 +223,6 @@ private:
     double minValue, maxValue, step, value = 0, dragStartValue = 0;
     int decimals;
     bool onDisplay = false;
-    juce::Colour displayColour { colours::displayText };
     juce::String suffix;
     std::unique_ptr<juce::TextEditor> editor;
 };

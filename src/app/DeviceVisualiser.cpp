@@ -6,6 +6,7 @@
 
 #include "DeviceVisualiser.h"
 #include "../devices/AmpDevices.h"
+#include "Dots.h"
 #include "Surface.h"
 #include "Theme.h"
 #include "session/ParameterEdit.h"
@@ -612,9 +613,7 @@ public:
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.setColour (display::dim());
         g.drawText ("Soglia", info.removeFromTop (13.0f), juce::Justification::centredLeft);
-        g.setColour (display::text());
-        g.setFont (fonts::ui (21.0f, fonts::Weight::semibold));
-        g.drawText (juce::String (juce::roundToInt (thresholdDb())) + " dB", info.removeFromTop (24.0f), juce::Justification::centredLeft, false);
+        dots::text (g, juce::String (juce::roundToInt (thresholdDb())) + " dB", info.removeFromTop (24.0f), 2.0f, colours::displayWarm, juce::Justification::centredLeft, juce::Colour());
         info.removeFromTop (6.0f);
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.setColour (display::dim());
@@ -622,9 +621,7 @@ public:
         const float rat = comp.ratio.getCurrentValue();
         const float ratio = rat > 0.001f ? 1.0f / rat : 0.0f;
         const bool whole = std::abs (ratio - std::round (ratio)) < 0.05f || ratio >= 10.0f;
-        g.setColour (display::text());
-        g.setFont (fonts::ui (21.0f, fonts::Weight::semibold));
-        g.drawText ((ratio <= 0.0f || ratio > 99.0f ? juce::String ("inf") : (whole ? juce::String (juce::roundToInt (ratio)) : juce::String (ratio, 1))) + " : 1", info.removeFromTop (24.0f), juce::Justification::centredLeft, false);
+        dots::text (g, (ratio <= 0.0f || ratio > 99.0f ? juce::String ("inf") : (whole ? juce::String (juce::roundToInt (ratio)) : juce::String (ratio, 1))) + " : 1", info.removeFromTop (24.0f), 2.0f, colours::displayWarm, juce::Justification::centredLeft, juce::Colour());
     }
 
     void mouseDown (const juce::MouseEvent&) override

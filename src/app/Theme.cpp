@@ -71,7 +71,7 @@ namespace
                                      0xffececee, 0xffc8cad0, 0xffaeb1b9, 0xff86a6ff, 0xff52dc8b, 0xffff7d80, 0xfff5b34a, 0xff3c3f48,
                                      0xff3e4046, 0xff313338, 0xff303136, 0xff292a2e, 0xff4b4d55, 0xff303137, 0xff6e727c, 0xff3c3e46,
                                      0xff5c5f69, 0x14ffffff, 0x70000000, 0xff101114, 0xffeeeff2, 0xffaeb1b9, 0xff26282d,
-                                     0xff34363d, 0xffffbf6b };
+                                     0xff34363d, 0xffffa040 };
 
     // Chiaro: grigio neutro e opaco. Testi e accenti stanno almeno a 4.5:1 su sfondo e pannelli,
     // 4.2:1 sulle righe sotto il mouse
@@ -79,7 +79,7 @@ namespace
                                      0xff17181a, 0xff303236, 0xff43454a, 0xff2a45b8, 0xff0c5628, 0xff9c1212, 0xff743a04, 0xffc6cee8,
                                      0xffe9eaeb, 0xffdadbdd, 0xffe2e3e4, 0xffd8d9db, 0xfff3f3f4, 0xffd9dadc, 0xff4b4d52, 0xff25262a,
                                      0xff8e9095, 0xccffffff, 0x54303238, 0xffe3e4e5, 0xff1c1d21, 0xff4a4c51, 0xffd0d1d4,
-                                     0xffb6b8bc, 0xff6b3b08 };
+                                     0xffb6b8bc, 0xffcc5200 };
 }
 
 theme::Kind theme::current()        { return currentTheme; }
@@ -529,29 +529,6 @@ void SonoraLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
     const auto area = juce::Rectangle<int> (x, y, w, h).toFloat();
     const float size = juce::jmin (area.getWidth(), area.getHeight());
     const auto bounds = area.withSizeKeepingCentre (size, size);
-
-    if (const auto& ink = s.getProperties()[hardwareKnob]; ! ink.isVoid())
-    {
-        const float dot = size > 44.0f ? 2.6f : 2.0f;
-        g.setColour (juce::Colour ((juce::uint32) (juce::int64) ink));
-
-        for (int i = 0; i <= 10; ++i)
-            g.fillEllipse (juce::Rectangle<float> (dot, dot).withCentre (bounds.getCentre().getPointOnCircumference (size * 0.5f - dot * 0.6f, startAngle + (float) i * 0.1f * (endAngle - startAngle))));
-
-        const auto cap = bounds.reduced (size * 0.13f);
-        const bool hot = s.isMouseOverOrDragging();
-        g.setColour (juce::Colours::black.withAlpha (0.4f));
-        g.fillEllipse (cap.translated (0.0f, size * 0.06f));
-        g.setGradientFill (juce::ColourGradient::vertical (juce::Colour (hot ? 0xff50545f : 0xff3f434c), cap.getY(), juce::Colour (0xff15161a), cap.getBottom()));
-        g.fillEllipse (cap);
-        g.setGradientFill (juce::ColourGradient::vertical (juce::Colours::white.withAlpha (0.28f), cap.getY(), juce::Colours::transparentWhite, cap.getCentreY()));
-        g.drawEllipse (cap.reduced (0.5f), 1.0f);
-
-        const float angle = startAngle + proportion * (endAngle - startAngle), radius = cap.getWidth() * 0.5f;
-        g.setColour (juce::Colour (0xfff4f5f6));
-        g.drawLine ({ cap.getCentre().getPointOnCircumference (radius * 0.36f, angle), cap.getCentre().getPointOnCircumference (radius * 0.88f, angle) }, juce::jmax (2.0f, radius * 0.14f));
-        return;
-    }
 
     // Gli slider bipolari (es. pan) partono dal centro.
     const auto declared = s.getProperties()[bipolarKnob];

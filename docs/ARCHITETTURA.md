@@ -69,7 +69,7 @@ Un plugin isolato gira in `ondaria-plugin-scanner --host`. L'audio passa da una 
 - `src/app/AudioSettingsPanel.*`: la finestra delle impostazioni audio e MIDI, in quattro pagine.
 - `src/app/ParameterControl.*`: l'unico controllo per i parametri, anche dei plugin esterni.
 - `src/app/Surface.*`: i materiali dell'interfaccia (rilievo per quello che si preme, incavo per quello che contiene, display scuro per quello che la macchina mostra). Luci e ombre stanno solo li'.
-- `src/app/Dots.*`: testo, onde, livelli e corone a puntini. A puntini e' quello che la macchina mostra; quello che si legge per capire o si preme resta testo normale. Le clip dell'arrangement tengono l'onda piena, per tagliare con precisione.
+- `src/app/Dots.*`: testo e livelli a puntini. A puntini sono solo i display simulati (posizione e BPM, accordatore, ampli, effetti), sempre in arancione (`colours::displayWarm`), e i livelli. Tracce, onde, note e testo normale restano pieni.
 - `src/session/ParameterEdit.*`: il motore non registra i movimenti dei parametri nella storia di annulla; lo fa `recordChange`, a fine gesto.
 - Il gate non usa `juce::dsp::NoiseGate`, che non ha isteresi né tenuta. Tracktion e JUCE non hanno un rilevatore di altezza: `PitchTracker` usa il metodo McLeod (autocorrelazione normalizzata). L'analisi gira sul thread dell'interfaccia, il thread audio scrive solo in un anello.
 

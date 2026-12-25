@@ -46,6 +46,10 @@ namespace surface
     /** Righe diagonali: qui non c'e' ancora niente, e si puo' aggiungere. */
     void stripes (juce::Graphics&, juce::Rectangle<float>, float radius, bool highlighted = false);
 
+    /** Onda simmetrica e piena: level (0..1) dell'area da x0 a x1, due proporzioni della larghezza.
+        lit dice fin dove e' accesa a pieno (per l'ascolto); 1 = tutta. */
+    void wave (juce::Graphics&, juce::Rectangle<float>, juce::Colour, const std::function<float (float x0, float x1)>& level, float lit = 1.0f);
+
     /** Curva di un grafico, piena e sfumata fino al livello fillTo (negativo: niente riempimento). */
     void curve (juce::Graphics&, juce::Rectangle<float>, juce::Colour, const std::function<float (float x)>& yAt, float fillTo = 0.0f);
 

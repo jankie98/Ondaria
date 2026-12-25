@@ -237,15 +237,6 @@ void ParameterControl::setLarge (bool b)
     repaint();
 }
 
-void ParameterControl::setHardware (juce::Colour newInk)
-{
-    hardware = true;
-    ink = newInk;
-    slider.getProperties().set (hardwareKnob, (juce::int64) ink.withMultipliedAlpha (0.8f).getARGB());
-    resized();
-    repaint();
-}
-
 void ParameterControl::beginGesture (bool newUndoStep)
 {
     if (newUndoStep)
@@ -350,21 +341,6 @@ void ParameterControl::paint (juce::Graphics& g)
     }
 
     auto r = getLocalBounds().withTrimmedTop (knobHeight());
-
-    if (hardware)
-    {
-        g.setColour (ink);
-        g.setFont (fonts::ui (11.0f, fonts::Weight::semibold));
-        g.drawFittedText (title.isNotEmpty() ? title : param->getParameterShortName (10), r.removeFromTop (lineHeight()), juce::Justification::centred, 1, 0.8f);
-
-        if (editor == nullptr && ! (spec != nullptr && spec->kind == devices::ParameterSpec::Kind::choice))
-        {
-            g.setFont (fonts::mono (10.5f));
-            drawValue (g);
-        }
-
-        return;
-    }
 
     g.setColour (macro >= 0 ? colours::accent : colours::textDim);
     g.setFont (fonts::ui (large ? 13.0f : 11.0f));

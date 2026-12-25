@@ -5,6 +5,7 @@
 */
 
 #include "DeviceVisualiser.h"
+#include "Dots.h"
 #include "Surface.h"
 #include "Theme.h"
 #include "devices/AmpDevices.h"
@@ -70,13 +71,13 @@ namespace
 }
 
 //==============================================================================
-/** Overdrive: la quantita' di drive e una valvola che si scalda con quello che suoni. */
+/** Overdrive: un'onda che passa per la sua curva, e arrossisce quanto il suono si sporca davvero. */
 class OverdriveVisualiser final : public DeviceVisualiser
 {
 public:
     OverdriveVisualiser (devices::OverdriveDevice& d, juce::Colour c) : DeviceVisualiser (c), device (d)
     {
-        setTooltip ("La valvola si scalda quanto il suono viene distorto davvero: con il drive e con la forza con cui suoni");
+        setTooltip ("L'onda si squadra con il drive, e si scalda quanto quello che suoni viene distorto davvero");
     }
 
     void refresh() override
@@ -92,42 +93,14 @@ public:
     void paint (juce::Graphics& g) override
     {
         paintBackground (g);
-        const auto r = plotArea().reduced (4.0f);
         const float drive = device.drive.getCurrentValue();
-        const float amount = device.drive.getCurrentNormalisedValue();
 
         // Quanto la curva si allontana da una retta al livello che arriva: zero = suono intatto
         const float in = juce::jmax (0.02f, level);
         const float straight = dsp::Overdrive::curve (0.002f, drive) / 0.002f * in;
         const float bent = level > 0.0f ? juce::jlimit (0.0f, 1.0f, 1.0f - dsp::Overdrive::curve (in, drive) / juce::jmax (0.0001f, straight)) : 0.0f;
-        const float heat = juce::jlimit (0.0f, 1.0f, 0.18f + 0.22f * amount + 0.6f * bent);
 
-        if (compact)
-            return paintWave (g, plotArea(), drive, bent);
-
-        auto tube = r.withLeft (r.getRight() - 64.0f).withSizeKeepingCentre (38.0f, juce::jmin (78.0f, r.getHeight()));
-        const auto warm = juce::Colour (0xffff9d2e);
-        const float glow = tube.getHeight() * 0.95f;
-        g.setGradientFill ({ warm.withAlpha (0.55f * heat), tube.getCentre(), warm.withAlpha (0.0f), tube.getCentre().translated (glow, 0.0f), true });
-        g.fillRect (getLocalBounds().reduced (2));
-
-        juce::Path glass;
-        glass.addRoundedRectangle (tube.getX(), tube.getY(), tube.getWidth(), tube.getHeight(), 15.0f, 15.0f, true, true, false, false);
-        g.setGradientFill (juce::ColourGradient::vertical (juce::Colours::white.withAlpha (0.16f), tube.getY(), juce::Colours::white.withAlpha (0.04f), tube.getBottom()));
-        g.fillPath (glass);
-        g.setColour (juce::Colours::white.withAlpha (0.22f));
-        g.strokePath (glass, juce::PathStrokeType (1.0f));
-
-        const auto filament = tube.reduced (13.0f, 13.0f);
-        g.setGradientFill (juce::ColourGradient::vertical (warm.interpolatedWith (juce::Colours::white, 0.75f * heat).withAlpha (0.25f + 0.75f * heat), filament.getY(),
-                                                          warm.withAlpha (0.2f + 0.8f * heat), filament.getBottom()));
-        g.fillRoundedRectangle (filament, 6.0f);
-
-        auto text = r.withRight (tube.getX() - 8.0f).withSizeKeepingCentre (tube.getX() - 8.0f - r.getX(), 46.0f);
-        g.setColour (display::dim());
-        g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
-        g.drawText ("Drive", text.removeFromTop (16.0f), juce::Justification::centredLeft);
-        dots::text (g, juce::String (juce::roundToInt (amount * 100.0f)) + "%", text, 3.6f, warm, juce::Justification::centredLeft);
+        paintWave (g, plotArea(), drive, bent);
     }
 
 private:
@@ -205,9 +178,8 @@ public:
         const auto problem = error.isNotEmpty() ? error : device.getProblem();
         const auto& source = guitar::getSource (device);
         const auto about = source.isValid() ? source.tone.creator.name + ", TONE3000" : device.getAbout();
-        g.setColour (device.hasModel() ? colour : display::dim());
-        g.setFont (fonts::ui (15.0f, fonts::Weight::semibold));
-        g.drawFittedText (device.hasModel() ? device.getModelName() : juce::String ("Nessun modello"), r.toNearestInt(), juce::Justification::centred, 2, 0.7f);
+        const auto name = device.hasModel() ? device.getModelName() : juce::String ("Nessun modello");
+        dots::text (g, dots::fit (name, 2.0f, r.getWidth()), r, 2.0f, device.hasModel() ? colours::displayWarm : display::dim(), juce::Justification::centred, juce::Colour());
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.setColour (problem.isNotEmpty() ? display::warning() : isMouseOver() ? display::text() : display::dim());
         g.drawText (problem.isNotEmpty() ? problem : about.isNotEmpty() && ! isMouseOver() ? about : juce::String ("Importa un .nam..."),
