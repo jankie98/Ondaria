@@ -64,20 +64,22 @@ namespace
         juce::uint32 background, sidebar, panel, panelLight, hover, divider, outline, emptySlot,
                      text, textMid, textDim, accent, play, record, warning, selection,
                      raisedTop, raisedBottom, panelTop, panelBottom, knobTop, knobBottom, capTop, capBottom,
-                     ledOff, edge, shadow, display, displayText, displayDim, dotOff;
+                     ledOff, edge, shadow, display, displayText, displayDim, dotOff, displayGrid, displayWarm;
     };
 
-    constexpr Palette darkPalette  { 0xff1b1d22, 0xff202227, 0xff292c32, 0xff343840, 0xff3c404a, 0xff2e3138, 0xff474b56, 0xff131519,
-                                     0xffe8e9ec, 0xffbfc3cb, 0xffa3a8b1, 0xff7c9cff, 0xff4ade80, 0xfff87171, 0xfff2a93b, 0xff3a3e48,
-                                     0xff3b3f48, 0xff2f3239, 0xff2f3239, 0xff272a2f, 0xff4a4f5a, 0xff292c32, 0xff6a707c, 0xff3a3e47,
-                                     0xff565b67, 0x12ffffff, 0x6b000000, 0xff0e1013, 0xffeef0f4, 0xffa3a8b1, 0xff24272d };
+    constexpr Palette darkPalette  { 0xff1c1d20, 0xff212226, 0xff2b2c31, 0xff36383e, 0xff3f4148, 0xff303237, 0xff4b4e57, 0xff141518,
+                                     0xffececee, 0xffc8cad0, 0xffaeb1b9, 0xff86a6ff, 0xff52dc8b, 0xffff7d80, 0xfff5b34a, 0xff3c3f48,
+                                     0xff3e4046, 0xff313338, 0xff303136, 0xff292a2e, 0xff4b4d55, 0xff303137, 0xff6e727c, 0xff3c3e46,
+                                     0xff5c5f69, 0x14ffffff, 0x70000000, 0xff101114, 0xffeeeff2, 0xffaeb1b9, 0xff26282d,
+                                     0xff34363d, 0xffffbf6b };
 
-    // Chiaro: grigio, non bianco, per non abbagliare. Testi e accenti stanno almeno a 4.5:1 su
-    // sfondo e pannelli, 4.2:1 sulle righe sotto il mouse
-    constexpr Palette lightPalette { 0xffc6c9ce, 0xffbfc3c9, 0xffd3d6da, 0xffc9cdd2, 0xffdfe2e5, 0xffb1b5bc, 0xff9ba0a8, 0xffb6bac1,
-                                     0xff14161a, 0xff30343b, 0xff41454d, 0xff2a41bd, 0xff0c5628, 0xff9c1212, 0xff783a03, 0xffc4cdf0,
-                                     0xffe6e8eb, 0xffd3d6da, 0xffdcdfe2, 0xffcfd2d7, 0xfff1f2f4, 0xffcfd2d7, 0xff4a4e57, 0xff24262b,
-                                     0xff8c919a, 0xb3ffffff, 0x613c424e, 0xff1c1e23, 0xffeef0f4, 0xffa9aeb7, 0xff2f3239 };
+    // Chiaro: grigio neutro e opaco. Testi e accenti stanno almeno a 4.5:1 su sfondo e pannelli,
+    // 4.2:1 sulle righe sotto il mouse
+    constexpr Palette lightPalette { 0xffcfd0d2, 0xffc9cacd, 0xffdadbdd, 0xffd2d3d5, 0xffe4e5e6, 0xffb9babd, 0xff9b9da1, 0xffbfc0c3,
+                                     0xff17181a, 0xff303236, 0xff43454a, 0xff2a45b8, 0xff0c5628, 0xff9c1212, 0xff743a04, 0xffc6cee8,
+                                     0xffe9eaeb, 0xffdadbdd, 0xffe2e3e4, 0xffd8d9db, 0xfff3f3f4, 0xffd9dadc, 0xff4b4d52, 0xff25262a,
+                                     0xff8e9095, 0xccffffff, 0x54303238, 0xffe3e4e5, 0xff1c1d21, 0xff4a4c51, 0xffd0d1d4,
+                                     0xffb6b8bc, 0xff6b3b08 };
 }
 
 theme::Kind theme::current()        { return currentTheme; }
@@ -120,6 +122,8 @@ void theme::apply (Kind k)
     colours::displayText  = juce::Colour (p.displayText);
     colours::displayDim   = juce::Colour (p.displayDim);
     colours::dotOff       = juce::Colour (p.dotOff);
+    colours::displayGrid  = juce::Colour (p.displayGrid);
+    colours::displayWarm  = juce::Colour (p.displayWarm);
 
     if (auto lf = dynamic_cast<SonoraLookAndFeel*> (&juce::LookAndFeel::getDefaultLookAndFeel()))
         lf->refreshColours();
@@ -162,7 +166,13 @@ namespace
 }
 
 juce::Colour theme::follow (juce::Colour c)     { return translate (c, currentTheme == Kind::light ? lightPalette : darkPalette); }
-juce::Colour theme::lit (juce::Colour c)        { return translate (c, darkPalette); }
+juce::Colour theme::fill (juce::Colour c)       { return translate (c, darkPalette); }
+
+juce::Colour theme::lit (juce::Colour c)
+{
+    const auto followed = follow (c);
+    return followed == c ? readable (c) : followed;
+}
 
 bool theme::isNeutral (juce::Colour c)
 {
@@ -179,9 +189,9 @@ namespace
     }
 }
 
-juce::Colour theme::textOn (juce::Colour fill)
+juce::Colour theme::textOn (juce::Colour c)
 {
-    const float l = luminance (fill), ink = luminance (colours::ink);
+    const float l = luminance (fill (c)), ink = luminance (colours::ink);
     return 1.05f / (l + 0.05f) > (l + 0.05f) / (ink + 0.05f) ? juce::Colours::white : colours::ink;
 }
 
@@ -394,7 +404,7 @@ void SonoraLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectan
 
     if (lit)
     {
-        g.setColour (colours::accent);
+        g.setColour (theme::fill (colours::accent));
         g.fillRoundedRectangle (r.toFloat(), 5.0f);
     }
 
@@ -481,6 +491,17 @@ void SonoraLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w
     const auto track = vertical ? r.expanded (0.0f, 3.0f).withSizeKeepingCentre (thickness, r.getHeight() + 6.0f)
                                 : r.withSizeKeepingCentre (r.getWidth() + 6.0f, thickness);
     surface::well (g, track, thickness * 0.5f);
+
+    // La parte percorsa e' piena: il livello si legge anche senza guardare la scala
+    const auto level = s.findColour (juce::Slider::trackColourId).withAlpha (1.0f);
+    const auto done = (vertical ? track.withTop (pos) : track.withRight (pos)).reduced (vertical ? 1.0f : 0.0f, vertical ? 0.0f : 1.0f);
+
+    if (! done.isEmpty())
+    {
+        g.setColour (theme::fill (level).withMultipliedAlpha (s.isEnabled() ? 0.85f : 0.3f));
+        g.fillRoundedRectangle (done, thickness * 0.5f);
+    }
+
     surface::faderCap (g, juce::Rectangle<float> (cap.x, cap.y).withCentre (vertical ? juce::Point<float> (track.getCentreX(), pos)
                                                                                      : juce::Point<float> (pos, track.getCentreY())),
                        s.findColour (juce::Slider::trackColourId).withAlpha (1.0f), vertical);
@@ -535,21 +556,17 @@ void SonoraLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
     // Gli slider bipolari (es. pan) partono dal centro.
     const auto declared = s.getProperties()[bipolarKnob];
     const bool bipolar = declared.isVoid() ? s.getMinimum() < 0.0 && s.getMaximum() > 0.0 : (bool) declared;
-    const auto colour = theme::readable (s.findColour (juce::Slider::rotarySliderFillColourId)).withMultipliedAlpha (s.isEnabled() ? 1.0f : 0.4f);
-    dots::ring (g, bounds, startAngle, endAngle, bipolar ? 0.5f : 0.0f, proportion, colour);
+    const auto colour = theme::fill (s.findColour (juce::Slider::rotarySliderFillColourId)).withMultipliedAlpha (s.isEnabled() ? 1.0f : 0.4f);
+    const auto mark = s.getProperties()[knobDefault];
+    surface::dial (g, bounds, startAngle, endAngle, bipolar ? 0.5f : 0.0f, proportion, colour, s.isEnabled() && s.isMouseOverOrDragging());
 
     // Tacca del valore iniziale, quando la manopola non e' gia' li'
-    if (const auto mark = s.getProperties()[knobDefault]; ! mark.isVoid() && std::abs ((float) mark - proportion) > 0.01f)
+    if (! mark.isVoid() && std::abs ((float) mark - proportion) > 0.01f)
     {
         const float angle = startAngle + (float) mark * (endAngle - startAngle);
-        g.setColour (colours::text);
-        g.drawLine ({ bounds.getCentre().getPointOnCircumference (size * 0.5f - 3.0f, angle),
-                      bounds.getCentre().getPointOnCircumference (size * 0.5f, angle) }, 1.4f);
+        g.setColour (colours::textDim);
+        g.fillEllipse (juce::Rectangle<float> (3.0f, 3.0f).withCentre (bounds.getCentre().getPointOnCircumference (size * 0.5f - 1.5f, angle)));
     }
-
-    const float inset = size >= 32.0f ? 6.5f : 5.0f;
-    surface::knob (g, bounds.reduced (inset).withTrimmedBottom (0.5f), startAngle + proportion * (endAngle - startAngle),
-                   s.isMouseOverOrDragging() ? colours::text : colour);
 }
 
 } // namespace sonora

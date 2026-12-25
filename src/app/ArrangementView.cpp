@@ -1340,7 +1340,7 @@ void ArrangementView::paint (juce::Graphics& g)
                     auto rec = juce::Rectangle<int> (x1, y, x2 - x1, laneHeight).toFloat();
                     g.setColour (colours::record.withAlpha (0.25f));
                     g.fillRoundedRectangle (rec, metrics::radius);
-                    g.setColour (colours::record);
+                    g.setColour (theme::fill (colours::record));
                     g.fillRoundedRectangle (rec.removeFromTop (16.0f), metrics::radius);
                     g.setColour (theme::textOn (colours::record));
                     g.setFont (fonts::ui (11.0f, fonts::Weight::medium));

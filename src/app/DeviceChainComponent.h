@@ -58,6 +58,7 @@ public:
 
     /** Messaggi per la barra di stato. */
     std::function<void (const juce::String&)> onStatus;
+    std::function<void()> onAddDevice;          ///< dalla catena vuota
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -122,6 +123,8 @@ private:
     juce::Array<tracktion::EditItemID> selection;
     tracktion::RackType::Ptr targetRack;
     FlatButton unfreezeButton { "Scongela", 12.0f };
+    FlatButton addButton { "Aggiungi device", 13.0f };          ///< al centro di una catena vuota
+    juce::Rectangle<int> emptyArea() const;
     juce::Viewport viewport;
     std::unique_ptr<Content> content;
 };

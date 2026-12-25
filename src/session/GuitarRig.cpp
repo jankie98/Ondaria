@@ -660,6 +660,21 @@ bool isListening (const te::AudioTrack& t)
     return recording::isExplicitlyArmed (t);
 }
 
+bool isHeard (te::AudioTrack& t)
+{
+    auto device = getInputDevice (t);
+    auto context = t.edit.getCurrentPlaybackContext();
+
+    if (device == nullptr || ! device->isEnabled() || ! isListening (t) || context == nullptr || ! context->isPlaybackGraphAllocated())
+        return false;
+
+    for (auto instance : t.edit.getAllInputDevices())
+        if (&instance->getInputDevice() == device && instance->isLivePlayEnabled (t))
+            return true;
+
+    return false;
+}
+
 namespace
 {
     /** Porta armamento e ascolto delle due tracce al modo scelto. */

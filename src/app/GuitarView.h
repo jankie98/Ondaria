@@ -81,7 +81,8 @@ private:
     class ChainStrip;
 
     void timerCallback() override;
-    void play (const GuitarPreferences&);
+    void play (const GuitarPreferences&, bool withInput);
+    void confirmListening (const juce::String& success, int attempts = 10);     ///< controlla che la chitarra passi davvero, poi lo dice
     void showSetup (bool);
     void trackChanged();
     void updateTimer();

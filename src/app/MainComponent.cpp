@@ -162,7 +162,8 @@ MainComponent::MainComponent (te::Engine& e)
     setUpHandles();
 
     addDeviceButton.setBaseColour (colours::panel);
-    addDeviceButton.onClick = [this] { focusSearch(); };
+    addDeviceButton.onClick = [this] { setBrowserCollapsed (false); browser.showDevices(); };
+    deviceChain.onAddDevice = [this] { setBrowserCollapsed (false); browser.showDevices(); };
 
     keyboard.setAvailableRange (24, 108);
     keyboard.setLowestVisibleKey (48);

@@ -27,10 +27,13 @@ public:
     /** nullptr se il device non ha un disegno (per esempio un plugin esterno). */
     static std::unique_ptr<DeviceVisualiser> create (tracktion::Plugin&, juce::Colour);
 
-    explicit DeviceVisualiser (juce::Colour c) : colour (theme::lit (c)) {}
+    explicit DeviceVisualiser (juce::Colour c) : colour (theme::lit (c)), tint (c) {}
 
     /** Chiamato a ogni fotogramma della catena: ridisegna se qualcosa e' cambiato. */
     virtual void refresh() = 0;
+
+    /** Disegno piccolo, senza numeri: i valori stanno gia' sotto le manopole. */
+    void setCompact (bool b)                                                { compact = b; repaint(); }
 
     /** Larghezza nella scheda. */
     virtual int getWantedWidth() const                                      { return 212; }
@@ -44,7 +47,8 @@ public:
     std::function<void()> onControlsChanged;
 
 protected:
-    juce::Colour colour;
+    bool compact = false;
+    juce::Colour colour, tint;      ///< per linee e testi, e per riempire
 
     /** Fondo scuro arrotondato su cui disegnare. */
     void paintBackground (juce::Graphics&) const;
@@ -58,13 +62,16 @@ namespace display
 {
     inline juce::Colour text()          { return colours::displayText; }
     inline juce::Colour dim()           { return colours::displayDim; }
-    inline juce::Colour grid()          { return juce::Colour (0xff33373f); }
+    inline juce::Colour grid()          { return colours::displayGrid; }
     inline juce::Colour good()          { return theme::lit (colours::play); }
     inline juce::Colour warning()       { return theme::lit (colours::warning); }
     inline juce::Colour alarm()         { return theme::lit (colours::record); }
 
     constexpr float pitch = 3.0f;       ///< passo dei puntini nelle curve
 }
+
+/** Il colore di una banda dell'EQ, da 0 (bassi) a 3 (alti): lo stesso sul punto e sulla sua manopola. */
+juce::Colour getBandColour (int band);
 
 /** I disegni di gain, accordatore e noise gate (nullptr per gli altri device). */
 std::unique_ptr<DeviceVisualiser> createGuitarVisualiser (tracktion::Plugin&, juce::Colour);

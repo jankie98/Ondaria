@@ -87,7 +87,7 @@ TopBar::TopBar (te::Engine& e) : engine (e), recordButton (std::make_unique<Reco
     arrangementButton.setTooltip ("Arrangement: il brano sulla linea del tempo (Tab per cambiare vista)");
     sessionButton.onClick = [this] { setView (View::session); if (onViewChanged) onViewChanged (View::session); };
     arrangementButton.onClick = [this] { setView (View::arrangement); if (onViewChanged) onViewChanged (View::arrangement); };
-    guitarButton.setTooltip ("Guitar Studio: collega la chitarra e suona (Tab per cambiare vista)");
+    guitarButton.setTooltip ("Guitar Studio: ampli, effetti e registrazione della chitarra (Tab per cambiare vista)");
     guitarButton.onClick = [this] { setView (View::guitar); if (onViewChanged) onViewChanged (View::guitar); };
     setView (View::session);
 

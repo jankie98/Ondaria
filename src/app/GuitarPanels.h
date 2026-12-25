@@ -118,6 +118,7 @@ public:
     void refresh();
 
     std::function<void (const GuitarPreferences&)> onPlay;
+    std::function<void (const GuitarPreferences&)> onExplore;       ///< entra senza ingresso, per provare suoni e controlli
     std::function<void()> onShowAudioSettings;
 
     void paint (juce::Graphics&) override;
@@ -130,6 +131,7 @@ private:
     void updateInputs();
     void choose (const juce::String& inputID, bool byHand);
     void chooseListening (bool withHeadphones);
+    bool hasInput() const           { return ! rows.empty(); }
 
     tracktion::Engine& engine;
     tracktion::Edit* edit = nullptr;
@@ -145,7 +147,8 @@ private:
     InputLevel level;
     float peak = -100.0f;
     KnobSlider trim;
-    FlatButton settingsButton { "Impostazioni audio...", 12.0f }, playButton { "Suona", 14.0f };
+    FlatButton settingsButton { "Impostazioni audio...", 12.0f }, playButton { "Suona", 14.0f },
+               exploreButton { "Esplora senza suonare", 13.0f };
     juce::Rectangle<int> heading, inputCard, levelCard, soundCard, listenCard, messageArea, barArea, trimLabel, adviceArea;
 };
 
@@ -184,6 +187,9 @@ public:
 
     /** Dal timer della vista. */
     void refresh();
+
+    /** Senza ingresso non c'e' niente da registrare: lo dice, e spegne il pulsante. */
+    void setHasInput (bool);
 
     /** Avvia o ferma la presa. */
     void toggle();

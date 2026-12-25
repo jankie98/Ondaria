@@ -17,41 +17,43 @@ namespace sonora
     disegnare, non copiarli in membri. */
 namespace colours
 {
-    inline juce::Colour background   { 0xff1b1d22 };
-    inline juce::Colour sidebar      { 0xff202227 };
-    inline juce::Colour panel        { 0xff292c32 };
-    inline juce::Colour panelLight   { 0xff343840 };
-    inline juce::Colour hover        { 0xff3c404a };
-    inline juce::Colour divider      { 0xff2e3138 };
-    inline juce::Colour outline      { 0xff474b56 };
-    inline juce::Colour emptySlot    { 0xff131519 };
-    inline juce::Colour text         { 0xffe8e9ec };
-    inline juce::Colour textMid      { 0xffbfc3cb };
-    inline juce::Colour textDim      { 0xffa3a8b1 };
-    inline juce::Colour accent       { 0xff7c9cff };
-    inline juce::Colour play         { 0xff4ade80 };
-    inline juce::Colour record       { 0xfff87171 };
-    inline juce::Colour warning      { 0xfff2a93b };
-    inline juce::Colour selection    { 0xff3a3e48 };
+    inline juce::Colour background   { 0xff1c1d20 };
+    inline juce::Colour sidebar      { 0xff212226 };
+    inline juce::Colour panel        { 0xff2b2c31 };
+    inline juce::Colour panelLight   { 0xff36383e };
+    inline juce::Colour hover        { 0xff3f4148 };
+    inline juce::Colour divider      { 0xff303237 };
+    inline juce::Colour outline      { 0xff4b4e57 };
+    inline juce::Colour emptySlot    { 0xff141518 };
+    inline juce::Colour text         { 0xffececee };
+    inline juce::Colour textMid      { 0xffc8cad0 };
+    inline juce::Colour textDim      { 0xffaeb1b9 };
+    inline juce::Colour accent       { 0xff86a6ff };
+    inline juce::Colour play         { 0xff52dc8b };
+    inline juce::Colour record       { 0xffff7d80 };
+    inline juce::Colour warning      { 0xfff5b34a };
+    inline juce::Colour selection    { 0xff3c3f48 };
 
     // Rilievo: ogni superficie sfuma da un tono all'altro. Le disegna surface::
-    inline juce::Colour raisedTop    { 0xff3b3f48 };
-    inline juce::Colour raisedBottom { 0xff2f3239 };
-    inline juce::Colour panelTop     { 0xff2f3239 };
-    inline juce::Colour panelBottom  { 0xff272a2f };
-    inline juce::Colour knobTop      { 0xff4a4f5a };
-    inline juce::Colour knobBottom   { 0xff292c32 };
-    inline juce::Colour capTop       { 0xff6a707c };        ///< cursore dei fader
-    inline juce::Colour capBottom    { 0xff3a3e47 };
-    inline juce::Colour ledOff       { 0xff565b67 };        ///< spia spenta, puntini spenti dei livelli
-    inline juce::Colour edge         { 0x12ffffff };        ///< filo di luce sul bordo alto
-    inline juce::Colour shadow       { 0x6b000000 };
+    inline juce::Colour raisedTop    { 0xff3e4046 };
+    inline juce::Colour raisedBottom { 0xff313338 };
+    inline juce::Colour panelTop     { 0xff303136 };
+    inline juce::Colour panelBottom  { 0xff292a2e };
+    inline juce::Colour knobTop      { 0xff4b4d55 };
+    inline juce::Colour knobBottom   { 0xff303137 };
+    inline juce::Colour capTop       { 0xff6e727c };        ///< cursore dei fader
+    inline juce::Colour capBottom    { 0xff3c3e46 };
+    inline juce::Colour ledOff       { 0xff5c5f69 };        ///< spia spenta, puntini spenti dei livelli
+    inline juce::Colour edge         { 0x14ffffff };        ///< filo di luce sul bordo alto
+    inline juce::Colour shadow       { 0x70000000 };
 
-    // I display restano scuri in tutti i temi: per i colori li' sopra usa theme::lit
-    inline juce::Colour display      { 0xff0e1013 };
-    inline juce::Colour displayText  { 0xffeef0f4 };
-    inline juce::Colour displayDim   { 0xffa3a8b1 };
-    inline juce::Colour dotOff       { 0xff24272d };        ///< puntini spenti di un display
+    // I display seguono il tema: vetro scuro o grigio chiaro. Per i colori li' sopra usa theme::lit
+    inline juce::Colour display      { 0xff101114 };
+    inline juce::Colour displayText  { 0xffeeeff2 };
+    inline juce::Colour displayDim   { 0xffaeb1b9 };
+    inline juce::Colour dotOff       { 0xff26282d };        ///< puntini spenti di un display
+    inline juce::Colour displayGrid  { 0xff34363d };        ///< righe di un grafico
+    inline juce::Colour displayWarm  { 0xffffbf6b };        ///< scritte ambra di Guitar Studio
 
     /** Testo e icone sopra il colore pieno di una traccia o di una clip: scuro in tutti i temi.
         Sopra i colori della palette, che nel tema chiaro sono piu' scuri, usa theme::textOn. */
@@ -79,8 +81,12 @@ namespace theme
         distingue dai pannelli, altrimenti si scurisce. */
     juce::Colour readable (juce::Colour);
 
-    /** Il colore della palette da usare sopra un display, che e' scuro anche nel tema chiaro. */
+    /** Un colore (della palette o di una traccia) da usare sopra un display. */
     juce::Colour lit (juce::Colour);
+
+    /** Un colore della palette per riempire: piatto e chiaro in tutti i temi, con sopra textOn.
+        Quelli del tema chiaro sono scuri perche' servono a scrivere. */
+    juce::Colour fill (juce::Colour);
 
     /** Vero per i grigi dei pannelli e dei pulsanti: chi li disegna usa surface::raised. */
     bool isNeutral (juce::Colour);

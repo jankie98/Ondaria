@@ -23,6 +23,16 @@ namespace sonora
 
 namespace
 {
+    juce::Font titleFont()      { return fonts::ui (13.5f, fonts::Weight::semibold).withExtraKerningFactor (0.03f); }
+
+    /** Titolo al centro della scheda, o al centro dello spazio che resta se e' lungo. */
+    void drawTitle (juce::Graphics& g, const juce::String& text, juce::Rectangle<int> space, int cardWidth)
+    {
+        const int w = juce::GlyphArrangement::getStringWidthInt (titleFont(), text) + 4;
+        const auto centred = juce::Rectangle<int> (cardWidth / 2 - w / 2, space.getY(), w, space.getHeight());
+        g.drawText (text, space.contains (centred) ? centred : space, juce::Justification::centred, true);
+    }
+
     constexpr int boxWidth = 244;
     constexpr int knobsPerRow = 4;
     constexpr int frozenBannerHeight = 34;
@@ -104,9 +114,9 @@ public:
     DeviceBox (te::Plugin::Ptr p, juce::Colour c, te::RackType::Ptr containingRack)
         : plugin (std::move (p)), rack (std::move (containingRack)), colour (c)
     {
-        powerButton.setRadius (12.0f);
+        powerButton.setLed (true);
         powerButton.setActiveColour (colour);
-        powerButton.setIconColour (colours::textDim);
+        powerButton.setLed (true);
         powerButton.onClick = [this]
         {
             undoable (plugin->edit, "Attiva/disattiva device", [this] { plugin->setEnabled (! plugin->isEnabled()); });
@@ -302,8 +312,9 @@ public:
         }
 
         g.setColour (plugin->isEnabled() ? colours::text : colours::textDim);
-        g.setFont (fonts::ui (13.0f, fonts::Weight::medium));
-        g.drawText (names::of (*plugin), header.withTrimmedRight (6), juce::Justification::centredLeft, true);
+        g.setFont (titleFont());
+        drawTitle (g, names::of (*plugin), header.withTrimmedRight (6), getWidth());
+        surface::dotted (g, 10.0f, (float) getWidth() - 10.0f, 39.0f);
 
         if (error.isNotEmpty())
         {
@@ -391,7 +402,7 @@ private:
     juce::Colour colour;
     juce::String format, error;
     bool selected = false, isolated = false;
-    IconButton powerButton { "Attiva/disattiva", icons::power() };
+    IconButton powerButton { "Acceso o escluso", icons::power() };
     FlatButton openButton { "Apri", 11.5f };
     IconButton presetButton { "Preset", icons::folder() };
     IconButton removeButton { "Rimuovi", icons::close() };
@@ -527,7 +538,7 @@ public:
         : instance (std::move (p)), rack (racks::getRackType (*instance)), colour (c), targeted (isTarget)
     {
         powerButton.setActiveColour (colour);
-        powerButton.setIconColour (colours::textDim);
+        powerButton.setLed (true);
         powerButton.onClick = [this]
         {
             undoable (instance->edit, "Attiva/disattiva rack", [this] { instance->setEnabled (! instance->isEnabled()); });
@@ -637,8 +648,9 @@ public:
         g.drawText ("RACK", badge, juce::Justification::centred);
 
         g.setColour (instance->isEnabled() ? colours::text : colours::textDim);
-        g.setFont (fonts::ui (13.0f, fonts::Weight::medium));
-        g.drawText (rack->rackName.get(), header.withTrimmedRight (6), juce::Justification::centredLeft, true);
+        g.setFont (titleFont());
+        drawTitle (g, rack->rackName.get(), header.withTrimmedRight (6), getWidth());
+        surface::dotted (g, 10.0f, (float) getWidth() - 10.0f, 39.0f);
 
         auto body = bodyArea();
         g.setColour (colours::textDim);
@@ -923,7 +935,7 @@ private:
     te::RackType::Ptr rack;
     juce::Colour colour;
     const bool targeted;
-    IconButton powerButton { "Attiva/disattiva il rack", icons::power() };
+    IconButton powerButton { "Rack acceso o escluso", icons::power() };
     IconButton removeButton { "Rimuovi il rack", icons::close() };
     FlatButton addChainButton { "+ Catena", 11.5f };
     juce::Viewport chainViewport;
@@ -949,15 +961,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        auto r = getLocalBounds().toFloat().reduced (1.0f);
-        juce::Path outline;
-        outline.addRoundedRectangle (r, 10.0f);
-        juce::Path dashed;
-        const float dashes[] = { 5.0f, 4.0f };
-        juce::PathStrokeType (1.0f).createDashedStroke (dashed, outline, dashes, 2);
-        g.setColour (targeted ? colours::accent.withAlpha (0.7f) : colours::outline);
-        g.fillPath (dashed);
-
+        surface::stripes (g, getLocalBounds().toFloat().reduced (1.0f), 8.0f, targeted);
         g.setColour (colours::textDim);
         g.setFont (fonts::ui (12.0f));
         g.drawFittedText (chainName + juce::String::fromUTF8 (" \xc3\xa8 vuota: ")
@@ -1030,6 +1034,14 @@ DeviceChainComponent::DeviceChainComponent() : content (std::make_unique<Content
     viewport.setScrollBarsShown (false, true);
     addAndMakeVisible (viewport);
     addChildComponent (unfreezeButton);
+    addChildComponent (addButton);
+    addButton.setIcon (icons::plus());
+    addButton.setBaseColour (colours::accent);
+    addButton.onClick = [this]
+    {
+        if (onAddDevice != nullptr)
+            onAddDevice();
+    };
     unfreezeButton.onClick = [this]
     {
         if (track != nullptr)
@@ -1069,6 +1081,11 @@ te::Plugin::Array DeviceChainComponent::getUserPlugins() const
                 result.add (p);
 
     return result;
+}
+
+juce::Rectangle<int> DeviceChainComponent::emptyArea() const
+{
+    return getLocalBounds().withTrimmedTop (isTrackFrozen() ? frozenBannerHeight : 0).reduced (0, 2);
 }
 
 juce::String DeviceChainComponent::signature() const
@@ -1796,16 +1813,16 @@ void DeviceChainComponent::paint (juce::Graphics& g)
     if (track != nullptr && ! items.empty())
         return;
 
-    auto r = getLocalBounds().withTrimmedTop (frozen ? frozenBannerHeight : 0).reduced (0, 4);
-    auto hint = r.withSizeKeepingCentre (juce::jmin (r.getWidth() - 20, 420), juce::jmin (r.getHeight() - 8, 120));
-    g.setColour (colours::outline);
-    g.drawRoundedRectangle (hint.toFloat(), 10.0f, 1.0f);
-    g.setColour (colours::textDim);
+    surface::stripes (g, emptyArea().toFloat(), 8.0f, addButton.isOver());
+    auto text = emptyArea().reduced (16, 6);
+    g.setColour (colours::textMid);
     g.setFont (fonts::ui (12.5f));
-    g.drawFittedText (track == nullptr ? "Seleziona una traccia"
-                                       : "Trascina qui un device o un plugin dal browser, o fai doppio clic, per aggiungerlo a \""
-                                            + track->getName() + "\"",
-                      hint.reduced (16), juce::Justification::centred, 3);
+
+    if (track == nullptr)
+        g.drawText ("Seleziona una traccia", text, juce::Justification::centred, true);
+    else if (const int below = text.getBottom() - addButton.getBottom(); below > 22)
+        g.drawText (juce::String::fromUTF8 ("o trascina qui un device, un plugin o un preset dalla libreria"),
+                    text.removeFromBottom (below).removeFromTop (28), juce::Justification::centred, true);
 }
 
 void DeviceChainComponent::resized()
@@ -1820,6 +1837,8 @@ void DeviceChainComponent::resized()
     }
 
     viewport.setBounds (area);
+    addButton.setVisible (track != nullptr && items.empty() && ! isTrackFrozen());
+    addButton.setBounds (emptyArea().withSizeKeepingCentre (176, 34).translated (0, emptyArea().getHeight() > 90 ? -10 : 0));
     layoutItems();
 }
 

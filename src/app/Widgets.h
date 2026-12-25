@@ -129,13 +129,14 @@ public:
     void setActiveColour (juce::Colour c)           { activeColour = c; repaint(); }
     void setDrawsBackground (bool b)                { drawsBackground = b; repaint(); }
     void setRadius (float r)                        { radius = r; repaint(); }
+    void setLed (bool b)                            { led = b; repaint(); }         ///< una spia invece dell'icona
     void setIconSize (float s)                      { iconSize = s; repaint(); }    ///< 0: in proporzione al pulsante
 
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
 private:
     Icon icon;
-    bool drawsBackground = false;
+    bool drawsBackground = false, led = false;
     float iconSize = 0.0f, radius = metrics::radius;
     juce::Colour iconColour { colours::textMid }, activeColour { colours::accent };
 };

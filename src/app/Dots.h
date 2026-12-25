@@ -55,7 +55,7 @@ namespace dots
     //==============================================================================
     /** Testo 5 x 7. Passi usati: 3 per i display grandi, 2 per i valori piccoli. */
     void text (juce::Graphics&, const juce::String&, juce::Rectangle<float> area, float pitch, juce::Colour,
-               juce::Justification = juce::Justification::centredLeft, bool showUnlit = true);
+               juce::Justification = juce::Justification::centredLeft, juce::Colour unlit = colours::dotOff);
 
     /** Larghezza del testo con il passo dato (senza l'adattamento ai pixel). */
     float textWidth (const juce::String&, float pitch);
@@ -71,15 +71,6 @@ namespace dots
         lit dice fin dove la colonna e' accesa a pieno (per l'ascolto); 1 = tutta. */
     void wave (juce::Graphics&, juce::Rectangle<float> area, float pitch, juce::Colour,
                const std::function<float (float x0, float x1)>& level, float lit = 1.0f);
-
-    /** Una curva: yAt (0..1 da sinistra) risponde 0..1 dal basso. Le salite ripide restano unite.
-        Sotto (fino a fillTo, dal basso) i puntini si accendono appena; fillTo negativo: niente. */
-    void curve (juce::Graphics&, juce::Rectangle<float> area, float pitch, juce::Colour,
-                const std::function<float (float x)>& yAt, float fillTo = 0.0f);
-
-    /** Corona di puntini attorno a una manopola: accesi da from a to (0..1). */
-    void ring (juce::Graphics&, juce::Rectangle<float> bounds, float startAngle, float endAngle,
-               float from, float to, juce::Colour);
 
     /** Avanzamento in tondo: dieci puntini, accesi in proporzione. */
     void progress (juce::Graphics&, juce::Rectangle<float> bounds, float proportion, juce::Colour);

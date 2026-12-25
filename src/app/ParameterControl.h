@@ -62,9 +62,8 @@ public:
     /** Manopola e scritte grandi, per i pannelli con spazio e per il tocco. */
     void setLarge (bool);
 
-    /** Come su un ampli o un pedale: manopola nera e scritte del colore dato. Senza showValue il
-        valore prende il posto del nome solo mentre si tocca la manopola. */
-    void setHardware (juce::Colour ink, bool showValue);
+    /** Come sulla testata di un ampli: manopola nera e scritte del colore dato. */
+    void setHardware (juce::Colour ink);
 
     /** Dal timer del pannello: riprende valore e macro dal parametro. */
     void refresh();
@@ -82,7 +81,7 @@ private:
     int knobHeight() const
     {
         if (hardware)
-            return juce::jlimit (24, 64, juce::jmin (getWidth(), getHeight() - (valueShown ? 30 : 15)));
+            return juce::jlimit (24, 64, juce::jmin (getWidth(), getHeight() - 30));
 
         return juce::jlimit (24, large ? 68 : 40, getHeight() - 2 * lineHeight());
     }
@@ -96,6 +95,7 @@ private:
     void showChoices();
     void editValue();
     bool canTypeValue() const;
+    void drawValue (juce::Graphics&) const;
 
     tracktion::AutomatableParameter::Ptr param;
     const devices::ParameterSpec* spec = nullptr;   ///< nullptr: non e' un device di Ondaria
@@ -107,7 +107,7 @@ private:
     juce::String valueText;
     juce::Colour colour { colours::accent };
     std::optional<float> defaultPosition;
-    bool typeable = false, large = false, hardware = false, valueShown = true, hot = false;
+    bool typeable = false, large = false, hardware = false;
     juce::Colour ink;
     int macro = -2;
     float valueBefore = 0.0f;       ///< all'inizio del gesto, per annulla

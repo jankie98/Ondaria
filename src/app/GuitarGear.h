@@ -7,18 +7,18 @@
 #pragma once
 
 #include "ParameterControl.h"
+#include "Widgets.h"
 
 namespace sonora
 {
 
-/** L'attrezzatura di Guitar Studio come oggetti veri: testata, cassa, pedali. Disegni originali,
-    senza marchi, e con gli stessi colori in tutti i temi: sono cose, non parti dell'interfaccia.
-    Quello che un oggetto mostra (nome, tempo del delay) sta su un display a puntini. */
+/** L'attrezzatura di Guitar Studio. Testata e cassa sono disegnate come oggetti veri, senza marchi
+    e con gli stessi colori in tutti i temi: sono cose, non parti dell'interfaccia. */
 namespace gear
 {
     const juce::Colour amber { 0xfff2a04a };        ///< valvole, spie e display dell'ampli
     const juce::Colour plate { 0xffd6cfc0 };        ///< pannello chiaro della testata
-    const juce::Colour ink { 0xff14161a };          ///< scritte sopra il pannello e i pedali chiari
+    const juce::Colour ink { 0xff14161a };          ///< scritte sopra il pannello
 
     /** Rivestimento di testata e cassa. */
     void covering (juce::Graphics&, juce::Rectangle<float>, float radius = 14.0f);
@@ -26,64 +26,33 @@ namespace gear
     /** Tela davanti agli altoparlanti; round dice quali angoli sono tondi. */
     void cloth (juce::Graphics&, juce::Rectangle<float>, float radius, bool roundBottom);
 
+    /** Il display di un ampli vero: vetro scuro in tutti i temi. */
+    void screen (juce::Graphics&, juce::Rectangle<float>, float radius);
+
     void speaker (juce::Graphics&, juce::Rectangle<float>, bool dimmed);
     void valve (juce::Graphics&, juce::Rectangle<float>, float heat);       ///< 0 = spenta
     void jewel (juce::Graphics&, juce::Point<float> centre, float diameter, bool on);
     void toggle (juce::Graphics&, juce::Rectangle<float>, bool on);
 
-    void pedal (juce::Graphics&, juce::Rectangle<float>, juce::Colour, bool on);
-    void footswitch (juce::Graphics&, juce::Point<float> centre, float diameter, bool down);
-    void jack (juce::Graphics&, juce::Rectangle<float>);
-    void cable (juce::Graphics&, float x0, float x1, float y);
-
-    /** Il colore del pedale acceso o spento, e quello delle sue scritte. */
-    juce::Colour bodyColour (juce::Colour, bool on);
-    juce::Colour inkFor (juce::Colour body);
-
-    /** Come e' fatto il pedale di un modulo. */
-    struct Pedal
+    /** Come si presenta un modulo: ognuno ha il suo colore, il suo simbolo e una parola che dice
+        cosa fa, cosi' si riconosce anche senza leggere il nome. */
+    struct Look
     {
         juce::Colour colour;
-        int width = 126;
-        bool faders = false;                ///< cursori al posto delle manopole
-        std::vector<std::pair<tracktion::AutomatableParameter::Ptr, juce::String>> controls;
-        std::function<juce::String()> display;          ///< cosa scrivere sul display, se ce l'ha
+        Icon icon;
+        juce::String role, about;
     };
 
-    Pedal pedalFor (tracktion::Plugin&);
+    Look lookOf (const juce::String& pluginType);
 
-    //==============================================================================
-    /** Cursore verticale di un EQ a pedale. Doppio clic per il centro. */
-    class Fader final : public juce::Component,
-                        public juce::SettableTooltipClient
+    /** Un effetto della catena, con le manopole che contano: le altre si trovano aprendolo. */
+    struct Effect : Look
     {
-    public:
-        Fader (tracktion::AutomatableParameter::Ptr, const juce::String& label, juce::Colour ink);
-        ~Fader() override               { endGesture(); }
-
-        void refresh();
-
-        void paint (juce::Graphics&) override;
-        void mouseDown (const juce::MouseEvent&) override;
-        void mouseDrag (const juce::MouseEvent&) override;
-        void mouseUp (const juce::MouseEvent&) override             { endGesture(); }
-        void mouseDoubleClick (const juce::MouseEvent&) override;
-        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
-        void mouseEnter (const juce::MouseEvent&) override          { repaint(); }
-        void mouseExit (const juce::MouseEvent&) override           { repaint(); }
-
-    private:
-        juce::Rectangle<float> slot() const;
-        void begin();
-        void endGesture();
-
-        tracktion::AutomatableParameter::Ptr param;
-        juce::String label;
-        juce::Colour ink;
-        float shown = -1.0f, before = 0.0f, start = 0.0f;
-        bool dragging = false;
-        juce::uint32 lastWheel = 0;
+        struct Control { tracktion::AutomatableParameter::Ptr param; juce::String name; juce::Colour colour; };
+        std::vector<Control> controls;
     };
+
+    Effect effectFor (tracktion::Plugin&);
 }
 
 } // namespace sonora
