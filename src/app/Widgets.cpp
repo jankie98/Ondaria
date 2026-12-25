@@ -427,6 +427,16 @@ namespace icons
         return { p, false };
     }
 
+    Icon swap()
+    {
+        juce::Path p;
+        p.startNewSubPath (0.1f, 0.32f); p.lineTo (0.88f, 0.32f);
+        p.startNewSubPath (0.7f, 0.14f); p.lineTo (0.88f, 0.32f); p.lineTo (0.7f, 0.5f);
+        p.startNewSubPath (0.9f, 0.7f); p.lineTo (0.12f, 0.7f);
+        p.startNewSubPath (0.3f, 0.52f); p.lineTo (0.12f, 0.7f); p.lineTo (0.3f, 0.88f);
+        return { p, false };
+    }
+
     Icon copy()
     {
         juce::Path p;
@@ -676,7 +686,7 @@ void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 
     constexpr float iconSize = 14.0f, iconGap = 7.0f;
     const float textWidth = juce::GlyphArrangement::getStringWidth (font, getButtonText()) + 2.0f;
-    const bool showText = iconSize + iconGap + textWidth <= r.getWidth() - 8.0f;
+    const bool showText = getButtonText().isNotEmpty() && iconSize + iconGap + textWidth <= r.getWidth() - 8.0f;
     auto content = r.withSizeKeepingCentre (showText ? iconSize + iconGap + textWidth : iconSize, r.getHeight());
     const auto colour = ! isEnabled() ? colours::textDim.withMultipliedAlpha (0.6f)
                                       : getToggleState() ? active : (highlighted && isEnabled() && offText != colours::displayText ? colours::text : theme::follow (offText));

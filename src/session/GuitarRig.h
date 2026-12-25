@@ -97,6 +97,9 @@ void setRecordMode (recording::Recorder&, tracktion::AudioTrack&, RecordMode);
 /** La traccia del suono finito, o nullptr se non e' mai servita. */
 tracktion::AudioTrack* findSoundTrack (tracktion::AudioTrack& guitar);
 
+/** La traccia del suono finito; se manca la crea sotto la chitarra, nella voce di annulla corrente. */
+tracktion::AudioTrack* ensureSoundTrack (tracktion::AudioTrack& guitar);
+
 /** Ascolto dal vivo attraverso la catena. */
 bool isListening (const tracktion::AudioTrack&);
 void setListening (recording::Recorder&, tracktion::AudioTrack&, bool);
@@ -141,5 +144,26 @@ juce::Result saveSound (tracktion::AudioTrack&, const juce::String& name);
 /** Nome dell'ultimo suono applicato o salvato, e se da allora la catena e' cambiata. */
 juce::String getSoundName (tracktion::AudioTrack&);
 bool isSoundModified (tracktion::AudioTrack&);
+
+//==============================================================================
+/** Le varianti: quattro catene complete dentro al progetto (A, B, C, D), per passare dalla
+    strofa al ritornello con un clic. Quella in uso e' la catena stessa: le modifiche restano
+    a lei, e si mettono da parte quando si passa a un'altra. */
+constexpr int numVariants = 4;
+
+int getVariant (tracktion::AudioTrack&);
+
+/** Vero se la variante e' in uso o ha gia' una catena sua. */
+bool hasVariant (tracktion::AudioTrack&, int index);
+
+/** Il preset da cui viene la variante (vuoto se non c'e'). */
+juce::String getVariantSound (tracktion::AudioTrack&, int index);
+
+/** Passa a un'altra variante, nella voce di annulla corrente. Una variante ancora vuota parte
+    dalla catena di adesso. Come applySound, dice se manca qualcosa. */
+juce::Result useVariant (tracktion::AudioTrack&, int index);
+
+/** Svuota una variante che non e' in uso. */
+void clearVariant (tracktion::AudioTrack&, int index);
 
 } // namespace sonora::guitar

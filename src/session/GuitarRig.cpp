@@ -27,6 +27,8 @@ namespace
     constexpr int formatVersion = 1;
     const char* const fileSuffix = ".ondasuono";
     const char* const rootTag = "ONDARIASUONO";
+    const juce::Identifier variantsTree ("ONDARIAVARIANTI"), variantTree ("VARIANTE"), currentProperty ("current"),
+                           indexProperty ("index"), nameProperty ("name"), modifiedProperty ("modified"), contentProperty ("content");
     const char* const moduleTag = "MODULO";
 
     bool isEndOfChain (const te::Plugin* p)
@@ -635,6 +637,24 @@ te::AudioTrack* findSoundTrack (te::AudioTrack& guitar)
     return nullptr;
 }
 
+te::AudioTrack* ensureSoundTrack (te::AudioTrack& guitar)
+{
+    if (auto existing = findSoundTrack (guitar))
+        return existing;
+
+    te::AudioTrack::Ptr t = guitar.edit.insertNewAudioTrack (te::TrackInsertPoint (guitar, false), nullptr);
+
+    if (t == nullptr)
+        return nullptr;
+
+    t->setName (guitar.getName() + " suono");
+    t->setColour (juce::Colour (0xff7c9cff));
+    recording::setInputToOutputOf (*t, guitar);
+    recording::setNewTakesReplaceOld (*t, true);
+    session::ensureGrid (guitar.edit);
+    return t.get();
+}
+
 bool isListening (const te::AudioTrack& t)
 {
     return recording::isExplicitlyArmed (t);
@@ -704,16 +724,9 @@ void toggleRecording (recording::Recorder& recorder, te::AudioTrack& guitar, std
     if (mode != RecordMode::di && findSoundTrack (guitar) == nullptr)
     {
         edit.getUndoManager().beginNewTransaction ("Traccia del suono finito");
-        te::AudioTrack::Ptr t = edit.insertNewAudioTrack (te::TrackInsertPoint (guitar, false), nullptr);
 
-        if (t == nullptr)
+        if (ensureSoundTrack (guitar) == nullptr)
             return onDone (juce::Result::fail ("Non riesco a creare la traccia del suono finito"));
-
-        t->setName (guitar.getName() + " suono");
-        t->setColour (juce::Colour (0xff7c9cff));
-        recording::setInputToOutputOf (*t, guitar);
-        recording::setNewTakesReplaceOld (*t, true);
-        session::ensureGrid (edit);
     }
 
     syncTracks (recorder, guitar);
@@ -844,6 +857,25 @@ juce::Result applySound (te::AudioTrack& t, const Sound& sound)
                              : juce::Result::fail ("\"" + sound.name + "\" caricato, ma manca: " + missing.joinIntoString (", "));
 }
 
+namespace
+{
+    /** La catena com'e' adesso, nel formato dei preset. */
+    juce::Result capture (te::AudioTrack& t, juce::XmlElement& xml)
+    {
+        xml.setAttribute ("version", formatVersion);
+
+        for (auto p : getModules (t))
+        {
+            if (racks::isRack (*p))
+                return juce::Result::fail ("I rack non entrano nei preset: separa \"" + p->getName() + "\" prima di salvare");
+
+            xml.addChildElement (describe (*p).release());
+        }
+
+        return juce::Result::ok();
+    }
+}
+
 juce::Result saveSound (te::AudioTrack& t, const juce::String& name)
 {
     const auto file = getSoundFile (t.edit.engine, name);
@@ -852,15 +884,9 @@ juce::Result saveSound (te::AudioTrack& t, const juce::String& name)
         return juce::Result::fail ("Scrivi un nome per il preset");
 
     juce::XmlElement xml (rootTag);
-    xml.setAttribute ("version", formatVersion);
 
-    for (auto p : getModules (t))
-    {
-        if (racks::isRack (*p))
-            return juce::Result::fail ("I rack non entrano nei preset: separa \"" + p->getName() + "\" prima di salvare");
-
-        xml.addChildElement (describe (*p).release());
-    }
+    if (auto r = capture (t, xml); r.failed())
+        return r;
 
     if (auto r = file.getParentDirectory().createDirectory(); r.failed())
         return r;
@@ -880,6 +906,67 @@ juce::String getSoundName (te::AudioTrack& t)
 bool isSoundModified (te::AudioTrack& t)
 {
     return t.state[signatureProperty].toString() != signatureOf (t);
+}
+
+//==============================================================================
+int getVariant (te::AudioTrack& t)
+{
+    return juce::jlimit (0, numVariants - 1, (int) t.state.getChildWithName (variantsTree)[currentProperty]);
+}
+
+bool hasVariant (te::AudioTrack& t, int index)
+{
+    return index == getVariant (t) || t.state.getChildWithName (variantsTree).getChildWithProperty (indexProperty, index).isValid();
+}
+
+juce::String getVariantSound (te::AudioTrack& t, int index)
+{
+    return index == getVariant (t) ? getSoundName (t)
+                                   : t.state.getChildWithName (variantsTree).getChildWithProperty (indexProperty, index)[nameProperty].toString();
+}
+
+juce::Result useVariant (te::AudioTrack& t, int index)
+{
+    const int current = getVariant (t);
+
+    if (index == current || ! juce::isPositiveAndBelow (index, numVariants))
+        return juce::Result::ok();
+
+    // Prima si mette da parte quella in uso: se non si puo', non cambia niente
+    juce::XmlElement xml (rootTag);
+
+    if (auto r = capture (t, xml); r.failed())
+        return juce::Result::fail (r.getErrorMessage().replace ("preset", "varianti").replace ("salvare", "cambiare"));
+
+    auto um = &t.edit.getUndoManager();
+    auto all = t.state.getOrCreateChildWithName (variantsTree, um);
+    all.removeChild (all.getChildWithProperty (indexProperty, current), um);
+    all.appendChild (juce::ValueTree (variantTree, { { indexProperty, current }, { nameProperty, getSoundName (t) }, { modifiedProperty, isSoundModified (t) },
+                                                     { contentProperty, xml.toString (juce::XmlElement::TextFormat().singleLine().withoutHeader()) } }), um);
+    all.setProperty (currentProperty, index, um);
+
+    const auto next = all.getChildWithProperty (indexProperty, index);
+
+    if (! next.isValid())
+        return juce::Result::ok();
+
+    Sound sound;
+    sound.name = next[nameProperty].toString();
+    sound.content = juce::parseXML (next[contentProperty].toString());
+    const bool wasModified = next[modifiedProperty];
+    all.removeChild (next, um);
+    const auto result = applySound (t, sound);
+
+    if (wasModified)
+        t.state.setProperty (signatureProperty, "-", um);
+
+    return result;
+}
+
+void clearVariant (te::AudioTrack& t, int index)
+{
+    if (auto all = t.state.getChildWithName (variantsTree); all.isValid() && index != getVariant (t))
+        all.removeChild (all.getChildWithProperty (indexProperty, index), &t.edit.getUndoManager());
 }
 
 } // namespace sonora::guitar

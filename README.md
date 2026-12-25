@@ -78,6 +78,8 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Preset: sette di partenza allo stesso volume, più i tuoi (tutta la catena, IR compresa) in file `.ondasuono` da scambiare tra progetti.
   - Primo avvio in quattro scelte: ingresso, livello, preset, cuffie o casse. "Suona" accende sempre l'ascolto: con le casse parte basso (-24 dB), per evitare i fischi. Ricorda le scelte per i progetti nuovi e si rivede con "Configura la chitarra...".
   - Registrazione: solo la chitarra pulita (DI), solo il suono finito, o entrambi su due tracce allineate; la presa finita non raddoppia la DI. Rifare una presa silenzia quella di prima, senza cancellarla: le frecce passano da una all'altra e Riascolta suona quella scelta, fino alla sua fine.
+  - Prova un altro preset: la chitarra pulita di una presa risuona con un altro suono e diventa una presa nuova, da confrontare con le frecce. La catena e le prese di prima restano come sono. Un clic su DI o Suono sceglie quale delle due si sente.
+  - Varianti A, B, C, D (tasti 1-4): quattro catene complete dentro al progetto, per passare dalla strofa al ritornello con un clic. Una variante vuota parte dal suono di adesso.
   - Modalità live (F11 nella vista chitarra): preset in pulsanti grandi (tasti 1-8 e frecce), effetti da accendere al volo, volume, accordatore leggibile da lontano, registrazione. Esc per uscire.
   - Finestra compatta: preset, accordatore, quattro manopole, registrazione e ascolto; resta sopra alle altre finestre mentre Ondaria è ridotta a icona.
   - Un clic sull'accordatore zittisce la chitarra e lo lascia acceso.

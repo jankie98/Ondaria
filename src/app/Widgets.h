@@ -104,6 +104,7 @@ namespace icons
     Icon microphone();
     Icon split();                       ///< onda tagliata in due
     Icon duplicate();
+    Icon swap();                    ///< due frecce opposte: la stessa cosa in un altro modo
     Icon copy();
     Icon paste();
     Icon mute();                        ///< altoparlante barrato

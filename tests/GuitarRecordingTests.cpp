@@ -10,8 +10,10 @@
 #include "devices/AmpDevices.h"
 #include "session/AudioInputs.h"
 #include "session/GuitarRig.h"
+#include "session/GuitarTakes.h"
 #include "session/Recording.h"
 #include "session/Session.h"
+#include "session/Tasks.h"
 
 namespace te = tracktion;
 using namespace tracktion::literals;
@@ -64,7 +66,7 @@ struct GuitarRecordingTests final : public juce::UnitTest
         using Mode = guitar::RecordMode;
         using Monitor = te::InputDevice::MonitorMode;
 
-        te::Engine engine ("SonoraGuitarRecordingTests", nullptr, std::make_unique<rec::AudioInputBehaviour>());
+        te::Engine engine ("SonoraGuitarRecordingTests", std::make_unique<sonora::tasks::HeadlessUIBehaviour>(), std::make_unique<rec::AudioInputBehaviour>());
         sonora::devices::registerAll (engine);
         sonora::test::HostedPlayer player (engine);
         engine.getDeviceManager().initialise (2, 2);
@@ -256,6 +258,68 @@ struct GuitarRecordingTests final : public juce::UnitTest
             expectEquals (sound->getClips().size(), 1);
             expect (track.getClips().getLast()->isMuted(), "La DI suonerebbe sotto il suono finito");
             expect (sound->getClips().isEmpty() || ! sound->getClips().getFirst()->isMuted());
+            clear();
+        }
+
+        beginTest ("La DI con un altro preset diventa una presa nuova, e il resto torna com'era");
+        {
+            guitar::setRecordMode (recorder, track, Mode::both);
+            settle();
+            take();
+            stop();
+            auto di = dynamic_cast<te::WaveAudioClip*> (track.getClips().getFirst());
+            expect (di != nullptr);
+
+            if (di == nullptr)
+                return;
+
+            const auto original = sound->getClips().getFirst();
+            const auto name = guitar::getSoundName (track);
+            const auto gain = guitar::getModules (track)[3]->getAutomatableParameter (1)->getCurrentValue();
+            const auto& other = guitar::getFactorySounds().back();     // senza ampli: altri valori, altri moduli accesi
+            expect (other.name != name);
+
+            te::Clip* made = nullptr;
+            const auto result = guitar::playThrough (track, *di, other, &made);
+            expect (result.wasOk(), result.getErrorMessage());
+            settle();
+            expectEquals (guitar::getSoundName (track), name);
+            expect (! guitar::isSoundModified (track));
+            expectEquals (guitar::getModules (track)[3]->getAutomatableParameter (1)->getCurrentValue(), gain);
+            expectEquals (track.getClips().size(), 1);
+            expectEquals (sound->getClips().size(), 2);
+
+            if (made == nullptr)
+                return;
+
+            expectEquals (made->getName(), other.name);
+            expectWithinAbsoluteError (made->getPosition().getLength().inSeconds(), di->getPosition().getLength().inSeconds(), 0.001);
+            const auto dry = read (di), wet = read (made);
+            logMessage ("Attacco: DI " + juce::String (dry.onset, 5) + " s, altro preset " + juce::String (wet.onset, 5) + " s, picco " + juce::String (wet.peak, 3));
+            expectGreaterThan (wet.peak, 0.02f);
+            expectWithinAbsoluteError (wet.onset, dry.onset, 0.003);
+            expect (! made->isMuted() && di->isMuted() && original->isMuted());
+
+            // La DI resta con il suono registrato insieme a lei, quella nuova e' una presa a parte
+            auto takes = guitar::getTakes (track);
+            expectEquals ((int) takes.size(), 2);
+            expect (takes.front().di == di->itemID && takes.front().sound == original->itemID);
+            expect (takes.back().sound == made->itemID && ! takes.back().di.isValid());
+            expect (guitar::getDiOf (track, takes.back()) == di->itemID);
+            expectEquals (guitar::getPresetOf (track, made->itemID), other.name);
+            expect (guitar::getPresetOf (track, original->itemID).isEmpty());
+
+            expect (guitar::listenTo (track, *di));
+            expect (made->isMuted() && ! di->isMuted() && original->isMuted());
+            expect (! guitar::listenTo (track, *di));
+
+            // Un annulla toglie la presa, senza rimettere in giro il preset di passaggio
+            guitar::listenTo (track, *made);
+            edit->getUndoManager().undo();
+            settle();
+            expectEquals (sound->getClips().size(), 1);
+            expect (! di->isMuted());
+            expectEquals (guitar::getSoundName (track), name);
             clear();
         }
 
