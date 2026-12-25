@@ -557,7 +557,7 @@ void ExportPanel::paint (juce::Graphics& g)
 
         auto bar = body.removeFromTop (10).toFloat();
         surface::well (g, bar, 5.0f);
-        g.setColour (colours::accent);
+        g.setColour (theme::fill (colours::accent));
         g.fillRoundedRectangle (bar.withWidth (juce::jmax (10.0f, bar.getWidth() * progress)), 5.0f);
     }
     else

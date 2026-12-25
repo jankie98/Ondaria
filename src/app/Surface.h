@@ -8,6 +8,8 @@
 
 #include "Theme.h"
 
+#include <functional>
+
 namespace sonora
 {
 
@@ -26,17 +28,26 @@ namespace surface
     /** Incavo: contenitore di schede, campo di testo, slot vuoto, corsa di un fader. */
     void well (juce::Graphics&, juce::Rectangle<float>, float radius = metrics::radius, juce::Colour fill = {});
 
-    /** Display: scuro in tutti i temi. Sopra si disegna con colours::displayText e theme::lit. */
+    /** Display: quello che la macchina mostra. Sopra si disegna con colours::displayText e theme::lit. */
     void display (juce::Graphics&, juce::Rectangle<float>, float radius = metrics::radius);
 
     /** Contorno acceso, con un alone: cio' che e' selezionato o suona. */
     void ring (juce::Graphics&, juce::Rectangle<float>, float radius, juce::Colour, float thickness = 1.5f);
 
-    /** Spia rotonda; accesa ha un alone. */
+    /** Spia rotonda: piena se accesa, un anello vuoto se spenta. */
     void led (juce::Graphics&, juce::Point<float> centre, float diameter, juce::Colour, bool on);
 
-    /** Corpo di una manopola, con la tacca all'angolo dato (0 = in alto, in senso orario). */
-    void knob (juce::Graphics&, juce::Rectangle<float>, float angle, juce::Colour pointer);
+    /** Manopola: un disco morbido con un anello che si colora da from a to (0..1). */
+    void dial (juce::Graphics&, juce::Rectangle<float>, float startAngle, float endAngle, float from, float to, juce::Colour, bool hot);
+
+    /** Riga di punti sotto il titolo di una scheda. */
+    void dotted (juce::Graphics&, float x0, float x1, float y);
+
+    /** Righe diagonali: qui non c'e' ancora niente, e si puo' aggiungere. */
+    void stripes (juce::Graphics&, juce::Rectangle<float>, float radius, bool highlighted = false);
+
+    /** Curva di un grafico, piena e sfumata fino al livello fillTo (negativo: niente riempimento). */
+    void curve (juce::Graphics&, juce::Rectangle<float>, juce::Colour, const std::function<float (float x)>& yAt, float fillTo = 0.0f);
 
     /** Cursore di un fader, con la riga del colore dato. */
     void faderCap (juce::Graphics&, juce::Rectangle<float>, juce::Colour line, bool vertical);

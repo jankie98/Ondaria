@@ -44,6 +44,9 @@ public:
 
     void focusSearch()      { search.grabKeyboardFocus(); search.selectAll(); }
 
+    /** Apre la sezione dei device: ci si arriva dalla catena vuota. */
+    void showDevices()      { search.clear(); setSection (Section::devices); }
+
     /** Chiusa resta una striscia con le quattro sezioni, che la riaprono. */
     static constexpr int collapsedWidth = 44;
     void setCollapsed (bool);

@@ -78,6 +78,7 @@ private:
         std::function<bool()> isCurrent {};
         juce::File model {};
         bool fromTone3000 = false;
+        juce::String module {};                 ///< che modulo aggiunge
     };
 
     int getNumRows() override                   { return (int) rows.size(); }

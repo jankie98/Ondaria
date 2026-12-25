@@ -619,25 +619,35 @@ IconButton::IconButton (const juce::String& name, Icon i)
 void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     const auto r = getLocalBounds().toFloat();
-    const auto active = theme::readable (theme::follow (activeColour));
+    const auto active = theme::follow (activeColour);
     juce::Graphics::ScopedSaveState state (g);
+
+    const bool on = getToggleState() && ! led;
 
     if (drawsBackground)
     {
-        surface::raised (g, r, radius, highlighted && isEnabled(), down);
+        // Acceso e' pieno del suo colore, spento e' grigio in rilievo, disabilitato e' solo un contorno
+        if (isEnabled())
+        {
+            surface::raised (g, r, radius, highlighted, down, on ? active : juce::Colour());
+        }
+        else
+        {
+            g.setColour (colours::outline.withAlpha (0.6f));
+            g.drawRoundedRectangle (r.withTrimmedBottom (1.5f).reduced (1.0f, 0.5f), radius, 1.0f);
+        }
     }
-    else if ((highlighted || down) && isEnabled())
+    else if ((highlighted || down || on) && isEnabled())
     {
-        g.setColour (down ? colours::hover.brighter (0.08f) : colours::hover);
+        g.setColour (on ? theme::fill (active) : down ? colours::hover.brighter (0.08f) : colours::hover);
         g.fillRoundedRectangle (r, radius);
     }
 
-    // Acceso: il contorno del suo colore, che si distingue anche senza vedere i colori
-    if (getToggleState())
-        surface::ring (g, r.withTrimmedBottom (drawsBackground ? 1.5f : 0.0f), radius, active);
+    if (led)
+        return surface::led (g, r.getCentre(), 12.0f, activeColour, getToggleState());
 
     const auto size = iconSize > 0.0f ? iconSize : juce::jmin (r.getWidth(), r.getHeight()) * 0.42f;
-    auto colour = getToggleState() ? active : (highlighted ? colours::text : theme::follow (iconColour));
+    auto colour = on ? theme::textOn (active) : highlighted && isEnabled() ? colours::text : theme::follow (iconColour);
 
     if (! isEnabled())
         colour = colour.withMultipliedAlpha (0.35f);
@@ -660,7 +670,16 @@ void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     // I grigi sono materiale (rilievo), i colori dicono uno stato: acceso, in registrazione...
     if (! bg.isTransparent())
     {
-        surface::raised (g, r, metrics::radius, highlighted && isEnabled(), down, theme::isNeutral (bg) ? juce::Colour() : bg);
+        // Disabilitato non sembra piu' una cosa da premere: resta solo il contorno
+        if (isEnabled())
+        {
+            surface::raised (g, r, metrics::radius, highlighted, down, theme::isNeutral (bg) ? juce::Colour() : bg);
+        }
+        else
+        {
+            g.setColour (colours::outline.withAlpha (0.6f));
+            g.drawRoundedRectangle (r.withTrimmedBottom (1.5f).reduced (1.0f, 0.5f), metrics::radius, 1.0f);
+        }
     }
     else if ((highlighted || down) && isEnabled())
     {
@@ -670,10 +689,11 @@ void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 
     // Il testo scuro sta bene sui colori chiari del tema scuro; altrove diventa bianco
     const auto active = onText == colours::ink ? theme::textOn (bg) : theme::follow (onText);
-    g.setColour (getToggleState() ? active : (highlighted && isEnabled() && offText != colours::displayText ? colours::text : theme::follow (offText)));
-
-    if (! isEnabled())
-        g.setColour (colours::textDim.withMultipliedAlpha (0.6f));
+    const bool coloured = ! bg.isTransparent() && ! theme::isNeutral (bg);
+    const auto colour = ! isEnabled() ? (coloured ? theme::textOn (bg) : colours::textDim).withMultipliedAlpha (0.6f)
+                      : getToggleState() ? active : coloured ? theme::textOn (bg)
+                      : highlighted && offText != colours::displayText ? colours::text : theme::follow (offText);
+    g.setColour (colour);
 
     const auto font = fonts::ui (fontSize, getToggleState() ? fonts::Weight::medium : fonts::Weight::regular);
     g.setFont (font);
@@ -688,8 +708,6 @@ void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     const float textWidth = juce::GlyphArrangement::getStringWidth (font, getButtonText()) + 2.0f;
     const bool showText = getButtonText().isNotEmpty() && iconSize + iconGap + textWidth <= r.getWidth() - 8.0f;
     auto content = r.withSizeKeepingCentre (showText ? iconSize + iconGap + textWidth : iconSize, r.getHeight());
-    const auto colour = ! isEnabled() ? colours::textDim.withMultipliedAlpha (0.6f)
-                                      : getToggleState() ? active : (highlighted && isEnabled() && offText != colours::displayText ? colours::text : theme::follow (offText));
     icons::draw (g, icon, content.removeFromLeft (iconSize).withSizeKeepingCentre (iconSize, iconSize), colour);
 
     if (showText)

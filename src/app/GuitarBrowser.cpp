@@ -5,6 +5,7 @@
 */
 
 #include "GuitarBrowser.h"
+#include "GuitarGear.h"
 #include "Surface.h"
 #include "devices/AmpDevices.h"
 #include "session/ParameterEdit.h"
@@ -42,9 +43,13 @@ private:
 namespace
 {
     /** Il colore di un preset dal suo carattere: freddo da pulito, caldo quando satura. */
-    juce::Colour characterColour (const juce::String& character)
+    std::optional<juce::Colour> characterColour (const juce::String& character)
     {
-        return character == "Pulito" ? juce::Colour (0xff22d3ee) : character == "Crunch" ? colours::warning : character == "Alto gain" ? colours::record : colours::textDim;
+        if (character == "Pulito" || character == "Trasparente")    return juce::Colour (0xff4cc9dc);
+        if (character == "Crunch" || character == "Al limite")      return juce::Colour (0xfff7b43c);
+        if (character == "Alto gain" || character == "Saturo")      return juce::Colour (0xfff2788f);
+        if (character == "Senza ampli")                             return juce::Colour (0xffb9c0ca);
+        return {};
     }
 }
 
@@ -79,7 +84,7 @@ GuitarBrowser::GuitarBrowser (te::Engine& e) : engine (e)
     addAndMakeVisible (search);
 
     const std::tuple<const char*, Icon, Page> pages[] = { { "Preset", icons::star(), Page::sounds }, { "Ampli", icons::amp(), Page::amps },
-                                                          { "Cabinet", icons::space(), Page::cabinets }, { "Pedali", icons::knob(), Page::pedals } };
+                                                          { "Cabinet", icons::space(), Page::cabinets }, { "Effetti", icons::knob(), Page::pedals } };
 
     for (auto& [label, icon, p] : pages)
     {
@@ -331,7 +336,10 @@ void GuitarBrowser::rebuildRows()
         rows.push_back ({ "Aggiungi alla catena", {}, true });
 
         for (auto& p : getPedalTypes())
+        {
             rows.push_back ({ p.name, p.kind, false, -1, [this, type = juce::String (p.type)] { if (onAddModule) onAddModule (type); } });
+            rows.back().module = p.type;
+        }
 
         addModelRows (true);
     }
@@ -444,25 +452,15 @@ void GuitarBrowser::paintListBoxItem (int row, juce::Graphics& g, int width, int
         g.fillRoundedRectangle (area, 8.0f);
     }
 
-    const auto picture = r.removeFromLeft (26).withSizeKeepingCentre (26, 22).toFloat();
+    // Una piastrella col simbolo e il colore del modulo, gli stessi della sua scheda nella catena
+    const auto picture = r.removeFromLeft (26).withSizeKeepingCentre (26, 26).toFloat();
     r.removeFromLeft (10);
-
-    if (page == Page::sounds)
-    {
-        // Una testata in miniatura, del colore del carattere
-        const auto c = theme::lit (characterColour (item.detail));
-        surface::display (g, picture, 4.0f);
-        g.setColour (c);
-        g.drawRoundedRectangle (picture.reduced (0.75f), 4.0f, 1.5f);
-        g.fillRoundedRectangle (picture.reduced (4.5f).removeFromBottom (4.0f), 1.0f);
-    }
-    else
-    {
-        const auto icon = page == Page::amps ? icons::amp() : page == Page::cabinets ? icons::space() : item.detail == "Dinamica" ? icons::dynamics()
-                            : item.detail == "Distorsione" ? icons::distortion() : item.detail == "Tono" ? icons::equaliser() : item.detail == "Modulazione" ? icons::modulation()
-                            : item.detail == "Ambiente" ? icons::space() : item.detail == "Ampli" ? icons::amp() : icons::knob();
-        icons::draw (g, icon, picture.withSizeKeepingCentre (17.0f, 17.0f), current ? theme::readable (colours::warning) : colours::textMid);
-    }
+    const auto look = gear::lookOf (item.module.isNotEmpty() ? item.module : juce::String (page == Page::pedals ? devices::NamDevice::xmlTypeName
+                                                                              : page == Page::cabinets ? devices::CabinetDevice::xmlTypeName : devices::AmpDevice::xmlTypeName));
+    const auto tile = page == Page::sounds || page == Page::amps ? characterColour (item.detail).value_or (look.colour) : look.colour;
+    g.setColour (theme::fill (tile));
+    g.fillRoundedRectangle (picture, 7.0f);
+    icons::draw (g, look.icon, picture.withSizeKeepingCentre (16.0f, 16.0f), theme::textOn (tile));
 
     if (item.fromTone3000)
     {

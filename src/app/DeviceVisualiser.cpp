@@ -5,6 +5,7 @@
 */
 
 #include "DeviceVisualiser.h"
+#include "../devices/AmpDevices.h"
 #include "Surface.h"
 #include "Theme.h"
 #include "session/ParameterEdit.h"
@@ -62,7 +63,7 @@ namespace
     }
 
     /** Righe di frequenza (100 Hz, 1 kHz, 10 kHz) e di livello. */
-    void drawFreqGrid (juce::Graphics& g, juce::Rectangle<float> r, std::initializer_list<float> dbLines, float minDb, float maxDb)
+    void drawFreqGrid (juce::Graphics& g, juce::Rectangle<float> r, std::initializer_list<float> dbLines, float minDb, float maxDb, bool numbers)
     {
         g.setColour (display::grid());
 
@@ -71,9 +72,11 @@ namespace
 
         for (float db : dbLines)
         {
-            g.setColour (juce::approximatelyEqual (db, 0.0f) ? display::grid() : display::grid());
             g.fillRect (r.getX(), yForDb (r, db, minDb, maxDb), r.getWidth(), 1.0f);
         }
+
+        if (! numbers)
+            return;
 
         g.setColour (display::dim().withAlpha (0.6f));
         g.setFont (fonts::mono (10.5f));
@@ -84,10 +87,10 @@ namespace
     }
 
     /** Curva a puntini, accesa piano fino al livello zeroY. */
-    void drawCurve (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, float zeroY,
+    void drawCurve (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour tint, float zeroY,
                     const std::function<float (float x)>& yAtX)
     {
-        dots::curve (g, r, display::pitch, colour,
+        surface::curve (g, r, tint,
                      [&] (float x) { return (r.getBottom() - yAtX (r.getX() + x * r.getWidth())) / r.getHeight(); },
                      (r.getBottom() - zeroY) / r.getHeight());
     }
@@ -173,7 +176,6 @@ namespace
 void DeviceVisualiser::paintBackground (juce::Graphics& g) const
 {
     surface::display (g, getLocalBounds().toFloat(), 8.0f);
-    dots::background (g, plotArea(), display::pitch);
 }
 
 //==============================================================================
@@ -231,8 +233,7 @@ public:
     {
         surface::display (g, getLocalBounds().toFloat().withTrimmedBottom (chipsHeight()), 8.0f);
         const auto r = graphArea();
-        dots::background (g, r, display::pitch);
-        drawFreqGrid (g, r, { -12.0f, 0.0f, 12.0f }, minDb, maxDb);
+        drawFreqGrid (g, r, { -12.0f, 0.0f, 12.0f }, minDb, maxDb, ! compact);
 
         const double sr = sampleRateOf (eq);
         const float zeroY = yForDb (r, 0.0f, minDb, maxDb);
@@ -384,7 +385,7 @@ private:
     };
 
     static constexpr float minDb = -21.0f, maxDb = 21.0f;
-    const std::array<juce::Colour, 4> bandColours { juce::Colour (0xff7c9cff), juce::Colour (0xfff2a93b), juce::Colour (0xfff472b6), juce::Colour (0xff4ade80) };
+    const std::array<juce::Colour, 4> bandColours { getBandColour (0), getBandColour (1), getBandColour (2), getBandColour (3) };
 
     void select (int band)
     {
@@ -425,7 +426,7 @@ private:
         surface::raised (g, area, metrics::radius, isMouseOver() && area.contains (getMouseXYRelative().toFloat()), i == selected);
 
         if (i == selected)
-            surface::ring (g, area, metrics::radius, theme::readable (bandColours[(size_t) i]), 1.2f);
+            surface::ring (g, area, metrics::radius, bandColours[(size_t) i], 1.2f);
 
         auto text = area.reduced (7.0f, 3.0f);
         auto top = text.removeFromTop (13.0f);
@@ -492,18 +493,18 @@ public:
     {
         paintBackground (g);
         auto r = plotArea();
-        drawFreqGrid (g, r, { -24.0f, -12.0f, 0.0f }, minDb, maxDb);
+        drawFreqGrid (g, r, { -24.0f, -12.0f, 0.0f }, minDb, maxDb, ! compact);
 
         const double sr = sampleRateOf (filter);
         const float cutoff = juce::jlimit (minFreq, (float) sr * 0.49f, filter.frequency->getCurrentValue());
         const auto c = filter.isLowPass() ? juce::IIRCoefficients::makeLowPass (sr, cutoff)
                                           : juce::IIRCoefficients::makeHighPass (sr, cutoff);
 
-        drawCurve (g, r, colour, r.getBottom(),
+        drawCurve (g, r, tint, r.getBottom(),
                    [&] (float x) { return yForDb (r, magnitudeDb (c, freqForX (r, x), sr), minDb, maxDb); });
 
         const bool hot = dragging || (isMouseOver() && std::abs (getMouseXYRelative().x - handlePos().x) < 12.0f);
-        drawHandle (g, handlePos(), colour, hot, {});
+        drawHandle (g, handlePos(), tint, hot, {});
 
         g.setColour (display::dim());
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
@@ -595,21 +596,25 @@ public:
 
         // Curva di trasferimento
         const float makeup = comp.outputDb.getCurrentValue();
-        dots::curve (g, r, display::pitch, colour, [&] (float x)
+        surface::curve (g, r, tint, [&] (float x)
         {
             return 1.0f - (outputFor (minDb * (1.0f - x)) + makeup) / minDb;
         });
 
         const bool hot = dragging || (isMouseOver() && handlePos().getDistanceFrom (getMouseXYRelative().toFloat()) < 14.0f);
-        drawHandle (g, handlePos(), colour, hot, {});
+        drawHandle (g, handlePos(), tint, hot, {});
+
+        if (compact)
+            return;
 
         // Testo a destra del quadrato
         auto info = plotArea().withLeft (r.getRight() + 8.0f);
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.setColour (display::dim());
         g.drawText ("Soglia", info.removeFromTop (13.0f), juce::Justification::centredLeft);
-        dots::text (g, juce::String (juce::roundToInt (thresholdDb())), info.removeFromTop (24.0f), 2.6f, hot ? display::text() : colour,
-                    juce::Justification::centredLeft, false);
+        g.setColour (display::text());
+        g.setFont (fonts::ui (21.0f, fonts::Weight::semibold));
+        g.drawText (juce::String (juce::roundToInt (thresholdDb())) + " dB", info.removeFromTop (24.0f), juce::Justification::centredLeft, false);
         info.removeFromTop (6.0f);
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.setColour (display::dim());
@@ -617,8 +622,9 @@ public:
         const float rat = comp.ratio.getCurrentValue();
         const float ratio = rat > 0.001f ? 1.0f / rat : 0.0f;
         const bool whole = std::abs (ratio - std::round (ratio)) < 0.05f || ratio >= 10.0f;
-        dots::text (g, ratio <= 0.0f || ratio > 99.0f ? juce::String ("inf") : (whole ? juce::String (juce::roundToInt (ratio)) : juce::String (ratio, 1)) + ":1", info.removeFromTop (24.0f), 2.6f, colour,
-                    juce::Justification::centredLeft, false);
+        g.setColour (display::text());
+        g.setFont (fonts::ui (21.0f, fonts::Weight::semibold));
+        g.drawText ((ratio <= 0.0f || ratio > 99.0f ? juce::String ("inf") : (whole ? juce::String (juce::roundToInt (ratio)) : juce::String (ratio, 1))) + " : 1", info.removeFromTop (24.0f), juce::Justification::centredLeft, false);
     }
 
     void mouseDown (const juce::MouseEvent&) override
@@ -657,7 +663,7 @@ private:
     juce::Rectangle<float> square() const
     {
         auto r = plotArea();
-        return r.withWidth (juce::jmin (r.getHeight(), r.getWidth() - 70.0f));
+        return compact ? r : r.withWidth (juce::jmin (r.getHeight(), r.getWidth() - 70.0f));
     }
 
     static float xForIn (juce::Rectangle<float> r, float db)    { return juce::jmap (db, minDb, 0.0f, r.getX(), r.getRight()); }
@@ -712,14 +718,12 @@ public:
         const float fb = juce::Decibels::decibelsToGain (delay.feedbackDb->getCurrentValue(), te::DelayPlugin::getMinDelayFeedbackDb());
         const float mix = delay.mixProportion->getCurrentValue();
 
-        dots::Grid grid (g, r, display::pitch);
-
         // Il segnale originale, poi le ripetizioni
         auto drawTap = [&] (float ms, float level, juce::Colour c)
         {
-            const int lit = juce::jlimit (1, grid.rows, juce::roundToInt ((float) grid.rows * level));
-            grid.add (juce::jmin (grid.columns - 2, juce::roundToInt ((float) grid.columns * ms / windowMs)), grid.rows - lit, 2, lit);
-            grid.fill (c);
+            const float h = juce::jmax (3.0f, r.getHeight() * juce::jlimit (0.0f, 1.0f, level));
+            g.setColour (c);
+            g.fillRoundedRectangle (juce::jmin (r.getRight() - 6.0f, r.getX() + r.getWidth() * ms / windowMs), r.getBottom() - h, 6.0f, h, 2.0f);
         };
 
         drawTap (0.0f, 1.0f - mix * 0.5f, display::dim());
@@ -774,10 +778,20 @@ public:
         // Un suono che si spegne: sopra e sotto la linea centrale, sempre uguale a parita' di valori
         juce::Random random (1234);
 
-        dots::wave (g, r, display::pitch, colour.interpolatedWith (display::dim(), damp * 0.6f), [&] (float t, float)
+        juce::RectangleList<float> bars;
+
+        for (float x = 0.0f; x < r.getWidth(); x += 4.0f)
         {
-            return wet * std::exp (-t / (decay * 0.35f)) * (0.55f + 0.45f * random.nextFloat());
-        });
+            const float level = wet * std::exp (-x / r.getWidth() / (decay * 0.35f)) * (0.55f + 0.45f * random.nextFloat());
+            const float h = juce::jmax (1.5f, r.getHeight() * juce::jmin (1.0f, level));
+            bars.addWithoutMerging ({ r.getX() + x, r.getCentreY() - h * 0.5f, 2.5f, h });
+        }
+
+        g.setColour (colour.interpolatedWith (display::dim(), damp * 0.6f));
+        g.fillRectList (bars);
+
+        if (compact)
+            return;
 
         g.setColour (display::dim());
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
@@ -818,14 +832,17 @@ public:
         g.setColour (display::grid());
         g.fillRect (r.getX(), r.getCentreY(), r.getWidth(), 1.0f);
 
-        dots::curve (g, r, display::pitch, colour, [&] (float x)
+        surface::curve (g, r, tint, [&] (float x)
         {
             return 0.5f + std::sin ((x * cycles - phase) * juce::MathConstants<float>::twoPi) * amp / r.getHeight();
         }, 0.5f);
 
         // Punto che segna il valore attuale, a sinistra
         const float y = r.getCentreY() - std::sin (-phase * juce::MathConstants<float>::twoPi) * amp;
-        drawHandle (g, { r.getX() + 2.0f, y }, colour, true, {});
+        drawHandle (g, { r.getX() + 2.0f, y }, tint, true, {});
+
+        if (compact)
+            return;
 
         g.setColour (display::dim());
         g.setFont (fonts::mono (10.5f));
@@ -896,7 +913,6 @@ public:
     {
         const auto screen = getLocalBounds().toFloat().withTrimmedBottom (chipsHeight());
         surface::display (g, screen, 8.0f);
-        dots::background (g, screen.reduced (6.0f), display::pitch);
         auto r = screen.reduced (8.0f, 10.0f);
 
         // Tempi su scala compressa, cosi' anche quelli lunghi stanno nel riquadro
@@ -909,7 +925,7 @@ public:
         const float total = juce::jmax (0.001f, a + d + hold + rel);
         const float sustain = juce::jlimit (0.0f, 1.0f, env[2]->getCurrentValue() / 100.0f);
 
-        dots::curve (g, r, display::pitch, colour, [&] (float x)
+        surface::curve (g, r, tint, [&] (float x)
         {
             // Decadimento e rilascio rapidi all'inizio, poi piu' lenti
             const float t = x * total;
@@ -932,7 +948,7 @@ public:
                 surface::raised (g, area, metrics::radius, isMouseOver() && area.contains (getMouseXYRelative().toFloat()), i == page);
 
                 if (i == page)
-                    surface::ring (g, area, metrics::radius, theme::readable (colour), 1.2f);
+                    surface::ring (g, area, metrics::radius, tint, 1.2f);
 
                 g.setColour (i == page ? colours::text : colours::textMid);
                 g.setFont (fonts::ui (11.5f, fonts::Weight::medium));
@@ -990,6 +1006,12 @@ private:
 };
 
 //==============================================================================
+juce::Colour getBandColour (int band)
+{
+    static constexpr juce::uint32 all[] { 0xff7c9cff, 0xfff2a93b, 0xfff472b6, 0xff4ade80 };
+    return juce::Colour (all[juce::jlimit (0, 3, band)]);
+}
+
 std::unique_ptr<DeviceVisualiser> DeviceVisualiser::create (te::Plugin& p, juce::Colour c)
 {
     if (auto eq = dynamic_cast<te::EqualiserPlugin*> (&p))
@@ -1013,6 +1035,10 @@ std::unique_ptr<DeviceVisualiser> DeviceVisualiser::create (te::Plugin& p, juce:
         return std::make_unique<LfoVisualiser> (c, [ch] { return ch->speedHz.get(); },
                                                 [ch] { return ch->depthMs.get() / 10.0f; });
     }
+
+    if (auto ch = dynamic_cast<devices::ChorusDevice*> (&p))
+        return std::make_unique<LfoVisualiser> (c, [ch] { return ch->rate.getCurrentValue(); },
+                                                [ch] { return ch->depth.getCurrentNormalisedValue(); });
 
     if (auto ph = dynamic_cast<te::PhaserPlugin*> (&p))
     {

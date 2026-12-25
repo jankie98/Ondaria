@@ -5,6 +5,7 @@
 */
 
 #include "GuitarGear.h"
+#include "DeviceVisualiser.h"
 #include "devices/AmpDevices.h"
 #include "devices/GuitarDevices.h"
 #include "devices/NamDevice.h"
@@ -98,6 +99,14 @@ void gear::cloth (juce::Graphics& g, juce::Rectangle<float> r, float radius, boo
     g.fillRect (r.withHeight (12.0f));
 }
 
+void gear::screen (juce::Graphics& g, juce::Rectangle<float> r, float radius)
+{
+    g.setColour (juce::Colours::white.withAlpha (0.08f));
+    g.fillRoundedRectangle (r, radius);
+    g.setColour (juce::Colour (0xff0c0d0f));
+    g.fillRoundedRectangle (r.withTrimmedBottom (1.0f), radius);
+}
+
 void gear::speaker (juce::Graphics& g, juce::Rectangle<float> r, bool dimmed)
 {
     const float size = r.getWidth();
@@ -171,211 +180,93 @@ void gear::toggle (juce::Graphics& g, juce::Rectangle<float> r, bool on)
 }
 
 //==============================================================================
-juce::Colour gear::bodyColour (juce::Colour c, bool on)
+namespace
 {
-    return on ? c : c.interpolatedWith (juce::Colour (0xff5c6068), 0.55f).withMultipliedBrightness (0.86f);
-}
-
-juce::Colour gear::inkFor (juce::Colour body)
-{
-    return body.getPerceivedBrightness() > 0.48f ? ink : juce::Colours::white;
-}
-
-void gear::pedal (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, bool on)
-{
-    const auto body = bodyColour (c, on);
-    juce::ColourGradient fill (body.interpolatedWith (juce::Colours::white, 0.12f), 0.0f, r.getY(), body.interpolatedWith (juce::Colours::black, 0.16f), 0.0f, r.getBottom(), false);
-    fill.addColour (0.3, body);
-    g.setGradientFill (fill);
-    g.fillRoundedRectangle (r, 11.0f);
-    bevel (g, r, 11.0f, 0.35f, 0.3f);
-}
-
-void gear::footswitch (juce::Graphics& g, juce::Point<float> centre, float diameter, bool down)
-{
-    const auto r = juce::Rectangle<float> (diameter, diameter).withCentre (centre);
-    g.setColour (juce::Colours::black.withAlpha (0.3f));
-    g.fillEllipse (r.expanded (diameter * 0.11f));
-    g.setColour (juce::Colours::black.withAlpha (0.35f));
-    g.fillEllipse (r.translated (0.0f, down ? 0.5f : 2.0f));
-    juce::ColourGradient metal (juce::Colour (down ? 0xffd4d7dc : 0xfff2f3f5), r.getRelativePoint (0.5f, 0.35f), juce::Colour (0xff6d727c), r.getRelativePoint (0.5f, 1.05f), true);
-    metal.addColour (0.62, juce::Colour (0xff9aa0a9));
-    g.setGradientFill (metal);
-    g.fillEllipse (r.reduced (down ? 1.0f : 0.0f));
-}
-
-void gear::jack (juce::Graphics& g, juce::Rectangle<float> r)
-{
-    vertical (g, r, juce::Colour (0xffc9ccd2), juce::Colour (0xff7b808a));
-    g.fillRoundedRectangle (r, 2.0f);
-}
-
-void gear::cable (juce::Graphics& g, float x0, float x1, float y)
-{
-    if (x1 <= x0)
-        return;
-
-    const auto r = juce::Rectangle<float> (x0, y - 2.5f, x1 - x0, 5.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.35f));
-    g.fillRoundedRectangle (r.translated (0.0f, 3.0f), 2.5f);
-    vertical (g, r, juce::Colour (0xff4a4e57), juce::Colour (0xff1a1b1f));
-    g.fillRoundedRectangle (r, 2.5f);
-}
-
-//==============================================================================
-gear::Pedal gear::pedalFor (te::Plugin& p)
-{
-    using Names = std::vector<std::pair<const char*, const char*>>;
-
-    const auto make = [&p] (juce::uint32 colour, int width, const Names& ids)
+    struct Known
     {
-        Pedal d;
-        d.colour = juce::Colour (colour);
-        d.width = width;
-
-        for (auto& [id, name] : ids)
-            if (auto param = p.getAutomatableParameterByID (id))
-                d.controls.emplace_back (param, name);
-
-        return d;
+        const char* type;
+        juce::uint32 colour;
+        Icon (*icon)();
+        const char *role, *about;
+        std::vector<std::pair<const char*, const char*>> controls;
     };
 
+    const std::vector<Known>& knownModules()
+    {
+        static const std::vector<Known> all
+        {
+            { devices::NoiseGateDevice::xmlTypeName, 0xff8fb3c9, icons::mute, "Silenzia", "Chiude quando non suoni, e toglie il fruscio",
+              { { "threshold", "Soglia" }, { "release", "Rilascio" } } },
+            { te::CompressorPlugin::xmlTypeName, 0xff5fa8f5, icons::dynamics, "Livella", "Avvicina le note piano a quelle forti",
+              { { "threshold", "Soglia" }, { "output gain", "Uscita" } } },
+            { devices::OverdriveDevice::xmlTypeName, 0xfffaa52b, icons::distortion, "Satura", "Scalda e sporca il suono prima dell'ampli",
+              { { "drive", "Drive" }, { "tone", "Tono" }, { "level", "Livello" } } },
+            { devices::ChorusDevice::xmlTypeName, 0xffb98cf5, icons::modulation, "Allarga", "Raddoppia il suono con copie che ondeggiano",
+              { { "rate", "Ritmo" }, { "depth", "Quanto" }, { "mix", "Mix" } } },
+            { te::PhaserPlugin::xmlTypeName, 0xffe57cc8, icons::modulation, "Ruota", "Un filtro che gira dentro il suono", {} },
+            { devices::GainDevice::xmlTypeName, 0xffa9b4c2, icons::knob, "Volume", "Alza o abbassa quello che passa", { { "gain", "Gain" } } },
+            { te::ReverbPlugin::xmlTypeName, 0xff8290f7, icons::space, "Ambiente", "Mette la chitarra dentro una stanza",
+              { { "room size", "Stanza" }, { "damping", "Smorza" }, { "wet level", "Mix" } } },
+            { devices::EchoDevice::xmlTypeName, 0xff35c4b5, icons::clock, "Ripete", "Ripete quello che suoni",
+              { { "time", "Tempo" }, { "feedback", "Eco" }, { "mix", "Mix" } } },
+            { te::EqualiserPlugin::xmlTypeName, 0xff9ccf5a, icons::equaliser, "Tono", "Bassi, medi e alti: si trascinano anche i punti sul grafico",
+              { { "Low-pass gain", "Bassi" }, { "Mid gain 1", "Medi 1" }, { "Mid gain 2", "Medi 2" }, { "High-pass gain", "Alti" } } },
+            { devices::NamDevice::xmlTypeName, 0xffef8354, icons::distortion, "Modello NAM", "Un pedale vero, catturato",
+              { { "input", "Ingresso" }, { "level", "Livello" } } },
+            { devices::AmpDevice::xmlTypeName, 0xfff2a04a, icons::amp, "Ampli", "Il cuore del suono", {} },
+            { devices::CabinetDevice::xmlTypeName, 0xfff2a04a, icons::space, "Cabinet", "La cassa e il suo microfono", {} }
+        };
+
+        return all;
+    }
+
+    const Known* findKnown (const juce::String& type)
+    {
+        for (auto& k : knownModules())
+            if (type == k.type)
+                return &k;
+
+        return nullptr;
+    }
+}
+
+gear::Look gear::lookOf (const juce::String& type)
+{
+    if (auto k = findKnown (type))
+        return { juce::Colour (k->colour), k->icon(), k->role, k->about };
+
+    if (type == te::ExternalPlugin::xmlTypeName)
+        return { juce::Colour (0xffc3a6ff), icons::plug(), "Plugin", "Un plugin installato: il resto si apre con un clic" };
+
+    return { juce::Colour (0xfff286a6), icons::devices(), "Effetto", "Un effetto di Ondaria" };
+}
+
+gear::Effect gear::effectFor (te::Plugin& p)
+{
     const auto type = p.getPluginType();
+    const auto look = lookOf (type);
+    Effect e { look, {} };
 
-    if (type == devices::NoiseGateDevice::xmlTypeName)      return make (0xff6b717c, 92, { { "threshold", "Soglia" } });
-    if (type == te::CompressorPlugin::xmlTypeName)          return make (0xff5b83b0, 126, { { "threshold", "Soglia" }, { "output gain", "Uscita" } });
-    if (type == devices::OverdriveDevice::xmlTypeName)      return make (0xffd0893a, 132, { { "drive", "Drive" }, { "tone", "Tono" }, { "level", "Livello" } });
-    if (type == devices::ChorusDevice::xmlTypeName)         return make (0xff8f7bcb, 120, { { "rate", "Ritmo" }, { "mix", "Mix" } });
-    if (type == devices::GainDevice::xmlTypeName)           return make (0xff8a8f99, 92, { { "gain", "Gain" } });
-
-    if (type == te::ReverbPlugin::xmlTypeName)
-        return make (0xff5266bd, 140, { { "room size", "Stanza" }, { "damping", "Smorza" }, { "wet level", "Mix" } });
-
-    if (type == te::EqualiserPlugin::xmlTypeName)
+    if (auto k = findKnown (type))
     {
-        auto d = make (0xffa6abb4, 120, { { "Low-pass gain", "B" }, { "Mid gain 1", "M1" }, { "Mid gain 2", "M2" }, { "High-pass gain", "A" } });
-        d.faders = true;
-        return d;
+        for (auto& [id, name] : k->controls)
+            if (auto param = p.getAutomatableParameterByID (id))
+                e.controls.push_back ({ param, name, e.colour });
+
+        // Ogni manopola dell'EQ ha il colore del suo punto sul grafico
+        if (type == te::EqualiserPlugin::xmlTypeName)
+            for (size_t i = 0; i < e.controls.size(); ++i)
+                e.controls[i].colour = getBandColour ((int) i);
+
+        return e;
     }
 
-    if (auto echo = dynamic_cast<devices::EchoDevice*> (&p))
-    {
-        auto d = make (0xff3f9f98, 132, { { "time", "Tempo" }, { "feedback", "Eco" }, { "mix", "Mix" } });
-        d.display = [echo] { return juce::String (juce::roundToInt (echo->time.getCurrentValue())) + " ms"; };
-        return d;
-    }
-
-    if (dynamic_cast<devices::NamDevice*> (&p) != nullptr)
-    {
-        auto d = make (0xff8c6248, 136, { { "input", "Ingresso" }, { "level", "Livello" } });
-        d.display = [&p] { return guitar::getModuleSummary (p); };
-        return d;
-    }
-
-    // Gli altri: i primi due parametri, il resto aprendolo
-    const bool external = dynamic_cast<te::ExternalPlugin*> (&p) != nullptr;
-    auto d = make (external ? 0xff4d515b : 0xffb0644c, 126, {});
-
+    // Gli altri: i primi due parametri
     for (auto param : p.getAutomatableParameters())
-        if (d.controls.size() < 2)
-            d.controls.emplace_back (param, juce::String());
+        if (e.controls.size() < 2)
+            e.controls.push_back ({ param, {}, e.colour });
 
-    return d;
-}
-
-//==============================================================================
-gear::Fader::Fader (te::AutomatableParameter::Ptr p, const juce::String& l, juce::Colour c) : param (std::move (p)), label (l), ink (c) {}
-
-void gear::Fader::refresh()
-{
-    if (! juce::approximatelyEqual (shown, param->getCurrentNormalisedValue()))
-        repaint();
-}
-
-juce::Rectangle<float> gear::Fader::slot() const
-{
-    return getLocalBounds().toFloat().withTrimmedBottom (15.0f).withSizeKeepingCentre (12.0f, (float) getHeight() - 15.0f);
-}
-
-void gear::Fader::paint (juce::Graphics& g)
-{
-    shown = param->getCurrentNormalisedValue();
-    const auto r = slot();
-    g.setColour (juce::Colour (0xff17181c));
-    g.fillRoundedRectangle (r, 4.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.22f));
-    g.fillRect (r.withSizeKeepingCentre (8.0f, 1.0f));
-
-    const auto cap = juce::Rectangle<float> (16.0f, 9.0f).withCentre ({ r.getCentreX(), r.getBottom() - 5.0f - shown * (r.getHeight() - 10.0f) });
-    g.setColour (juce::Colours::black.withAlpha (0.45f));
-    g.fillRoundedRectangle (cap.translated (0.0f, 2.0f), 2.0f);
-    vertical (g, cap, juce::Colour (0xfff4f5f6), juce::Colour (0xffb0b5bd));
-    g.fillRoundedRectangle (cap, 2.0f);
-
-    // Mentre lo si tocca la sigla lascia il posto al valore
-    const bool hot = dragging || isMouseOver();
-    g.setColour (ink);
-    g.setFont (hot ? fonts::mono (10.5f) : fonts::ui (11.0f, fonts::Weight::semibold));
-    const float value = param->getCurrentValue();
-    g.drawText (hot ? (value > 0.05f ? "+" : "") + juce::String (juce::roundToInt (value)) : label, getLocalBounds().removeFromBottom (14), juce::Justification::centred, false);
-}
-
-void gear::Fader::begin()
-{
-    param->getEdit().getUndoManager().beginNewTransaction (param->getParameterName());
-    before = param->getCurrentExplicitValue();
-    param->parameterChangeGestureBegin();
-    dragging = true;
-}
-
-void gear::Fader::endGesture()
-{
-    if (std::exchange (dragging, false))
-    {
-        param->parameterChangeGestureEnd();
-        parameters::recordChange (*param, before);
-        repaint();
-    }
-}
-
-void gear::Fader::mouseDown (const juce::MouseEvent& e)
-{
-    if (e.mods.isPopupMenu())
-        return;
-
-    start = param->getCurrentNormalisedValue();
-    begin();
-}
-
-void gear::Fader::mouseDrag (const juce::MouseEvent& e)
-{
-    if (! dragging)
-        return;
-
-    const float travel = juce::jmax (1.0f, slot().getHeight() - 10.0f) * (e.mods.isShiftDown() ? 4.0f : 1.0f);
-    param->setNormalisedParameter (juce::jlimit (0.0f, 1.0f, start - (float) e.getDistanceFromDragStartY() / travel), juce::sendNotification);
-    refresh();
-}
-
-void gear::Fader::mouseDoubleClick (const juce::MouseEvent&)
-{
-    begin();
-    param->setParameter (0.0f, juce::sendNotification);
-    endGesture();
-}
-
-void gear::Fader::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
-{
-    // Gli scatti ravvicinati si annullano insieme
-    if (const auto now = juce::Time::getMillisecondCounter(); now - std::exchange (lastWheel, now) > 700)
-        param->getEdit().getUndoManager().beginNewTransaction (param->getParameterName());
-
-    const float old = param->getCurrentExplicitValue();
-    param->parameterChangeGestureBegin();
-    param->setNormalisedParameter (juce::jlimit (0.0f, 1.0f, param->getCurrentNormalisedValue() + (w.deltaY > 0 ? 0.02f : -0.02f)), juce::sendNotification);
-    param->parameterChangeGestureEnd();
-    parameters::recordChange (*param, old);
-    refresh();
+    return e;
 }
 
 } // namespace sonora

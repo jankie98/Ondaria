@@ -5,6 +5,7 @@
 */
 
 #include "DeviceVisualiser.h"
+#include "Surface.h"
 #include "Theme.h"
 #include "TunerReading.h"
 #include "devices/GuitarDevices.h"
@@ -54,6 +55,28 @@ public:
     {
         paintBackground (g);
         auto r = plotArea().reduced (2.0f, 0.0f);
+
+        if (compact)
+        {
+            // Solo le due barre, col nome a sinistra
+            for (auto* level : { &in, &out })
+            {
+                auto row = r.removeFromTop (r.getHeight() / (level == &in ? 2.0f : 1.0f));
+                g.setColour (display::dim());
+                g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
+                g.drawText (level == &in ? "In" : "Out", row.removeFromLeft (24.0f), juce::Justification::centredLeft, false);
+                const auto bar = row.withSizeKeepingCentre (row.getWidth(), 8.0f);
+                g.setColour (display::grid());
+                g.fillRoundedRectangle (bar, 3.0f);
+                g.setColour (level->clipped ? display::alarm() : tint);
+
+                if (const float w = bar.getWidth() * proportion (level->db); w > 1.0f)
+                    g.fillRoundedRectangle (bar.withWidth (w), 3.0f);
+            }
+
+            return;
+        }
+
         const float rowHeight = juce::jmin (46.0f, (r.getHeight() - 20.0f) / 2.0f);
         auto block = r.withSizeKeepingCentre (r.getWidth(), rowHeight * 2.0f + 16.0f);
 
@@ -321,7 +344,7 @@ public:
         // Sotto la soglia il suono esce ridotto; il fondo del disegno e' -80 dB
         const float tx = xFor (r, threshold);
 
-        dots::curve (g, r, display::pitch, colour, [&] (float x)
+        surface::curve (g, r, tint, [&] (float x)
         {
             const float in = minDb * (1.0f - x);
             return 1.0f - juce::jmax (minDb * 1.2f, in < threshold ? in + reduction : in) / minDb;
@@ -336,7 +359,7 @@ public:
             g.fillEllipse (juce::Rectangle<float> (24.0f, 24.0f).withCentre (handle));
         }
 
-        g.setColour (hot ? display::text() : colour.brighter (0.4f));
+        g.setColour (hot ? display::text() : tint);
         g.fillEllipse (juce::Rectangle<float> (hot ? 12.0f : 10.0f, hot ? 12.0f : 10.0f).withCentre (handle));
 
         // Il livello che entra adesso, sulla curva
@@ -346,6 +369,9 @@ public:
             g.setColour (display::text());
             g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ xFor (r, juce::jmin (0.0f, level)), yFor (r, juce::jmin (0.0f, out)) }));
         }
+
+        if (compact)
+            return;
 
         // Testo a destra del quadrato
         auto info = plotArea().withLeft (r.getRight() + 9.0f);
@@ -414,7 +440,7 @@ private:
     juce::Rectangle<float> square() const
     {
         auto r = plotArea();
-        return r.withWidth (juce::jmin (r.getHeight(), r.getWidth() - 66.0f));
+        return compact ? r : r.withWidth (juce::jmin (r.getHeight(), r.getWidth() - 66.0f));
     }
 
     static float xFor (juce::Rectangle<float> r, float db)

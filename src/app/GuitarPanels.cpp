@@ -26,7 +26,7 @@ namespace
         surface::raised (g, r.toFloat(), 10.0f, over, down);
 
         if (on)
-            surface::ring (g, r.toFloat().withTrimmedBottom (1.5f), 10.0f, theme::readable (guitarColour));
+            surface::ring (g, r.toFloat().withTrimmedBottom (1.5f), 10.0f, guitarColour);
     }
 }
 
@@ -145,7 +145,7 @@ void PresetDisplay::paintButton (juce::Graphics& g, bool over, bool)
         r.removeFromRight (8);
     }
 
-    dots::text (g, dots::fit (shown, 2.0f, (float) r.getWidth()), r.toFloat(), 2.0f, juce::Colour (0xffffb765), juce::Justification::centredLeft, false);
+    dots::text (g, dots::fit (shown, 2.0f, (float) r.getWidth()), r.toFloat(), 2.0f, colours::displayWarm, juce::Justification::centredLeft, juce::Colour());
 }
 
 //==============================================================================
@@ -214,12 +214,12 @@ void TunerStrip::paint (juce::Graphics& g)
     // Nota e ottava: due caratteri, tre con il diesis
     const auto name = r.removeFromLeft (juce::roundToInt (pitch * 18.0f)).toFloat();
     dots::text (g, note ? TunerReading::nameOf (*note) + juce::String (TunerReading::octaveOf (*note)) : juce::String ("--"), name, pitch, main,
-                juce::Justification::centredLeft, false);
+                juce::Justification::centredLeft, juce::Colour());
 
     const int c = note ? juce::roundToInt (note->cents) : 0;
     const float small = large ? 4.0f : 2.0f;
     dots::text (g, note ? (c > 0 ? "+" : "") + juce::String (c) : juce::String(), r.removeFromRight (juce::roundToInt (small * 19.0f)).toFloat(), small,
-                colours::displayText, juce::Justification::centredRight, false);
+                colours::displayText, juce::Justification::centredRight, juce::Colour());
 
     // Da -50 a +50 cent: tre file di puntini, piu' alte a meta' e agli estremi
     const auto scale = r.toFloat().reduced (large ? 14.0f : 8.0f, large ? 12.0f : 5.0f);
@@ -382,12 +382,29 @@ GuitarSetup::GuitarSetup (te::Engine& e) : engine (e), level (e)
     playButton.setToggleState (true, juce::dontSendNotification);
     playButton.onClick = [this]
     {
+        if (! hasInput())
+        {
+            if (onShowAudioSettings)
+                onShowAudioSettings();
+
+            return;
+        }
+
         choice.ready = true;
 
         if (onPlay)
             onPlay (choice);
     };
     addAndMakeVisible (playButton);
+
+    exploreButton.setBaseColour (colours::panelLight);
+    exploreButton.setTooltip ("Apre Guitar Studio per provare preset, ampli ed effetti. L'ingresso si sceglie quando vuoi");
+    exploreButton.onClick = [this]
+    {
+        if (onExplore)
+            onExplore (choice);
+    };
+    addChildComponent (exploreButton);
 }
 
 GuitarSetup::~GuitarSetup() = default;
@@ -413,7 +430,11 @@ void GuitarSetup::begin (const GuitarPreferences& p)
 
     chooseListening (choice.headphones);
     rows.clear();
+    level.connect (nullptr);
+    trim.setEnabled (false);
+    trim.setValue (0.5, juce::dontSendNotification);
     updateInputs();
+    resized();
     repaint();
 }
 
@@ -458,12 +479,23 @@ void GuitarSetup::updateInputs()
         rows.push_back (std::move (row));
     }
 
+    // Senza ingressi la scelta di prima resta: la scheda puo' essere solo staccata
+    if (rows.empty())
+    {
+        trim.setEnabled (false);
+        trim.setValue (0.5, juce::dontSendNotification);
+        peak = -100.0f;
+        resized();
+        repaint();
+        return;
+    }
+
     // Le scelte salvate prima portano il nome della porta
     if (auto d = recording::findAudioInput (engine, choice.input))
         choice.input = recording::getAudioInputID (*d);
 
     const bool known = std::any_of (rows.begin(), rows.end(), [this] (auto& r) { return r->choice.id == choice.input; });
-    choose (known ? choice.input : rows.empty() ? juce::String() : rows.front()->choice.id, known && chosenByHand);
+    choose (known ? choice.input : rows.front()->choice.id, known && chosenByHand);
     resized();
     repaint();
 }
@@ -521,35 +553,44 @@ void GuitarSetup::paint (juce::Graphics& g)
     auto r = heading;
     g.setColour (colours::text);
     g.setFont (fonts::ui (28.0f, fonts::Weight::semibold));
-    g.drawText ("Collega la chitarra", r.removeFromTop (38), juce::Justification::centredLeft);
+    g.drawText (hasInput() ? "Collega la chitarra" : "Manca un ingresso audio", r.removeFromTop (38), juce::Justification::centredLeft);
     g.setColour (colours::textMid);
     g.setFont (fonts::ui (14.0f));
-    g.drawText ("Quattro scelte e suoni. Ondaria le ricorda per i prossimi progetti.", r, juce::Justification::topLeft);
+    g.drawText (hasInput() ? "Quattro scelte e suoni. Ondaria le ricorda per i prossimi progetti."
+                           : juce::String::fromUTF8 ("Configura la scheda per suonare. Intanto puoi scegliere un suono ed esplorare ampli ed effetti."),
+                r, juce::Justification::topLeft, true);
 
-    const auto step = [&g] (juce::Rectangle<int> card, int number, const juce::String& text)
+    const auto step = [&g] (juce::Rectangle<int> card, int number, const juce::String& text, bool usable = true)
     {
         surface::panel (g, card.toFloat(), 12.0f);
         auto t = card.reduced (20, 18).removeFromTop (28);
         auto circle = t.removeFromLeft (26).withSizeKeepingCentre (26, 26);
         surface::well (g, circle.toFloat(), 13.0f);
-        g.setColour (colours::text);
+        g.setColour (usable ? colours::text : colours::textDim);
         g.setFont (fonts::mono (12.0f));
         g.drawText (juce::String (number), circle, juce::Justification::centred);
         g.setFont (fonts::ui (16.0f, fonts::Weight::semibold));
         g.drawText (text, t.withTrimmedLeft (10), juce::Justification::centredLeft, true);
     };
 
-    step (inputCard, 1, "Suona una corda: quale ingresso si muove?");
-    step (levelCard, 2, "Suona forte e regola il livello");
+    step (inputCard, 1, hasInput() ? "Suona una corda: quale ingresso si muove?" : "Ingresso della chitarra");
+    step (levelCard, 2, "Suona forte e regola il livello", hasInput());
     step (soundCard, 3, "Scegli da dove partire");
     step (listenCard, 4, "Da dove ascolti?");
 
-    if (rows.empty())
+    if (! hasInput())
     {
-        g.setColour (colours::warning);
-        g.setFont (fonts::ui (13.0f));
-        g.drawFittedText ("Nessun ingresso audio attivo. Apri le impostazioni audio e scegli la scheda a cui colleghi la chitarra.",
-                          inputCard.reduced (20, 60), juce::Justification::topLeft, 3, 1.0f);
+        const auto area = viewport.getBounds();
+        surface::stripes (g, area.toFloat(), 8.0f);
+        g.setColour (colours::panel);
+        auto text = area.reduced (20, 8).withSizeKeepingCentre (juce::jmin (380, area.getWidth() - 40), juce::jmin (64, area.getHeight()));
+        g.fillRoundedRectangle (text.expanded (12, 6).toFloat(), 8.0f);
+        g.setColour (colours::text);
+        g.setFont (fonts::ui (14.0f, fonts::Weight::medium));
+        g.drawText ("Nessun ingresso attivo", text.removeFromTop (24), juce::Justification::centred, true);
+        g.setColour (colours::textMid);
+        g.setFont (fonts::ui (12.0f));
+        g.drawFittedText ("Collega la scheda e premi Configura audio: gli ingressi compaiono qui da soli.", text, juce::Justification::centredTop, 2, 0.95f);
     }
 
     // Livello a puntini: le zone si vedono anche a corda ferma
@@ -568,7 +609,7 @@ void GuitarSetup::paint (juce::Graphics& g)
     for (auto& [to, colour] : zones)
     {
         grid.add (from, 0, to - from, grid.rows);
-        grid.fill (colour.withAlpha (0.28f));
+        grid.fill (hasInput() ? colour.withAlpha (0.28f) : colours::dotOff);
         grid.add (from, 0, juce::jmin (to, litColumns) - from, grid.rows);
         grid.fill (colour);
         from = to;
@@ -584,9 +625,9 @@ void GuitarSetup::paint (juce::Graphics& g)
     const auto labels = barArea.translated (0, barArea.getHeight() + 4).withHeight (18);
     g.setColour (colours::textMid);
     g.drawText ("Basso", labels, juce::Justification::centredLeft);
-    g.setColour (theme::readable (colours::play));
+    g.setColour (hasInput() ? theme::readable (colours::play) : colours::textMid);
     g.drawText ("Giusto", labels.withLeft ((int) xFor (good)), juce::Justification::centredLeft);
-    g.setColour (theme::readable (colours::record));
+    g.setColour (hasInput() ? theme::readable (colours::record) : colours::textMid);
     g.drawText ("Troppo", labels.withLeft ((int) xFor (guitarlevel::high)).withWidth (60), juce::Justification::centredLeft);
 
     auto label = trimLabel;
@@ -596,16 +637,17 @@ void GuitarSetup::paint (juce::Graphics& g)
     g.setColour (colours::text);
     g.setFont (fonts::mono (12.0f));
     const double db = juce::jmap (trim.getValue(), -24.0, 24.0);
-    g.drawText ((db > 0.04 ? "+" : "") + juce::String (std::abs (db) < 0.05 ? 0.0 : db, 1) + " dB", label, juce::Justification::centredTop);
+    g.drawText (! hasInput() ? juce::String ("--") : (db > 0.04 ? "+" : "") + juce::String (std::abs (db) < 0.05 ? 0.0 : db, 1) + " dB", label, juce::Justification::centredTop);
 
     g.setColour (colours::textMid);
     g.setFont (fonts::ui (12.0f));
-    g.drawFittedText (juce::String::fromUTF8 ("Prima usa il guadagno della scheda audio, poi il trim. Se la spia CLIP si accende sulla scheda, qui non si pu\xc3\xb2 rimediare."),
+    g.drawFittedText (! hasInput() ? juce::String::fromUTF8 ("Il livello si misura quando c'\xc3\xa8 un ingresso.")
+                                   : juce::String::fromUTF8 ("Prima usa il guadagno della scheda audio, poi il trim. Se la spia CLIP si accende sulla scheda, qui non si pu\xc3\xb2 rimediare."),
                       adviceArea, juce::Justification::bottomLeft, 3, 1.0f);
 
     g.setColour (colours::textMid);
     g.setFont (fonts::ui (13.0f));
-    g.drawText (choice.headphones ? "Sentirai la chitarra in cuffia appena premi Suona." : "Sentirai la chitarra a volume basso appena premi Suona.",
+    g.drawText (! hasInput() ? juce::String() : choice.headphones ? "Sentirai la chitarra in cuffia appena premi Suona." : "Sentirai la chitarra a volume basso appena premi Suona.",
                 messageArea, juce::Justification::centredRight, true);
 }
 
@@ -631,8 +673,16 @@ void GuitarSetup::resized()
     auto title = in.removeFromTop (28);
     in.removeFromTop (12);
     juce::ignoreUnused (title);
-    settingsButton.setBounds (in.removeFromBottom (30).removeFromLeft (160));
-    in.removeFromBottom (10);
+
+    // Senza ingressi "Configura audio" e' gia' il pulsante principale
+    settingsButton.setVisible (hasInput());
+
+    if (hasInput())
+    {
+        settingsButton.setBounds (in.removeFromBottom (30).removeFromLeft (160));
+        in.removeFromBottom (10);
+    }
+
     viewport.setBounds (in);
     constexpr int rowHeight = 50;
     const int total = (int) rows.size() * (rowHeight + 8) - 8;
@@ -664,14 +714,19 @@ void GuitarSetup::resized()
         sounds[(size_t) i]->setBounds (sc.getX() + (i % 2) * (w + 10), sc.getY() + (i / 2) * (h + 10), w, h);
 
     auto lc = inside (listenCard);
-    lc = lc.withHeight (juce::jmin (100, lc.getHeight()));
     headphones->setBounds (lc.removeFromLeft ((lc.getWidth() - 10) / 2));
     lc.removeFromLeft (10);
     speakers->setBounds (lc);
 
     auto buttons = bottom.withSizeKeepingCentre (bottom.getWidth(), 48);
-    playButton.setBounds (buttons.removeFromRight (120));
+    playButton.setButtonText (hasInput() ? "Suona" : "Configura audio");
+    playButton.setBounds (buttons.removeFromRight (hasInput() ? 120 : 160));
     buttons.removeFromRight (space);
+    exploreButton.setVisible (! hasInput());
+
+    if (! hasInput())
+        exploreButton.setBounds (buttons.removeFromRight (juce::jmin (180, buttons.getWidth())));
+
     messageArea = buttons;
 }
 
@@ -778,13 +833,24 @@ void VariantStrip::resized()
 class GuitarRecordBar::RecordButton final : public juce::Button
 {
 public:
-    RecordButton() : juce::Button ("Registra") { setTooltip ("Registra la chitarra da dove sta la testina (F9)"); }
+    RecordButton() : juce::Button ("Registra") {}
 
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
         const auto r = getLocalBounds();
-        surface::raised (g, r.toFloat(), (float) r.getHeight() * 0.5f, over, down, colours::record);
-        g.setColour (theme::textOn (colours::record));
+
+        if (isEnabled())
+        {
+            surface::raised (g, r.toFloat(), (float) r.getHeight() * 0.5f, over, down, colours::record);
+            g.setColour (theme::textOn (colours::record));
+        }
+        else
+        {
+            g.setColour (colours::outline);
+            g.drawRoundedRectangle (r.toFloat().reduced (1.0f), (float) r.getHeight() * 0.5f - 1.0f, 1.0f);
+            g.setColour (colours::textDim);
+        }
+
         const juce::String label = getToggleState() ? "Ferma" : "Registra";
         const auto font = fonts::ui (13.0f, fonts::Weight::semibold);
         const int w = (int) juce::GlyphArrangement::getStringWidth (font, label) + 4;
@@ -931,7 +997,16 @@ public:
         }
     }
 
+    void setEmptyText (const juce::String& t)
+    {
+        if (std::exchange (emptyText, t) != t)
+            repaint();
+    }
+
+private:
     juce::String emptyText;
+
+public:
 
 private:
     static constexpr float pitch = 3.0f;
@@ -994,7 +1069,7 @@ public:
     {
         auto r = getLocalBounds().withTrimmedLeft (haloSpace);
         const bool on = getToggleState();
-        surface::led (g, r.removeFromLeft (8).toFloat().getCentre(), 7.0f, theme::readable (colour), on);
+        surface::led (g, r.removeFromLeft (8).toFloat().getCentre(), 8.0f, colour, on);
         g.setFont (fonts::ui (12.0f, fonts::Weight::semibold));
         g.setColour (on || over ? colours::text : colours::textMid);
         g.drawText (getName(), r.withTrimmedLeft (7), juce::Justification::centredLeft, true);
@@ -1012,8 +1087,6 @@ GuitarRecordBar::GuitarRecordBar (te::Engine& e)
       diLabel (std::make_unique<LaneLabel> ("DI")), soundLabel (std::make_unique<LaneLabel> ("Suono"))
 {
     button->onClick = [this] { toggle(); };
-    di->emptyText = "Premi Registra: qui compare la chitarra pulita";
-    sound->emptyText = juce::String::fromUTF8 ("E qui il suono con ampli ed effetti");
 
     countInButton.setBaseColour (colours::panelLight);
     countInButton.setIcon (icons::metronome());
@@ -1074,6 +1147,14 @@ GuitarRecordBar::GuitarRecordBar (te::Engine& e)
 }
 
 GuitarRecordBar::~GuitarRecordBar() = default;
+
+void GuitarRecordBar::setHasInput (bool b)
+{
+    button->setEnabled (b || recording);     // una presa in corso si deve poter fermare
+    button->setTooltip (b ? "Registra la chitarra da dove sta la testina (F9)" : "Per registrare serve un ingresso audio");
+    di->setEmptyText (b ? "Premi Registra: qui compare la chitarra pulita" : "Per registrare serve un ingresso audio");
+    sound->setEmptyText (b ? "E qui il suono con ampli ed effetti" : "");
+}
 
 void GuitarRecordBar::setTrack (te::AudioTrack* t, recording::Recorder* r)
 {

@@ -34,12 +34,18 @@ namespace
     bool isListening (GuitarRemote& r)
     {
         auto t = r.getGuitar();
-        return t != nullptr && guitar::isListening (*t);
+        return t != nullptr && guitar::getInputDevice (*t) != nullptr && guitar::isListening (*t);
+    }
+
+    bool hasInput (GuitarRemote& r)
+    {
+        auto t = r.getGuitar();
+        return t != nullptr && guitar::getInputDevice (*t) != nullptr;
     }
 
     void toggleListening (GuitarRemote& r)
     {
-        if (auto t = r.getGuitar(); t != nullptr && r.getRecorder() != nullptr)
+        if (auto t = r.getGuitar(); hasInput (r) && r.getRecorder() != nullptr)
             guitar::setListening (*r.getRecorder(), *t, ! guitar::isListening (*t));
     }
 
@@ -122,10 +128,10 @@ public:
         surface::raised (g, r, 12.0f, over, down);
 
         if (on)
-            surface::ring (g, r.withTrimmedBottom (1.5f), 12.0f, theme::readable (colour), 2.0f);
+            surface::ring (g, r.withTrimmedBottom (1.5f), 12.0f, colour, 2.0f);
 
         auto c = getLocalBounds().withSizeKeepingCentre (getWidth() - 12, 58);
-        surface::led (g, c.removeFromTop (18).toFloat().getCentre(), 15.0f, theme::readable (colour), on);
+        surface::led (g, c.removeFromTop (18).toFloat().getCentre(), 15.0f, colour, on);
         g.setColour (on ? colours::text : colours::textMid);
         g.setFont (fonts::ui (17.0f, fonts::Weight::medium));
         g.drawFittedText (getName(), c.withTrimmedTop (8), juce::Justification::centred, 1, 0.8f);
@@ -383,6 +389,7 @@ void GuitarLive::refresh()
         repaint (volumeArea);
     }
 
+    recordButton.setEnabled (hasInput (remote));
     recordButton.setButtonText (isRecording (remote) ? "Ferma" : "Registra");
 }
 
@@ -401,7 +408,7 @@ void GuitarLive::paint (juce::Graphics& g)
     while (pitch > 2.5f && dots::textWidth (soundName, pitch) > (float) r.getWidth())
         pitch -= 0.5f;
 
-    dots::text (g, dots::fit (soundName, pitch, (float) r.getWidth()), r.toFloat(), pitch, juce::Colour (0xffffb765), juce::Justification::centredLeft, false);
+    dots::text (g, dots::fit (soundName, pitch, (float) r.getWidth()), r.toFloat(), pitch, colours::displayWarm, juce::Justification::centredLeft, juce::Colour());
 
     surface::panel (g, volumeArea.toFloat(), 14.0f);
     g.setColour (colours::text);
@@ -681,7 +688,9 @@ void GuitarCompact::refresh()
     if (ticks % 8 == 0)
         soundButton.set (guitar::getSoundName (*track), guitar::isSoundModified (*track));
 
-    listenButton.setToggleState (guitar::isListening (*track), juce::dontSendNotification);
+    listenButton.setToggleState (isListening (remote), juce::dontSendNotification);
+    listenButton.setEnabled (hasInput (remote));
+    recordButton.setEnabled (hasInput (remote));
     muteButton.setToggleState (isMuted (remote), juce::dontSendNotification);
     recordButton.setButtonText (isRecording (remote) ? "Ferma" : "Registra");
 }

@@ -209,11 +209,11 @@ namespace
         float before = 0.0f;
     };
 
-    /** Un valore su un piccolo display a puntini. */
-    class DotReadout final : public juce::Component
+    /** Un valore da leggere al volo: cifre normali e nitide. */
+    class Readout final : public juce::Component
     {
     public:
-        DotReadout()        { setInterceptsMouseClicks (false, false); }
+        Readout()        { setInterceptsMouseClicks (false, false); }
 
         void setText (const juce::String& s)
         {
@@ -226,7 +226,9 @@ namespace
             const auto area = getLocalBounds().toFloat();
             const auto box = area.withSizeKeepingCentre (juce::jmin (area.getWidth(), 92.0f), area.getHeight());
             surface::display (g, box, 5.0f);
-            dots::text (g, text, box.reduced (5.0f, 0.0f), 1.9f, colours::displayText, juce::Justification::centred, false);
+            g.setColour (colours::displayText);
+            g.setFont (fonts::mono (12.5f));
+            g.drawText (text, box, juce::Justification::centred, false);
         }
 
     private:
@@ -1083,7 +1085,7 @@ private:
     juce::Slider volume;
     FlatButton muteButton { "M", 11.0f }, soloButton { "S", 11.0f };
     recordingui::ArmButton armButton;
-    DotReadout dbReadout;
+    Readout dbReadout;
     LevelMeter meter;
 };
 
@@ -1387,7 +1389,7 @@ private:
     FlatButton addSceneButton { "+", 15.0f };
     FlatButton stopAllButton { "Ferma tutte", 11.5f }, addReturnButton { "+ Ritorno", 11.5f };
     juce::Slider masterVolume;
-    DotReadout dbReadout;
+    Readout dbReadout;
     LevelMeter meter;
     te::Edit* listenedEdit = nullptr;
 };

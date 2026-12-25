@@ -102,6 +102,10 @@ tracktion::AudioTrack* ensureSoundTrack (tracktion::AudioTrack& guitar);
 
 /** Ascolto dal vivo attraverso la catena. */
 bool isListening (const tracktion::AudioTrack&);
+
+/** Vero se la chitarra arriva davvero alla catena: ingresso presente e aperto, collegato alla traccia, e
+    il motore lo sta facendo passare. isListening dice solo che lo si e' chiesto. */
+bool isHeard (tracktion::AudioTrack&);
 void setListening (recording::Recorder&, tracktion::AudioTrack&, bool);
 
 /** Avvia una presa nel modo scelto, o ferma quella in corso. Con l'ascolto spento si puo'

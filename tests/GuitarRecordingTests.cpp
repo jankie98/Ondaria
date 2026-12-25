@@ -157,6 +157,27 @@ struct GuitarRecordingTests final : public juce::UnitTest
             clear();
         }
 
+        beginTest ("La chitarra si sente davvero solo con ascolto acceso e ingresso presente");
+        {
+            expect (! guitar::isHeard (track));
+            guitar::setListening (recorder, track, true);
+            settle();
+            expect (guitar::isHeard (track));
+
+            // Ascolto chiesto, ma l'ingresso scelto non c'e' piu'
+            const auto before = rec::getInput (track);
+            rec::setInput (track, {});
+            recorder.syncInputs();
+            settle();
+            expect (guitar::isListening (track));
+            expect (! guitar::isHeard (track));
+
+            rec::setInput (track, before);
+            guitar::setListening (recorder, track, false);
+            settle();
+            expect (! guitar::isHeard (track));
+        }
+
         beginTest ("Solo DI con l'ascolto acceso: si sente, e resta registrata la chitarra pulita");
         {
             guitar::setListening (recorder, track, true);

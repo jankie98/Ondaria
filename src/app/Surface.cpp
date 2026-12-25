@@ -46,6 +46,8 @@ namespace
 
 void surface::raised (juce::Graphics& g, juce::Rectangle<float> r, float radius, bool highlighted, bool down, juce::Colour fill)
 {
+    fill = theme::fill (fill);
+
     // L'ombra resta dentro i confini: un pulsante si ridisegna da solo
     r = r.withTrimmedBottom (1.5f).reduced (0.5f, 0.0f);
     const bool coloured = ! fill.isTransparent();
@@ -68,8 +70,13 @@ void surface::raised (juce::Graphics& g, juce::Rectangle<float> r, float radius,
 
 void surface::panel (juce::Graphics& g, juce::Rectangle<float> r, float radius)
 {
-    r = r.withTrimmedBottom (1.5f).reduced (0.5f, 0.0f);
-    drop (g, r, radius);
+    // Una scheda morbida: l'ombra si allarga verso il basso, la luce arriva dall'alto
+    r = r.withTrimmedBottom (4.0f).reduced (1.5f, 0.0f);
+    g.setColour (colours::shadow.withMultipliedAlpha (0.22f));
+
+    for (float spread : { 1.5f, 1.0f, 0.5f, 0.0f })
+        g.fillRoundedRectangle (r.expanded (spread, 0.0f).withTrimmedTop (3.0f).translated (0.0f, 1.0f + spread * 2.0f), radius + spread);
+
     fillVertical (g, r, radius, colours::panelTop, colours::panelBottom);
     topEdge (g, r, radius, colours::edge);
 }
@@ -92,50 +99,162 @@ void surface::display (juce::Graphics& g, juce::Rectangle<float> r, float radius
     r = r.withTrimmedBottom (1.0f);
     g.setColour (colours::display);
     g.fillRoundedRectangle (r, radius);
-    innerShadow (g, r, radius, 6.0f, juce::Colours::black.withAlpha (0.5f));
+    innerShadow (g, r, radius, 6.0f, colours::shadow.withMultipliedAlpha (0.9f));
 }
 
 void surface::ring (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce::Colour c, float thickness)
 {
-    g.setColour (c.withMultipliedAlpha (0.18f));
-    g.drawRoundedRectangle (r.reduced (thickness * 1.6f), radius, thickness * 2.0f);
+    if (theme::current() == theme::Kind::light)
+    {
+        thickness *= 1.5f;
+    }
+    else
+    {
+        g.setColour (c.withMultipliedAlpha (0.18f));
+        g.drawRoundedRectangle (r.reduced (thickness * 1.6f), radius, thickness * 2.0f);
+    }
+
     g.setColour (c);
     g.drawRoundedRectangle (r.reduced (thickness * 0.5f), radius, thickness);
 }
 
 void surface::led (juce::Graphics& g, juce::Point<float> centre, float diameter, juce::Colour c, bool on)
 {
+    // Accesa e' piena, spenta e' un anello vuoto: si distinguono anche senza vedere i colori
     const auto dot = juce::Rectangle<float> (diameter, diameter).withCentre (centre);
+    const float line = juce::jmax (1.2f, diameter * 0.14f);
 
     if (on)
     {
-        const float glow = diameter * 1.4f;
-        g.setGradientFill ({ c.withAlpha (0.45f), centre, c.withAlpha (0.0f), centre.translated (glow, 0.0f), true });
-        g.fillEllipse (juce::Rectangle<float> (glow * 2.0f, glow * 2.0f).withCentre (centre));
+        if (theme::current() == theme::Kind::dark)
+        {
+            const float glow = diameter * 0.95f;
+            g.setGradientFill ({ c.withAlpha (0.55f), centre, c.withAlpha (0.0f), centre.translated (glow, 0.0f), true });
+            g.fillEllipse (juce::Rectangle<float> (glow * 2.0f, glow * 2.0f).withCentre (centre));
+        }
+
+        g.setColour (colours::ink);
+        g.fillEllipse (dot);
+        g.setColour (theme::fill (c));
+        g.fillEllipse (dot.reduced (line));
+        return;
     }
 
-    g.setColour (on ? c : colours::ledOff);
-    g.fillEllipse (dot);
+    g.setColour (colours::textDim);
+    g.drawEllipse (dot.reduced (line * 0.5f), line);
 }
 
-void surface::knob (juce::Graphics& g, juce::Rectangle<float> r, float angle, juce::Colour pointer)
+void surface::dial (juce::Graphics& g, juce::Rectangle<float> r, float startAngle, float endAngle, float from, float to, juce::Colour c, bool hot)
 {
-    const auto centre = r.getCentre();
-    const float radius = r.getWidth() * 0.5f;
+    const auto disc = r.reduced (r.getWidth() * 0.05f + 1.0f).translated (0.0f, -0.5f);
+    const auto centre = disc.getCentre();
+    const float size = disc.getWidth(), band = juce::jlimit (3.0f, 9.0f, size * 0.13f);
+    const float radius = size * 0.5f - juce::jmax (2.0f, size * 0.07f) - band * 0.5f;
 
-    g.setColour (colours::shadow.withMultipliedAlpha (0.5f));
-    g.fillEllipse (r.translated (0.0f, 1.0f));
-    g.fillEllipse (r.expanded (0.5f).translated (0.0f, 2.0f));
-    g.setGradientFill (juce::ColourGradient::vertical (colours::knobTop, r.getY(), colours::knobBottom, r.getBottom()));
-    g.fillEllipse (r);
+    // Il corpo, con l'ombra che lo stacca dalla scheda
+    g.setColour (colours::shadow.withMultipliedAlpha (0.28f));
 
-    // Luce sul bordo alto
-    g.setGradientFill (juce::ColourGradient::vertical (colours::edge.withMultipliedAlpha (2.0f), r.getY(), colours::edge.withAlpha (0.0f), centre.y));
-    g.drawEllipse (r.reduced (0.5f), 1.0f);
+    for (float drop : { 1.0f, 2.0f, 3.0f })
+        g.fillEllipse (disc.expanded (0.4f * drop).translated (0.0f, drop));
 
-    g.setColour (pointer);
-    g.drawLine ({ centre.getPointOnCircumference (radius * 0.42f, angle), centre.getPointOnCircumference (radius * 0.84f, angle) },
-                juce::jmax (1.6f, radius * 0.15f));
+    g.setGradientFill (juce::ColourGradient::vertical (hot ? colours::knobTop.brighter (0.08f) : colours::knobTop, disc.getY(), colours::knobBottom, disc.getBottom()));
+    g.fillEllipse (disc);
+    g.setGradientFill (juce::ColourGradient::vertical (colours::edge, disc.getY(), colours::edge.withAlpha (0.0f), centre.y));
+    g.drawEllipse (disc.reduced (0.5f), 1.0f);
+
+    // L'anello: grigio per la corsa, pieno per il valore, con una tacca dove finisce
+    const auto arc = [&] (float a, float b, juce::Colour colour)
+    {
+        juce::Path p;
+        p.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, startAngle + a * (endAngle - startAngle), startAngle + b * (endAngle - startAngle), true);
+        g.setColour (colour);
+        g.strokePath (p, juce::PathStrokeType (band));
+    };
+
+    arc (0.0f, 1.0f, colours::ledOff.withMultipliedAlpha (0.38f));
+
+    if (std::abs (to - from) > 0.002f)
+        arc (juce::jmin (from, to), juce::jmax (from, to), hot ? c.brighter (0.15f) : c);
+
+    if (size >= 34.0f)
+    {
+        g.setColour (c.withMultipliedAlpha (0.55f));
+        g.drawEllipse (juce::Rectangle<float> (radius * 2.0f - band - 4.0f, radius * 2.0f - band - 4.0f).withCentre (centre), 1.0f);
+    }
+
+    const float angle = startAngle + to * (endAngle - startAngle);
+    g.setColour (colours::text);
+    g.drawLine ({ centre.getPointOnCircumference (radius - band * 0.5f - 1.0f, angle), centre.getPointOnCircumference (radius + band * 0.5f + 1.0f, angle) },
+                juce::jmax (2.0f, size * 0.055f));
+}
+
+void surface::dotted (juce::Graphics& g, float x0, float x1, float y)
+{
+    juce::RectangleList<float> marks;
+
+    for (float x = std::round (x0); x < x1; x += 4.0f)
+        marks.addWithoutMerging ({ x, std::round (y), 1.5f, 1.5f });
+
+    g.setColour (colours::textDim.withMultipliedAlpha (0.55f));
+    g.fillRectList (marks);
+}
+
+void surface::stripes (juce::Graphics& g, juce::Rectangle<float> r, float radius, bool highlighted)
+{
+    juce::Path shape;
+    shape.addRoundedRectangle (r, radius);
+    juce::Graphics::ScopedSaveState s (g);
+    g.reduceClipRegion (shape);
+    juce::Path lines;
+    constexpr float pitch = 13.0f;
+
+    for (float x = r.getX() - r.getHeight(); x < r.getRight(); x += pitch)
+    {
+        lines.startNewSubPath (x, r.getY());
+        lines.lineTo (x + r.getHeight(), r.getBottom());
+    }
+
+    g.setColour (highlighted ? theme::fill (colours::accent).withAlpha (0.28f) : colours::textDim.withAlpha (0.13f));
+    g.strokePath (lines, juce::PathStrokeType (5.0f));
+}
+
+void surface::curve (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, const std::function<float (float)>& yAt, float fillTo)
+{
+    if (r.getWidth() < 2.0f || r.getHeight() < 2.0f)
+        return;
+
+    juce::Graphics::ScopedSaveState s (g);
+    g.reduceClipRegion (r.expanded (0.0f, 1.0f).toNearestInt());
+    const auto toY = [&r] (float v) { return r.getBottom() - juce::jlimit (-0.1f, 1.1f, v) * r.getHeight(); };
+    const float base = toY (juce::jlimit (0.0f, 1.0f, fillTo));
+    juce::Path line, area;
+    area.startNewSubPath (r.getX(), base);
+
+    for (float x = 0.0f; x <= r.getWidth(); x += 1.0f)
+    {
+        const float y = toY (yAt (x / r.getWidth()));
+        x > 0.0f ? line.lineTo (r.getX() + x, y) : line.startNewSubPath (r.getX(), y);
+        area.lineTo (r.getX() + x, y);
+    }
+
+    if (fillTo >= 0.0f)
+    {
+        // Pieno vicino alla curva, svanisce verso la base
+        area.lineTo (r.getRight(), base);
+        area.closeSubPath();
+        const bool centred = fillTo > 0.0f;
+        juce::ColourGradient fade (c.withMultipliedAlpha (0.65f), 0.0f, r.getY(), c.withMultipliedAlpha (centred ? 0.65f : 0.08f), 0.0f, r.getBottom(), false);
+
+        if (centred)
+            fade.addColour (juce::jlimit (0.01, 0.99, (double) (1.0f - fillTo)), c.withMultipliedAlpha (0.08f));
+
+        g.setGradientFill (fade);
+        g.fillPath (area);
+    }
+
+    // Sul grigio chiaro la linea e' scura e il colore lo porta il riempimento
+    g.setColour (theme::current() == theme::Kind::light ? colours::displayText : c);
+    g.strokePath (line, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 void surface::faderCap (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour line, bool vertical)

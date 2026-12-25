@@ -5,6 +5,7 @@
 */
 
 #include "DeviceVisualiser.h"
+#include "Surface.h"
 #include "Theme.h"
 #include "devices/AmpDevices.h"
 #include "devices/NamDevice.h"
@@ -18,7 +19,7 @@ namespace sonora
 namespace
 {
     /** Curva di risposta in frequenza, da 40 Hz a 12 kHz. */
-    void drawResponse (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, float minDb, float maxDb,
+    void drawResponse (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour tint, float minDb, float maxDb,
                        const std::function<double (double)>& dbAt)
     {
         constexpr double lowest = 40.0, highest = 12000.0;
@@ -39,7 +40,7 @@ namespace
         g.setColour (display::grid());
         g.fillRect (r.getX(), yFor (0.0), r.getWidth(), 1.0f);
 
-        dots::curve (g, r, display::pitch, colour, [&] (float x)
+        surface::curve (g, r, tint, [&] (float x)
         {
             return (juce::jlimit (minDb, maxDb, (float) dbAt (lowest * std::pow (highest / lowest, (double) x))) - minDb) / (maxDb - minDb);
         });
@@ -101,6 +102,9 @@ public:
         const float bent = level > 0.0f ? juce::jlimit (0.0f, 1.0f, 1.0f - dsp::Overdrive::curve (in, drive) / juce::jmax (0.0001f, straight)) : 0.0f;
         const float heat = juce::jlimit (0.0f, 1.0f, 0.18f + 0.22f * amount + 0.6f * bent);
 
+        if (compact)
+            return paintWave (g, plotArea(), drive, bent);
+
         auto tube = r.withLeft (r.getRight() - 64.0f).withSizeKeepingCentre (38.0f, juce::jmin (78.0f, r.getHeight()));
         const auto warm = juce::Colour (0xffff9d2e);
         const float glow = tube.getHeight() * 0.95f;
@@ -127,6 +131,19 @@ public:
     }
 
 private:
+    /** Un'onda che passa per la curva vera: piu' drive, piu' si squadra. */
+    void paintWave (juce::Graphics& g, juce::Rectangle<float> r, float drive, float bent) const
+    {
+        g.setColour (display::grid());
+        g.fillRect (r.getX(), r.getCentreY(), r.getWidth(), 1.0f);
+        const float top = juce::jmax (0.0001f, dsp::Overdrive::curve (0.5f, drive));
+
+        surface::curve (g, r, tint.interpolatedWith (theme::lit (colours::record), 0.6f * bent), [&] (float x)
+        {
+            return 0.5f + 0.44f * dsp::Overdrive::curve (0.5f * std::sin (x * 3.0f * juce::MathConstants<float>::twoPi), drive) / top;
+        }, 0.5f);
+    }
+
     devices::OverdriveDevice& device;
     ParameterWatch watch;
     float level = 0.0f;
@@ -151,7 +168,7 @@ public:
     {
         paintBackground (g);
         const auto s = device.settings();
-        drawResponse (g, plotArea(), colour, -18.0f, 18.0f, [&s] (double hz) { return dsp::GuitarAmp::toneDb (s, hz); });
+        drawResponse (g, plotArea(), tint, -18.0f, 18.0f, [&s] (double hz) { return dsp::GuitarAmp::toneDb (s, hz); });
     }
 
 private:
@@ -255,7 +272,7 @@ public:
         const auto credit = source.isValid() ? " di " + source.tone.creator.name + ", TONE3000" : juce::String();
 
         if (! missing)
-            drawResponse (g, r, colour, -36.0f, 12.0f, [this] (double hz) { return juce::Decibels::gainToDecibels (device.getMagnitude (hz)); });
+            drawResponse (g, r, tint, -36.0f, 12.0f, [this] (double hz) { return juce::Decibels::gainToDecibels (device.getMagnitude (hz)); });
 
         g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
         g.setColour (isMouseOver() ? display::text() : missing ? display::warning() : display::dim());

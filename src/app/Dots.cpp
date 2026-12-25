@@ -173,7 +173,7 @@ juce::String dots::fit (const juce::String& s, float pitch, float width)
 }
 
 void dots::text (juce::Graphics& g, const juce::String& s, juce::Rectangle<float> area, float pitch, juce::Colour colour,
-                 juce::Justification justification, bool showUnlit)
+                 juce::Justification justification, juce::Colour unlit)
 {
     Grid probe (g, {}, pitch, pitch, pitch);
     const float step = probe.cellWidth();
@@ -182,7 +182,7 @@ void dots::text (juce::Graphics& g, const juce::String& s, juce::Rectangle<float
     Grid grid (g, box.getTopLeft(), pitch, pitch, step * 0.8f);
 
     // A 2 pixel di passo i puntini spenti sarebbero solo una macchia
-    if (showUnlit && step >= 2.4f)
+    if (! unlit.isTransparent() && step >= 2.4f)
     {
         int x = 0;
 
@@ -198,7 +198,7 @@ void dots::text (juce::Graphics& g, const juce::String& s, juce::Rectangle<float
             x += glyph.numColumns + 1;
         }
 
-        grid.fill (colours::dotOff);
+        grid.fill (unlit);
     }
 
     int x = 0;
@@ -253,63 +253,6 @@ void dots::wave (juce::Graphics& g, juce::Rectangle<float> area, float pitch, ju
 
         grid.fill (bright ? colour : dim);
     }
-}
-
-void dots::ring (juce::Graphics& g, juce::Rectangle<float> bounds, float startAngle, float endAngle, float from, float to, juce::Colour colour)
-{
-    const float size = juce::jmin (bounds.getWidth(), bounds.getHeight());
-    const int n = size >= 50.0f ? 19 : size >= 42.0f ? 17 : size >= 32.0f ? 13 : 11;
-    const float dot = size >= 32.0f ? 3.0f : 2.4f, radius = size * 0.5f - dot * 0.5f;
-    const float low = juce::jmin (from, to), high = juce::jmax (from, to), half = 0.5f / (float) (n - 1);
-    juce::Path on, off;
-
-    for (int i = 0; i < n; ++i)
-    {
-        const float q = (float) i / (float) (n - 1);
-        const bool lit = high > 0.0f && q >= low - half && q <= high + half * 0.5f;
-        const auto p = bounds.getCentre().getPointOnCircumference (radius, startAngle + q * (endAngle - startAngle));
-        (lit ? on : off).addEllipse (juce::Rectangle<float> (dot, dot).withCentre (p));
-    }
-
-    g.setColour (colours::outline);
-    g.fillPath (off);
-    g.setColour (colour);
-    g.fillPath (on);
-}
-
-void dots::curve (juce::Graphics& g, juce::Rectangle<float> area, float pitch, juce::Colour colour,
-                  const std::function<float (float)>& yAt, float fillTo)
-{
-    Grid line (g, area, pitch), fill (g, area, pitch);
-
-    if (line.columns < 2 || line.rows < 2)
-        return;
-
-    const int last = line.rows - 1;
-    const auto rowFor = [last] (float y) { return (float) last * (1.0f - y); };
-    const int base = juce::jlimit (0, last, juce::roundToInt (rowFor (fillTo)));
-    int previous = -1;
-
-    for (int i = 0; i < line.columns; ++i)
-    {
-        const float wanted = rowFor (yAt (((float) i + 0.5f) / (float) line.columns));
-        const int row = juce::jlimit (0, last, juce::roundToInt (wanted));
-
-        // Fuori dal riquadro la curva non c'e', ma il riempimento si'
-        if (wanted > -0.6f && wanted < (float) last + 0.6f)
-        {
-            const int from = previous < 0 || std::abs (previous - row) < 2 ? row : previous < row ? previous + 1 : previous - 1;
-            line.add (i, juce::jmin (from, row), 1, std::abs (from - row) + 1);
-        }
-
-        if (fillTo >= 0.0f && row != base)
-            fill.add (i, juce::jmin (row, base), 1, std::abs (row - base));
-
-        previous = row;
-    }
-
-    fill.fill (colour.withMultipliedAlpha (0.28f));
-    line.fill (colour);
 }
 
 void dots::progress (juce::Graphics& g, juce::Rectangle<float> bounds, float proportion, juce::Colour colour)
