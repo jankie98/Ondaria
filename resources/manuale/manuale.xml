@@ -149,7 +149,7 @@
 <div class="warn"><b>Le modifiche si salvano da sole quando cambi progetto o esci.</b> Ondaria non chiede "vuoi salvare?": salva e prosegue. Chiede cosa fare solo se il salvataggio non riesce. Per provare qualcosa senza toccare il progetto usa prima "Salva con nome".</div>
 <p>"Salva con nome" crea una copia indipendente, ma l'audio non viene duplicato: la copia usa gli stessi file. Non cancellare quindi la cartella del primo progetto.</p>
 <h2>Annullare</h2>
-<p><k>Ctrl</k>+<k>Z</k> annulla e <k>Ctrl</k>+<k>Maiusc</k>+<k>Z</k> ripete: note, clip, tracce, device, manopole, automazioni. Restano fuori il pulsante di armamento e i movimenti delle macro dei rack.</p>
+<p><k>Ctrl</k>+<k>Z</k> annulla e <k>Ctrl</k>+<k>Maiusc</k>+<k>Z</k> ripete: note, clip, tracce, device, manopole, automazioni. Vale anche per le macro dei rack e i campioni del Campionatore. Resta fuori il pulsante di armamento.</p>
 <h2>Versioni precedenti</h2>
 <p>A ogni salvataggio Ondaria mette da parte la versione di prima nella cartella <c>Backup</c> accanto al progetto. Ne tiene fino a 20, distanti almeno 5 minuti. Per tornarci: <i>☰ › Apri una versione precedente</i>, poi scegli data e ora. Si apre come progetto a parte e l'originale non cambia.</p>
 <h2>Dopo una chiusura improvvisa</h2>
@@ -194,7 +194,7 @@
 <tr><td>Congela traccia</td><td>La traccia dell'Arrangement viene calcolata una volta in un file e suona da quello: strumenti ed effetti non usano più la CPU. Volume e pan restano attivi. Compare un fiocco di neve, e clip e device non si modificano.</td></tr>
 <tr><td>Scongela traccia</td><td>Torna tutto com'era, modificabile.</td></tr>
 <tr><td>Appiattisci</td><td>Sostituisce clip e device con una sola clip audio, salvata nella cartella <c>Appiattite</c> accanto al progetto. <k>Ctrl</k>+<k>Z</k> torna indietro.</td></tr></table>
-<p>Il congelamento riguarda le clip dell'Arrangement: una traccia che ha clip solo nella Session non si può congelare.</p>
+<p>Il congelamento riguarda le clip dell'Arrangement: una traccia che ha clip solo nella Session non si può congelare. Nemmeno una con un compressore acceso in sidechain.</p>
 </chapter>
 
 <chapter id="session" t="La vista Session">
@@ -435,23 +435,45 @@
 <h3>Le macro</h3>
 <p>Otto manopole che muovono ognuna più parametri insieme.</p>
 <ol><li>Clic destro sulla manopola di un device del rack › "Assegna alla macro".</li><li>Clic destro sulla macro › "Rinomina", per esempio "Brillantezza".</li><li>"Parametri e intervalli..." decide da dove a dove si muove ogni parametro. Invertendo gli estremi va al contrario.</li></ol>
+<p>I movimenti delle macro si annullano con <k>Ctrl</k>+<k>Z</k>, come quelli delle altre manopole.</p>
 </chapter>
 
 <chapter id="device" t="I device di Ondaria">
 <p class="lead">Strumenti ed effetti compresi nel programma. Gli intervalli sono quelli delle manopole.</p>
 <h2>Strumenti</h2>
 <h3>Sintetizzatore 4OSC</h3>
-<fig id="synth" cap="La pagina Volume del sintetizzatore." w="70"/>
+<fig id="synth" cap="La pagina Volume del sintetizzatore." w="60"/>
 <p>Un sintetizzatore sottrattivo a quattro oscillatori. Le pagine sotto il disegno mostrano gruppi di manopole:</p>
 <table class="w1"><tr><th>Pagina</th><th>Manopole</th></tr>
 <tr><td>Volume</td><td>Attacco (quanto ci mette ad arrivare), Decadimento, Sostegno (il livello mentre tieni il tasto), Rilascio (quanto dura dopo), Dinamica (quanto conta la forza), Legato (scivola da una nota all'altra), Livello</td></tr>
 <tr><td>Voce</td><td>Per ogni oscillatore: Semitoni, Centesimi, Livello, Impulso (la larghezza dell'onda quadra), Scordatura e Apertura (copie leggermente scordate e aperte in stereo), Pan</td></tr>
 <tr><td>Filtro</td><td>Un inviluppo proprio, Frequenza, Risonanza, Quanto (di quanto l'inviluppo muove il filtro), Segue nota. Compare se il suono usa il filtro.</td></tr></table>
 <h3>Campionatore</h3>
-<p>Suona campioni da note MIDI. Per ora l'interfaccia non ha un comando per caricarci un file, quindi in un progetto nuovo resta muto. Per suonare un campione trascinalo su uno slot o nell'Arrangement come clip audio, oppure usa un plugin campionatore.</p>
+<p>Suona file audio con le note MIDI: una cassa, un colpo di voce, una nota di pianoforte. Premi "Carica campioni", oppure trascina i file sulla scheda dalla libreria o dal computer. "+ Campione" ne aggiunge altri, fino a 64.</p>
+<fig id="campionatore" cap="Il Campionatore con tre suoni di batteria." w="56">
+  <pt x="38" y="31">Il campione scelto</pt>
+  <pt x="64" y="42">Il tasto di ogni campione</pt>
+  <pt x="65.67" y="85.2">Aggiungi un campione</pt>
+</fig>
+<ul><li><b>Un campione solo</b> si suona su tutta la tastiera, più acuto o più grave secondo il tasto.</li><li><b>Da due in su</b> ognuno ha il suo tasto, da C1 in poi, come in una batteria. Anche il primo passa su C1.</li></ul>
+<p>Clicca un campione nella lista per regolarlo:</p>
+<table class="w1"><tr><th>Comando</th><th>Effetto</th></tr>
+<tr><td>Nota</td><td>Il tasto che lo suona alla sua altezza originale. Se il campione ha un tasto solo, si sposta tutto insieme.</td></tr>
+<tr><td>Da, A</td><td>Il primo e l'ultimo tasto che lo suonano</td></tr>
+<tr><td>Volume</td><td>Il livello di quel campione, da -48 a +24 dB</td></tr>
+<tr><td>Intero</td><td>Acceso, suona fino in fondo anche se lasci il tasto, come un colpo di batteria</td></tr>
+<tr><td>Clic destro</td><td>"Sostituisci..." cambia il file e tiene le regolazioni; "Togli" lo elimina dalla lista</td></tr></table>
+<div class="tip">I file restano dove sono: il progetto ne ricorda la posizione. Se ne sposti uno, la scheda scrive "Non trovo il file" e dal clic destro lo sostituisci.</div>
 <h2>Dinamica</h2>
 <h3>Compressore</h3>
-<p>Avvicina le parti forti a quelle piano. Trascina il punto sul disegno per la <b>Soglia</b>, usa la rotella per il <b>Rapporto</b>. <b>Attacco</b> e <b>Rilascio</b> dicono quanto in fretta interviene e lascia; <b>Uscita</b> recupera il volume. <b>Sidechain</b> regola un segnale esterno, che per ora l'interfaccia non permette di collegare. In un pannello stretto alcune manopole si nascondono.</p>
+<p>Avvicina le parti forti a quelle piano. Trascina il punto sul disegno per la <b>Soglia</b>, usa la rotella per il <b>Rapporto</b>. <b>Attacco</b> e <b>Rilascio</b> dicono quanto in fretta interviene e lascia; <b>Uscita</b> recupera il volume. In un pannello stretto alcune manopole si nascondono.</p>
+<h3>Sidechain del compressore</h3>
+<fig id="compressore" cap="Il compressore del basso segue la batteria." w="56">
+  <pt x="38" y="86">La traccia che lo comanda</pt>
+  <pt x="83.96" y="68.37">Il livello del segnale di comando</pt>
+</fig>
+<p>Un'altra traccia può decidere quando abbassare il suono: per esempio la cassa fa spazio nel basso a ogni colpo. Premi "Sidechain: nessuno" sotto la curva, oppure clic destro › "Sidechain", e scegli la traccia. Compare la manopola <b>Sidechain</b>, che regola il livello di quel segnale. "Nessuno: ascolta questa traccia" lo toglie.</p>
+<ul><li>La traccia scelta comanda il compressore anche se è muta.</li><li>Dentro un rack il sidechain non è disponibile.</li><li>Nell'elenco mancano le tracce di ritorno e quelle che seguono già questa.</li><li>Una traccia che ne segue un'altra non si congela: prima togli il sidechain o spegni il compressore.</li></ul>
 <h3>Noise Gate</h3>
 <p>Chiude quando il segnale scende sotto la soglia: toglie il fruscio tra una frase e l'altra. La soglia si trascina sul disegno.</p>
 <table><tr><th>Comando</th><th>Intervallo</th><th>Effetto</th></tr>
@@ -702,7 +724,7 @@
 <p>Per spostare un progetto su un altro computer il file da solo non basta: copia anche l'audio. Registrazioni e catture stanno accanto al progetto, mentre i campioni importati restano nella cartella da cui li hai presi.</p>
 <h2>Cosa manca ancora</h2>
 <p>Queste funzioni, comuni in altre DAW, oggi non ci sono:</p>
-<ul><li>cambi di tempo e di metro nel corso del brano (tempo e metro sono unici);</li><li>effetti sul Master e gruppi di tracce;</li><li>luci dei pulsanti dei controller MIDI, accese da Ondaria;</li><li>registrazione della Session dentro l'Arrangement;</li><li>caricamento di campioni nel Campionatore;</li><li>automazione del Phaser;</li><li>misura LUFS e spettro dal vivo.</li></ul>
+<ul><li>cambi di tempo e di metro nel corso del brano (tempo e metro sono unici);</li><li>effetti sul Master e gruppi di tracce;</li><li>luci dei pulsanti dei controller MIDI, accese da Ondaria;</li><li>registrazione della Session dentro l'Arrangement;</li><li>automazione del Phaser;</li><li>misura LUFS e spettro dal vivo.</li></ul>
 <p>Guitar Studio è stato provato finora con una chitarra simulata: il giudizio sul timbro spetta a chi suona.</p>
 <h2>Licenza</h2>
 <p>Ondaria è software libero, con licenza AGPL-3.0 o successiva. Usa Tracktion Engine, JUCE, NeuralAmpModelerCore e qrcodegen. I caratteri sono Inter e JetBrains Mono, con licenza SIL Open Font. I marchi citati appartengono ai rispettivi proprietari.</p>
