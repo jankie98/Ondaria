@@ -9,6 +9,7 @@
 #include "GuitarGear.h"
 #include "Surface.h"
 #include "devices/AmpDevices.h"
+#include "session/Arrangement.h"
 #include "session/ParameterEdit.h"
 
 namespace te = tracktion;
@@ -148,68 +149,6 @@ public:
     juce::Colour colour { gear::amber };
 };
 
-/** Il volume della traccia, da prendere con un dito. */
-class GuitarLive::VolumeFader final : public juce::Component
-{
-public:
-    explicit VolumeFader (te::VolumeAndPanPlugin& p) : keepAlive (&p), param (p.volParam) {}
-    ~VolumeFader() override             { endGesture(); }
-
-    void refresh()
-    {
-        if (! juce::approximatelyEqual (shown, param->getCurrentNormalisedValue()))
-            repaint();
-    }
-
-    juce::String getText() const        { return param->getCurrentValueAsStringWithLabel(); }
-
-    void paint (juce::Graphics& g) override
-    {
-        shown = param->getCurrentNormalisedValue();
-
-        // Lo stesso fader del mixer, piu' grande
-        const auto r = getLocalBounds().toFloat().reduced (2.0f, 0.0f);
-        const float cap = 26.0f, y = juce::jmap (shown, r.getBottom() - cap * 0.5f - 3.0f, r.getY() + cap * 0.5f + 1.0f);
-        surface::rail (g, r.withSizeKeepingCentre (8.0f, r.getHeight()), y, true);
-        surface::faderCap (g, juce::Rectangle<float> (r.getWidth(), cap).withCentre ({ r.getCentreX(), y }), theme::fill (colour), true, dragging);
-    }
-
-    void mouseDown (const juce::MouseEvent&) override
-    {
-        param->getEdit().getUndoManager().beginNewTransaction ("Volume");
-        before = param->getCurrentExplicitValue();
-        start = param->getCurrentNormalisedValue();
-        dragging = true;
-        param->parameterChangeGestureBegin();
-    }
-
-    // Conta lo spostamento, non il punto toccato: un tocco per sbaglio non fa saltare il volume
-    void mouseDrag (const juce::MouseEvent& e) override
-    {
-        param->setNormalisedParameter (juce::jlimit (0.0f, 1.0f, start - (float) e.getDistanceFromDragStartY() / (float) juce::jmax (1, getHeight() - 30)), juce::sendNotification);
-        repaint();
-    }
-
-    void mouseUp (const juce::MouseEvent&) override         { endGesture(); }
-
-    juce::Colour colour { gear::amber };
-
-private:
-    void endGesture()
-    {
-        if (std::exchange (dragging, false))
-        {
-            param->parameterChangeGestureEnd();
-            parameters::recordChange (*param, before);
-        }
-    }
-
-    te::Plugin::Ptr keepAlive;
-    te::AutomatableParameter::Ptr param;
-    float shown = -1.0f, before = 0.0f, start = 0.0f;
-    bool dragging = false;
-};
-
 //==============================================================================
 GuitarLive::GuitarLive (GuitarRemote& r)
     : remote (r), closeButton (juce::String::fromUTF8 ("Esci dalla modalit\xc3\xa0 live (Esc)"), icons::close()),
@@ -239,13 +178,41 @@ GuitarLive::GuitarLive (GuitarRemote& r)
     recordButton.setToggleState (true, juce::dontSendNotification);
     recordButton.onClick = [this] { remote.record(); };
     closeButton.onClick = [this] { remote.setLiveView (false); };
-    previousPage.onClick = [this] { showPage (page - 1); };
-    nextPage.onClick = [this] { showPage (page + 1); };
+    previousPage.onClick = [this] { looperShown ? remote.stepSound (-1) : showPage (page - 1); };
+    nextPage.onClick = [this] { looperShown ? remote.stepSound (1) : showPage (page + 1); };
 
     for (auto* b : { &closeButton, &previousPage, &nextPage })
         b->setDrawsBackground (true);
 
-    for (auto c : std::initializer_list<juce::Component*> { &recordButton, &closeButton, &previousPage, &nextPage, &meter, &tuner })
+    for (int i = 0; i < 2; ++i)
+    {
+        pages[i].setOnColours (colours::panelLight, colours::text);
+        pages[i].onClick = [this, i] { showLooper (i == 1); };
+    }
+
+    ring.onClick = [this] { remote.pressLooper(); };
+    lanes.setLarge (true);
+    lanes.onMute = [this] (int layer, bool muted) { if (auto l = remote.getLooper()) l->setMuted (layer, muted); };
+    const Icon loopIcons[] = { icons::stop(), icons::undo(), icons::trash() };
+
+    for (int i = 0; i < 3; ++i)
+    {
+        loopButtons[i].setBaseColour (colours::panelLight);
+        loopButtons[i].setIcon (loopIcons[i]);
+        loopButtons[i].onClick = [this, i]
+        {
+            if (auto l = remote.getLooper())
+                i == 0 ? l->stop() : i == 1 ? l->removeLast() : l->removeAll();
+        };
+    }
+
+    for (auto c : std::initializer_list<juce::Component*> { &ring, &loopDisplay, &lanes, &loopButtons[0], &loopButtons[1], &loopButtons[2] })
+    {
+        c->setWantsKeyboardFocus (false);
+        addChildComponent (c);
+    }
+
+    for (auto c : std::initializer_list<juce::Component*> { &recordButton, &closeButton, &previousPage, &nextPage, &meter, &tuner, &pages[0], &pages[1] })
     {
         c->setWantsKeyboardFocus (false);
         addAndMakeVisible (c);
@@ -277,6 +244,61 @@ void GuitarLive::showPage (int newPage)
 {
     const int count = (int) remote.getSounds().size();
     page = juce::jlimit (0, juce::jmax (0, (count - 1) / padsPerPage), newPage);
+}
+
+void GuitarLive::showLooper (bool show)
+{
+    if (show)
+        remote.getLooper (true);
+
+    looperShown = show;
+
+    for (auto& p : pads)
+        p->setVisible (! show);
+
+    for (auto c : std::initializer_list<juce::Component*> { &ring, &loopDisplay, &lanes, &loopButtons[0], &loopButtons[1], &loopButtons[2] })
+        c->setVisible (show);
+
+    volume.reset();
+    refresh();
+    resized();
+    repaint();
+}
+
+/** Il fader a destra: della chitarra, o del loop nella sua pagina. */
+void GuitarLive::updateFader()
+{
+    auto track = remote.getGuitar();
+    te::Plugin* owner = nullptr;
+    te::AutomatableParameter::Ptr param;
+
+    if (looperShown)
+    {
+        if (auto l = remote.getLooper())
+        {
+            owner = l;
+            param = &l->level;
+        }
+    }
+    else if (auto fader = track->getVolumePlugin())
+    {
+        owner = fader;
+        param = fader->volParam;
+    }
+
+    if (owner == nullptr)
+        return volume.reset();
+
+    if (volume != nullptr && volume->getName() == owner->itemID.toString())
+        return;
+
+    volume = std::make_unique<ParameterFader> (*owner, param, true);
+    volume->setName (owner->itemID.toString());
+    volume->colour = looperShown ? colours::accent : track->getColour();
+    addAndMakeVisible (*volume);
+    auto level = track->getLevelMeterPlugin();
+    meter.setMeasurer (level != nullptr ? &level->measurer : nullptr);
+    resized();
 }
 
 void GuitarLive::rebuildEffects()
@@ -319,16 +341,7 @@ void GuitarLive::refresh()
     if (track == nullptr)
         return;
 
-    if (volume == nullptr)
-        if (auto fader = track->getVolumePlugin())
-        {
-            volume = std::make_unique<VolumeFader> (*fader);
-            volume->colour = track->getColour();
-            addAndMakeVisible (*volume);
-            auto level = track->getLevelMeterPlugin();
-            meter.setMeasurer (level != nullptr ? &level->measurer : nullptr);
-            resized();
-        }
+    updateFader();
 
     // Se la catena cambia da un'altra parte, cambiano anche gli interruttori
     const auto modules = guitar::getModules (*track);
@@ -368,7 +381,38 @@ void GuitarLive::refresh()
         pads[(size_t) i]->setToggleState (n == index, juce::dontSendNotification);
     }
 
-    const bool several = (int) sounds.size() > padsPerPage;
+    for (int i = 0; i < 2; ++i)
+        pages[i].setToggleState (looperShown == (i == 1), juce::dontSendNotification);
+
+    if (looperShown)
+    {
+        auto l = remote.getLooper();
+        const auto loop = l != nullptr ? l->getStatus() : devices::LooperDevice::Status();
+        const int layers = l != nullptr ? (int) l->getLayers().size() : 0;
+        const double bar = arrangement::barLength (track->edit).inBeats();
+        const bool some = loop.state != devices::LooperDevice::State::empty;
+        ring.show (loop, layers >= devices::LooperDevice::maxLayers);
+        loopDisplay.show (loop, bar);
+        lanes.refresh (l);
+        loopButtons[0].setEnabled (some && loop.state != devices::LooperDevice::State::stopped);
+        loopButtons[1].setEnabled (some);
+        loopButtons[2].setEnabled (some);
+
+        const juce::String info[] = { layers == 0 ? juce::String ("Nessuno strato") : layers == 1 ? juce::String ("1 strato") : juce::String (layers) + " strati",
+                                      loop.length <= 0 ? juce::String()
+                                                       : loop.beats > 0.0 ? juce::String (juce::roundToInt (loop.beats / bar)) + (juce::roundToInt (loop.beats / bar) == 1 ? " battuta" : " battute")
+                                                                          : juce::String ((double) loop.length / loop.sampleRate, 1) + " secondi" };
+
+        if (info[0] != loopInfo[0] || info[1] != loopInfo[1])
+        {
+            loopInfo[0] = info[0];
+            loopInfo[1] = info[1];
+            repaint (loopInfoArea);
+        }
+    }
+
+    // Nella pagina del looper le frecce cambiano preset, e stanno accanto al suo nome
+    const bool several = looperShown || (int) sounds.size() > padsPerPage;
 
     if (several != previousPage.isVisible())
     {
@@ -402,7 +446,7 @@ void GuitarLive::paint (juce::Graphics& g)
 
     // Il preset sul display grande: si legge da lontano, e i messaggi escono li' sotto
     surface::display (g, titleArea.toFloat(), 12.0f);
-    auto r = titleArea.reduced (20, 10);
+    auto r = titleArea.reduced (looperShown ? 76 : 20, 10);
     g.setColour (message.isNotEmpty() ? theme::lit (colours::warning) : colours::displayDim);
     g.setFont (fonts::ui (15.0f));
     g.drawFittedText (message.isNotEmpty() ? message : position, r.removeFromBottom (22), juce::Justification::centredLeft, 1, 0.7f);
@@ -416,12 +460,27 @@ void GuitarLive::paint (juce::Graphics& g)
     surface::panel (g, volumeArea.toFloat(), 14.0f);
     g.setColour (colours::text);
     g.setFont (fonts::ui (16.0f, fonts::Weight::medium));
-    g.drawText ("Volume", volumeArea.withHeight (54), juce::Justification::centred);
+    g.drawText (looperShown ? "Loop" : "Volume", volumeArea.withHeight (54), juce::Justification::centred);
 
     if (volume != nullptr)
     {
         g.setFont (fonts::mono (15.0f));
         g.drawText (volume->getText(), volumeArea.withTop (volumeArea.getBottom() - 50), juce::Justification::centred);
+    }
+
+    surface::well (g, pagesArea.toFloat(), 14.0f);
+
+    if (looperShown)
+    {
+        surface::panel (g, ringArea.toFloat(), 14.0f);
+        surface::panel (g, lanesArea.toFloat(), 14.0f);
+        auto info = loopInfoArea.withSizeKeepingCentre (loopInfoArea.getWidth(), 48);
+        g.setColour (colours::text);
+        g.setFont (fonts::ui (17.0f, fonts::Weight::semibold));
+        g.drawText (loopInfo[0], info.removeFromTop (24), juce::Justification::centredLeft);
+        g.setColour (colours::textMid);
+        g.setFont (fonts::ui (14.0f));
+        g.drawText (loopInfo[1], info, juce::Justification::centredLeft);
     }
 }
 
@@ -431,7 +490,13 @@ void GuitarLive::resized()
     constexpr int space = 16, side = 150;
     auto top = r.removeFromTop (juce::jlimit (84, 112, r.getHeight() / 8));
     closeButton.setBounds (top.removeFromRight (64).withSizeKeepingCentre (64, 64));
-    top.removeFromRight (28);
+    top.removeFromRight (space);
+    pagesArea = top.removeFromRight (180);
+    top.removeFromRight (space);
+
+    for (auto [i, half] : { std::pair { 0, pagesArea.withTrimmedRight (90) }, std::pair { 1, pagesArea.withTrimmedLeft (90) } })
+        pages[i].setBounds (half.reduced (5));
+
     tuner.setBounds (top.removeFromRight (top.getWidth() * 45 / 100));
     top.removeFromRight (space);
     titleArea = top;
@@ -454,6 +519,31 @@ void GuitarLive::resized()
     if (volume != nullptr)
         volume->setBounds (v.withTrimmedRight (18));
 
+    if (looperShown)
+    {
+        previousPage.setBounds (titleArea.withWidth (52).withSizeKeepingCentre (40, 52));
+        nextPage.setBounds (titleArea.withLeft (titleArea.getRight() - 52).withSizeKeepingCentre (40, 52));
+        ringArea = r.removeFromLeft (juce::jmin (440, r.getWidth() * 40 / 100));
+        r.removeFromLeft (space);
+        const int size = juce::jmin (380, ringArea.getWidth() - 48, ringArea.getHeight() - 48);
+        ring.setBounds (ringArea.withSizeKeepingCentre (size, size));
+
+        auto buttons = r.removeFromBottom (juce::jlimit (64, 104, r.getHeight() / 5));
+        r.removeFromBottom (space);
+
+        for (int i = 0, bw = (buttons.getWidth() - 2 * space) / 3; i < 3; ++i)
+            loopButtons[i].setBounds (buttons.getX() + i * (bw + space), buttons.getY(), bw, buttons.getHeight());
+
+        lanesArea = r;
+        r.reduce (18, 18);
+        auto info = r.removeFromTop (juce::jlimit (48, 78, r.getHeight() / 5));
+        loopInfoArea = info.removeFromRight (128);
+        loopDisplay.setBounds (info.withTrimmedRight (space));
+        r.removeFromTop (space);
+        lanes.setBounds (r);
+        return;
+    }
+
     if (previousPage.isVisible())
     {
         previousPage.setBounds (r.removeFromLeft (44));
@@ -473,7 +563,17 @@ bool GuitarLive::keyPressed (const juce::KeyPress& key)
     if (key == juce::KeyPress::leftKey || key == juce::KeyPress::upKey)         { remote.stepSound (-1); return true; }
     if (key == juce::KeyPress::rightKey || key == juce::KeyPress::downKey)      { remote.stepSound (1); return true; }
 
-    if (const int n = (int) key.getTextCharacter() - '1'; n >= 0 && n < padsPerPage && pads[(size_t) n]->isEnabled())
+    if (looperShown && key == juce::KeyPress::returnKey)                        { remote.pressLooper(); return true; }
+
+    if (looperShown && key == juce::KeyPress::backspaceKey)
+    {
+        if (auto l = remote.getLooper())
+            l->removeLast();
+
+        return true;
+    }
+
+    if (const int n = (int) key.getTextCharacter() - '1'; n >= 0 && n < padsPerPage && ! looperShown && pads[(size_t) n]->isEnabled())
     {
         pads[(size_t) n]->onClick();
         return true;

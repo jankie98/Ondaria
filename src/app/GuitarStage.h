@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "GuitarLooperView.h"
 #include "GuitarPanels.h"
 
 namespace sonora
@@ -23,6 +24,10 @@ struct GuitarRemote
     virtual void stepSound (int direction) = 0;
     virtual void record() = 0;
     virtual void toggleMute() = 0;                                  ///< muto e accorda
+    virtual devices::LooperDevice* getLooper (bool create = false) = 0;     ///< nullptr se non e' ancora servito
+    virtual void pressLooper() = 0;                                 ///< il pulsante unico del looper
+    virtual void saveLoop (capture::Destination) = 0;
+    virtual void showMessage (const juce::String&) = 0;
     virtual void setLiveView (bool) = 0;
     virtual void setCompactView (bool) = 0;
 };
@@ -52,16 +57,17 @@ public:
 private:
     class Pad;
     class EffectButton;
-    class VolumeFader;
 
     static constexpr int padsPerPage = 8;
     void rebuildEffects();
     void showPage (int);
+    void showLooper (bool);
+    void updateFader();
 
     GuitarRemote& remote;
     std::vector<std::unique_ptr<Pad>> pads;
     std::vector<std::unique_ptr<EffectButton>> effects;     ///< in fondo Ascolto e Muto e accorda
-    std::unique_ptr<VolumeFader> volume;
+    std::unique_ptr<ParameterFader> volume;                 ///< della chitarra, o del loop
     LevelMeter meter;
     TunerStrip tuner;
     FlatButton recordButton { "Registra", 16.0f };
@@ -70,6 +76,16 @@ private:
     juce::String soundName, position, message;
     juce::uint32 messageEnd = 0;
     int page = 0, ticks = 0;
+
+    // La pagina del looper
+    FlatButton pages[2] { FlatButton { "Preset", 15.0f }, FlatButton { "Looper", 15.0f } };
+    LoopRing ring;
+    LoopDisplay loopDisplay;
+    LoopLanes lanes;
+    FlatButton loopButtons[3] { FlatButton { "Ferma", 17.0f }, FlatButton { "Togli ultimo", 17.0f }, FlatButton { "Svuota", 17.0f } };
+    juce::Rectangle<int> pagesArea, ringArea, lanesArea, loopInfoArea;
+    juce::String loopInfo[2];
+    bool looperShown = false;
 };
 
 //==============================================================================

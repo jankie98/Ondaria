@@ -9,6 +9,7 @@
 #include "Session.h"
 #include "Sidechain.h"
 #include "devices/AmpDevices.h"
+#include "devices/LooperDevice.h"
 
 namespace te = tracktion;
 
@@ -52,7 +53,8 @@ bool isMixerPlugin (const te::Plugin* p)
 {
     return isFaderOrMeter (p)
         || dynamic_cast<const te::AuxSendPlugin*> (p) != nullptr
-        || dynamic_cast<const te::AuxReturnPlugin*> (p) != nullptr;
+        || dynamic_cast<const te::AuxReturnPlugin*> (p) != nullptr
+        || dynamic_cast<const devices::LooperDevice*> (p) != nullptr;
 }
 
 te::Plugin::Array getDevices (te::AudioTrack& t)

@@ -108,6 +108,10 @@ namespace icons
     Icon copy();
     Icon paste();
     Icon mute();                        ///< altoparlante barrato
+    Icon trash();
+    Icon save();                        ///< freccia che scende su una riga
+    Icon check();
+    Icon settings();                    ///< due cursori
     Icon sidePanel();                   ///< finestra con la colonna a sinistra: la libreria
 
     /** Disegna un'icona nel rettangolo dato. */

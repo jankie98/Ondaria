@@ -90,6 +90,9 @@ protected:
     DeviceParameter& add (const ParameterSpec&);
     void addExtraData (const juce::Identifier& id)      { extraData.push_back (id); }
 
+    /** Thread audio, prima di process: per chi segue il tempo del progetto. */
+    virtual void prepareBlock (const tracktion::PluginRenderContext&) {}
+
     /** Thread audio: right e' nullptr se il canale e' uno solo. */
     virtual void process (float* left, float* right, int numSamples) = 0;
 

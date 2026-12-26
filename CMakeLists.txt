@@ -155,6 +155,8 @@ set (SONORA_SESSION_SOURCES
     src/session/AudioCards.h
     src/session/AudioInputs.cpp
     src/session/AudioInputs.h
+    src/session/GuitarLooper.cpp
+    src/session/GuitarLooper.h
     src/session/GuitarRig.cpp
     src/session/GuitarRig.h
     src/session/GuitarTakes.cpp
@@ -213,6 +215,8 @@ set (SONORA_DEVICE_SOURCES
     src/devices/Device.h
     src/devices/GuitarDevices.cpp
     src/devices/GuitarDevices.h
+    src/devices/LooperDevice.cpp
+    src/devices/LooperDevice.h
     src/devices/NamDevice.cpp
     src/devices/NamDevice.h
     src/dsp/Biquad.h
@@ -220,6 +224,7 @@ set (SONORA_DEVICE_SOURCES
     src/dsp/Delays.h
     src/dsp/GainStage.h
     src/dsp/GuitarAmp.h
+    src/dsp/Looper.h
     src/dsp/NamModel.h
     src/dsp/NoiseGate.h
     src/dsp/Overdrive.h
@@ -337,6 +342,8 @@ target_sources (Sonora PRIVATE
     src/app/GuitarBrowser.cpp
     src/app/GuitarGear.cpp
     src/app/GuitarGear.h
+    src/app/GuitarLooperView.cpp
+    src/app/GuitarLooperView.h
     src/app/GuitarPanels.cpp
     src/app/GuitarStage.cpp
     src/app/GuitarView.cpp

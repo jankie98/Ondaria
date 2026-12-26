@@ -61,6 +61,11 @@ public:
     void record() override                                      { toggleRecording(); }
     void toggleMute() override;
     void chooseVariant (int index);
+    devices::LooperDevice* getLooper (bool create = false) override;
+    void pressLooper() override;
+    void pedalLooper (bool down);                               ///< un pedale solo per tutto il looper
+    void saveLoop (capture::Destination) override;
+    void showMessage (const juce::String& s) override           { notice (s); }
     void setLiveView (bool b) override                          { setLive (b); }
     void setCompactView (bool b) override                       { showCompactWindow (b); }
 
@@ -107,6 +112,9 @@ private:
     void loadTone (const tone3000::Tone&, const tone3000::Model&, tracktion::Plugin* replacing = nullptr);
     void toneFailed (const tone3000::Status&);
     void updateVisibility();
+    enum class Page { record, looper };
+    void showPage (Page);
+    bool canLoop();                                 ///< c'e' una chitarra da registrare nel loop; se no lo dice
     void addAmpItems (juce::PopupMenu&, tracktion::Plugin::Ptr amp);
     juce::String getModelInfo (tracktion::Plugin::Ptr) const;       ///< autore e marca di un modello NAM, se li dice
     void addModule (const juce::String& type);
@@ -148,6 +156,11 @@ private:
     std::unique_ptr<ChainStrip> chain;
     GuitarSetup setup;
     GuitarRecordBar recordBar;
+    GuitarLooperBar looperBar;
+    LooperOptions looperOptions;
+    FlatButton pageButtons[2] { FlatButton { "Registra", 12.0f }, FlatButton { "Looper", 12.0f } };
+    juce::Rectangle<int> dockArea, pagesArea;       ///< il pannello in fondo, e le sue linguette
+    Page page = Page::record;
     GuitarLive live;
     std::unique_ptr<juce::DocumentWindow> compact;
     bool settingUp = false;                         ///< i tre passi, chiesti dal menu dell'ingresso

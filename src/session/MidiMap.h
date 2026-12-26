@@ -88,6 +88,7 @@ struct Target
     juce::String name;
 
     std::function<void()> fire;                             ///< trigger
+    std::function<void()> release;                          ///< trigger: il comando fisico si e' alzato, se lo dice
     std::function<bool()> isOn;                             ///< onOff
     std::function<void (bool)> setOn;
 

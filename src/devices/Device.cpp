@@ -146,6 +146,7 @@ void Device::applyToBuffer (const te::PluginRenderContext& context)
     if (clearRequested.exchange (false))
         clear();
 
+    prepareBlock (context);
     process (buffer.getWritePointer (0, context.bufferStartSample),
              buffer.getNumChannels() > 1 ? buffer.getWritePointer (1, context.bufferStartSample) : nullptr,
              context.bufferNumSamples);

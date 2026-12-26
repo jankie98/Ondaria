@@ -193,6 +193,7 @@ public:
 
     /** Avvia o ferma la presa. */
     void toggle();
+    bool isRecording() const                    { return recording; }
 
     std::function<void (const juce::String&)> onStatus, onProblem;
 
