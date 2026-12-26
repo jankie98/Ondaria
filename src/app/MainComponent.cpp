@@ -13,6 +13,8 @@
 #include "Settings.h"
 #include "Surface.h"
 #include "Theme.h"
+#include "SonoraFonts.h"
+#include "TabletPage.h"
 #include "session/Arrangement.h"
 #include "session/Chain.h"
 #include "session/ProjectFile.h"
@@ -196,6 +198,8 @@ MainComponent::MainComponent (te::Engine& e)
     addChildComponent (diagnosticsPanel);
     diagnosticsPanel.onStatus = [this] (const juce::String& text) { status (text); };
     diagnosticsPanel.onShowSettings = [this] { diagnosticsPanel.dismiss(); showAudioSettings(); };
+    addChildComponent (tabletPanel);
+    tabletPanel.onStatus = [this] (const juce::String& text) { status (text); };
     addChildComponent (audioSettings);
     audioSettings.onStatus = [this] (const juce::String& text) { status (text); };
     audioSettings.getSuggestedBuffer = [this] { return monitor.getSuggestedBuffer (juce::Time::getCurrentTime()); };
@@ -222,19 +226,8 @@ MainComponent::MainComponent (te::Engine& e)
     // Tastiera virtuale: permette di suonare gli strumenti anche senza controller.
     auto& dm = engine.getDeviceManager();
 
-    if (dm.createVirtualMidiDevice (keyboardDeviceName).wasOk())
-        dm.dispatchPendingUpdates();
-
-    const auto midiOff = loadMidiInputsOff (engine);
-
-    for (auto& m : dm.getMidiInDevices())
-    {
-        m->setEnabled (! midiOff.contains (m->getName()));
-        m->setMonitorMode (te::InputDevice::MonitorMode::on);
-
-        if (m->getName() == keyboardDeviceName)
-            keyboardDevice = m;
-    }
+    dm.createVirtualMidiDevice (keyboardDeviceName);
+    updateMidiInputs();
 
     // Riapre l'ultimo progetto, o quello predefinito.
     // Se non si legge resta dov'e', e si lavora in "Senza titolo (2)".
@@ -276,6 +269,7 @@ MainComponent::MainComponent (te::Engine& e)
 
 MainComponent::~MainComponent()
 {
+    tabletServer.stop();                // le sue note arrivano da un altro thread
     sandbox::setCrashCallback (nullptr);
     keyboardState.removeListener (this);
     setEdit (nullptr);
@@ -676,6 +670,7 @@ void MainComponent::resized()
     palette.setBounds (r);
     guitarView.getLiveView().setBounds (r);
     exportPanel.setBounds (r);
+    tabletPanel.setBounds (r);
     diagnosticsPanel.setBounds (r);
     audioSettings.setBounds (r);
 
@@ -1088,12 +1083,14 @@ void MainComponent::focusSearch()
 void MainComponent::timerCallback()
 {
     updateAutomaticDetail();
+    updateMidiInputs();
     statusBar.tick();
 
     if (edit != nullptr)
         statusBar.setProject (te::EditFileOperations (*edit).getEditFile().getFileNameWithoutExtension(), edit->hasChangedSinceSaved());
 
     updateDiagnostics();
+    updateTablet();
 
     // Nome e colore della traccia nell'intestazione del pannello, anche se cambiano altrove
     if (auto t = edit != nullptr ? sessionView.getSelectedTrack() : nullptr)
@@ -1294,6 +1291,7 @@ void MainComponent::showMainMenu()
     m.addSeparator();
     m.addItem ("Impostazioni audio e MIDI...", [this] { showAudioSettings(); });
     m.addItem ("Diagnostica audio...", [this] { showDiagnostics(); });
+    m.addItem ("Collega un tablet...", [this] { showTablet(); });
 
     juce::PopupMenu tests;
     tests.addItem ("Nuova sessione di riferimento acustica", [this] { createReference (reference::Kind::acoustic); });
@@ -1433,6 +1431,7 @@ void MainComponent::showCommandPalette()
     add ("Esporta audio (mix o stem in WAV, FLAC, MP3)", "Ctrl+Shift+R", [this] { showExport(); });
     add ("Impostazioni audio e MIDI", {}, [this] { showAudioSettings(); });
     add ("Diagnostica audio (latenza, CPU, XRUN)", {}, [this] { showDiagnostics(); });
+    add ("Collega un tablet", {}, [this] { showTablet(); });
     add ("Nuova sessione di riferimento acustica", {}, [this] { createReference (reference::Kind::acoustic); });
     add ("Nuova sessione di riferimento elettrica", {}, [this] { createReference (reference::Kind::electric); });
     add ("Prova di durata: 5 minuti", {}, [this] { startEnduranceTest (300.0); });
@@ -1508,22 +1507,56 @@ void MainComponent::insertDevice (const juce::PluginDescription& desc)
 }
 
 //==============================================================================
-void MainComponent::handleNoteOn (juce::MidiKeyboardState*, int channel, int note, float velocity)
+/** Si cerca ogni volta: il motore rifa' l'elenco dei dispositivi quando se ne collega uno. */
+static std::shared_ptr<te::MidiInputDevice> findKeyboardDevice (te::Engine& engine)
 {
-    if (keyboardDevice != nullptr)
-        keyboardDevice->handleIncomingMidiMessage (nullptr, juce::MidiMessage::noteOn (channel, note, velocity));
+    for (auto& m : engine.getDeviceManager().getMidiInDevices())
+        if (m->getName() == keyboardDeviceName)
+            return m;
+
+    return {};
+}
+
+/** Una nota dalla tastiera su schermo o dal tablet. Da qualunque thread. */
+static void playNote (te::Engine& engine, capture::Capturer* capturer, const juce::MidiMessage& m)
+{
+    if (auto device = findKeyboardDevice (engine))
+        device->handleIncomingMidiMessage (nullptr, m);
 
     if (capturer != nullptr)
-        capturer->addLiveMidi (juce::MidiMessage::noteOn (channel, note, velocity));
+        capturer->addLiveMidi (m);
+}
+
+void MainComponent::updateMidiInputs()
+{
+    // L'elenco arriva poco dopo l'avvio, e cambia quando si collega qualcosa
+    const auto devices = engine.getDeviceManager().getMidiInDevices();
+    std::vector<const void*> now;
+
+    for (auto& m : devices)
+        now.push_back (m.get());
+
+    if (now == midiInputsSeen)
+        return;
+
+    midiInputsSeen = std::move (now);
+    const auto midiOff = loadMidiInputsOff (engine);
+
+    for (auto& m : devices)
+    {
+        m->setEnabled (! midiOff.contains (m->getName()));
+        m->setMonitorMode (te::InputDevice::MonitorMode::on);
+    }
+}
+
+void MainComponent::handleNoteOn (juce::MidiKeyboardState*, int channel, int note, float velocity)
+{
+    playNote (engine, capturer.get(), juce::MidiMessage::noteOn (channel, note, velocity));
 }
 
 void MainComponent::handleNoteOff (juce::MidiKeyboardState*, int channel, int note, float velocity)
 {
-    if (keyboardDevice != nullptr)
-        keyboardDevice->handleIncomingMidiMessage (nullptr, juce::MidiMessage::noteOff (channel, note, velocity));
-
-    if (capturer != nullptr)
-        capturer->addLiveMidi (juce::MidiMessage::noteOff (channel, note, velocity));
+    playNote (engine, capturer.get(), juce::MidiMessage::noteOff (channel, note, velocity));
 }
 
 void MainComponent::showExport()
@@ -1695,6 +1728,62 @@ void MainComponent::showPluginManager()
     }
 
     pluginManager->show();
+}
+
+//==============================================================================
+void MainComponent::showTablet()
+{
+    if (! tabletServer.isRunning())
+    {
+        tabletServer.addFile ("/", "text/html; charset=utf-8", TabletPage::index_html, (size_t) TabletPage::index_htmlSize);
+        tabletServer.addFile ("/inter.ttf", "font/ttf", SonoraFonts::InterRegular_ttf, (size_t) SonoraFonts::InterRegular_ttfSize);
+        tabletServer.addFile ("/inter-600.ttf", "font/ttf", SonoraFonts::InterSemiBold_ttf, (size_t) SonoraFonts::InterSemiBold_ttfSize);
+        tabletServer.addFile ("/mono.ttf", "font/ttf", SonoraFonts::JetBrainsMonoRegular_ttf, (size_t) SonoraFonts::JetBrainsMonoRegular_ttfSize);
+
+        // Stessa strada della tastiera su schermo, ma senza passare dalla finestra: una nota non aspetta un disegno
+        tabletServer.onNote = [this] (const juce::MidiMessage& m) { playNote (engine, capturer.get(), m); };
+
+        tabletServer.onCommand = [this] (const juce::String& command)
+        {
+            if (edit == nullptr)
+                return;
+
+            if (command == "play" && ! edit->getTransport().isPlaying())
+                togglePlay();
+            else if (command == "stop")
+                stopTransport (true);
+
+            updateTablet();
+        };
+
+        if (! tabletServer.start())
+            return problem ("Il collegamento con il tablet non parte: nessuna porta di rete libera");
+    }
+
+    updateTablet();
+    tabletPanel.show();
+}
+
+void MainComponent::updateTablet()
+{
+    if (! tabletServer.isRunning() || edit == nullptr)
+        return;
+
+    // Chi suona quando arriva una nota: le tracce armate che ascoltano la tastiera e hanno uno strumento
+    juce::StringArray playing;
+
+    for (auto t : te::getAudioTracks (*edit))
+        if (recorder != nullptr && recorder->isArmed (*t) && session::getTrackKind (*t) == session::TrackKind::midi
+             && std::any_of (t->pluginList.begin(), t->pluginList.end(), [] (auto p) { return p->isSynth(); }))
+            playing.add (t->getName());
+
+    auto state = std::make_unique<juce::DynamicObject>();
+    state->setProperty ("playing", edit->getTransport().isPlaying());
+    state->setProperty ("bpm", edit->tempoSequence.getTempoAt (te::TimePosition()).getBpm());
+    state->setProperty ("track", playing.joinIntoString (", "));
+    // La stima e' di andata e ritorno: qui conta solo l'uscita
+    state->setProperty ("audioMs", juce::roundToInt (monitor.getReading().roundTripMs() * 5.0) / 10.0);
+    tabletServer.setState (juce::JSON::toString (juce::var (state.release()), true));
 }
 
 void MainComponent::showAudioSettings (AudioSettingsPanel::Page page)

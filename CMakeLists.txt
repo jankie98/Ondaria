@@ -192,7 +192,9 @@ set (SONORA_SESSION_SOURCES
     src/session/Sections.cpp
     src/session/Sections.h
     src/session/Session.cpp
-    src/session/Session.h)
+    src/session/Session.h
+    src/session/TabletLink.cpp
+    src/session/TabletLink.h)
 list (TRANSFORM SONORA_SESSION_SOURCES PREPEND "${CMAKE_SOURCE_DIR}/" OUTPUT_VARIABLE SONORA_SESSION_SOURCES_ABS)
 
 # Device di Ondaria: il suono sta in src/dsp, che non dipende da JUCE ne' dal motore.
@@ -245,6 +247,14 @@ juce_add_binary_data (Tone3000Logos
         resources/tone3000/tone3000.svg
         resources/tone3000/t3k.svg)
 set_target_properties (Tone3000Logos PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# La pagina che Ondaria serve al tablet (vedi src/session/TabletLink.h)
+juce_add_binary_data (TabletPage
+    HEADER_NAME TabletPage.h
+    NAMESPACE TabletPage
+    SOURCES
+        resources/tablet/index.html)
+set_target_properties (TabletPage PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 #==============================================================================
 # Scanner dei plugin: processo separato che carica un solo file di plugin.
@@ -323,6 +333,8 @@ target_sources (Sonora PRIVATE
     src/app/StatusBar.h
     src/app/Surface.cpp
     src/app/Surface.h
+    src/app/TabletPanel.cpp
+    src/app/TabletPanel.h
     src/app/Theme.cpp
     src/app/Theme.h
     src/app/Tone3000View.cpp
@@ -331,6 +343,8 @@ target_sources (Sonora PRIVATE
     src/app/TopBar.h
     src/app/Widgets.cpp
     src/app/Widgets.h
+    external/qrcodegen/qrcodegen.cpp
+    external/qrcodegen/qrcodegen.hpp
     ${SONORA_SESSION_SOURCES}
     ${SONORA_DEVICE_SOURCES}
     ${SONORA_HOST_SOURCES})
@@ -350,6 +364,7 @@ target_link_libraries (Sonora PRIVATE
     SonoraFonts
     OndariaIcons
     Tone3000Logos
+    TabletPage
     tracktion::tracktion_core
     tracktion::tracktion_engine
     tracktion::tracktion_graph

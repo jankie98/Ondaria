@@ -21,6 +21,7 @@
 #include "PianoRoll.h"
 #include "PluginBrowserComponent.h"
 #include "PluginManagerPanel.h"
+#include "TabletPanel.h"
 #include "SessionView.h"
 #include "StatusBar.h"
 #include "TopBar.h"
@@ -114,6 +115,9 @@ private:
     void showExport();
     void showDiagnostics();
     void showPluginManager();
+    void updateMidiInputs();
+    void showTablet();
+    void updateTablet();
     void updateDiagnostics();
 
     /** Sessioni di riferimento e prova di durata. */
@@ -136,7 +140,7 @@ private:
     std::unique_ptr<tracktion::Edit> edit;
     std::unique_ptr<recording::Recorder> recorder;   // dopo edit: va distrutto prima
     std::unique_ptr<recovery::Autosaver> autosaver;  // anche questo
-    std::shared_ptr<tracktion::MidiInputDevice> keyboardDevice;
+    std::vector<const void*> midiInputsSeen;         // solo per accorgersi che l'elenco e' cambiato
     std::unique_ptr<juce::FileChooser> chooser;
 
     TopBar topBar;
@@ -163,6 +167,8 @@ private:
     DiagnosticsPanel diagnosticsPanel { monitor };
     AudioSettingsPanel audioSettings { engine };
     std::unique_ptr<PluginManagerPanel> pluginManager;
+    tablet::Server tabletServer;                ///< spento finche' non si apre il suo pannello
+    TabletPanel tabletPanel { tabletServer };
 
     IconButton keyboardButton { "Tastiera MIDI su schermo", icons::keyboard() };
     FlatButton collapseButton { "Riduci", 12.0f };
