@@ -7,6 +7,7 @@
 #include "TopBar.h"
 #include "RecordingUI.h"
 #include "Dots.h"
+#include "MidiMapView.h"
 #include "Surface.h"
 #include "session/Automation.h"
 #include "session/Session.h"
@@ -205,6 +206,13 @@ TopBar::TopBar (te::Engine& e)
                                                              &tempo, &quantisationButton, &paletteButton, &moreButton, positionButton.get(),
                                                              tapButton.get(), timeSigButton.get() })
         addAndMakeVisible (c);
+
+    // Le viste no: mentre si associa bisogna poterle cambiare. Stanno tra gli "Altri comandi"
+    for (auto& [component, command] : std::initializer_list<std::pair<juce::Component*, const char*>>
+             { { &playButton, "play" }, { &stopButton, "stop" }, { recordButton.get(), "record" }, { &captureButton, "capture" },
+               { &automationButton, "automation" }, { &loopButton, "loop" }, { &metronomeButton, "metronome" }, { &undoButton, "undo" },
+               { &redoButton, "redo" }, { &tempo, "tempo" }, { tapButton.get(), "tap" } })
+        midiui::mark (*component, midimap::targets::command (command));
 
     startTimerHz (30);
 }

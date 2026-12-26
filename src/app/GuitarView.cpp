@@ -8,6 +8,7 @@
 #include "DeviceVisualiser.h"
 #include "FreezeUI.h"
 #include "GuitarGear.h"
+#include "MidiMapView.h"
 #include "ParameterControl.h"
 #include "RecordingUI.h"
 #include "devices/AmpDevices.h"
@@ -764,6 +765,9 @@ public:
         if (p != nullptr)
             build();
 
+        for (auto* b : std::initializer_list<juce::Component*> { &power, &headPower })
+            midiui::mark (*b, p != nullptr ? midimap::targets::power (*p) : juce::String());
+
         const bool head = isHead();
         power.setVisible (p != nullptr && ! head);
         remove.setVisible (p != nullptr && ! head);
@@ -1320,7 +1324,8 @@ private:
     };
 
     class Card final : public juce::Component,
-                       public juce::SettableTooltipClient
+                       public juce::SettableTooltipClient,
+                       public midiui::ZoneProvider
     {
     public:
         Card (ChainStrip& s, te::Plugin* p) : strip (s), plugin (p), part (isRigPart (*p)), modelKey (key())
@@ -1350,6 +1355,13 @@ private:
         }
 
         bool isPart() const             { return part; }
+
+        /** La spia nelle schede strette, l'interruttore a pedale nelle altre. */
+        std::vector<midiui::Zone> getMidiZones() override
+        {
+            const auto led = juce::Rectangle<float> (24.0f, 24.0f).withCentre (ledCentre()).toNearestInt();
+            return { { part ? led : footswitch, midimap::targets::power (*plugin) } };
+        }
 
         int getWantedWidth() const
         {
@@ -1674,6 +1686,9 @@ GuitarView::GuitarView (te::Engine& e)
     for (auto* b : { &previousButton, &nextButton, &saveButton, &compactButton, &liveButton })
         b->setDrawsBackground (true);
 
+    midiui::mark (previousButton, midimap::targets::command ("previousPreset"));
+    midiui::mark (nextButton, midimap::targets::command ("nextPreset"));
+    midiui::mark (liveButton, midimap::targets::command ("live"));
     previousButton.onClick = [this] { stepSound (-1); };
     nextButton.onClick = [this] { stepSound (1); };
     saveButton.onClick = [this] { showSaveMenu(); };

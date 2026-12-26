@@ -1,0 +1,29 @@
+diff --git a/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.cpp b/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.cpp
+index 281ed12..8446122 100644
+--- a/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.cpp
++++ b/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.cpp
+@@ -398,6 +398,9 @@ bool PhysicalMidiInputDevice::tryToSendTimecode (const juce::MidiMessage& messag
+ 
+ void PhysicalMidiInputDevice::handleIncomingMidiMessage (const juce::MidiMessage& m, MPESourceID sourceID)
+ {
++    if (engine.getEngineBehaviour().interceptPhysicalMidiMessage (*this, m))
++        return;
++
+     if (minimumLengthMs > 0)
+     {
+         if (m.isNoteOn())
+diff --git a/modules/tracktion_engine/utilities/tracktion_EngineBehaviour.h b/modules/tracktion_engine/utilities/tracktion_EngineBehaviour.h
+index 5b85d2a..956d127 100644
+--- a/modules/tracktion_engine/utilities/tracktion_EngineBehaviour.h
++++ b/modules/tracktion_engine/utilities/tracktion_EngineBehaviour.h
+@@ -139,6 +139,10 @@ public:
+     virtual bool isMidiDriverUsedForIncommingMessageTiming()                        { return true; }
+     virtual void setMidiDriverUsedForIncommingMessageTiming (bool)                  {}
+ 
++    /** Ondaria: called on the MIDI thread for every message of a physical input, before anything else
++        sees it. Return true if the message was dealt with and shouldn't go any further. */
++    virtual bool interceptPhysicalMidiMessage (MidiInputDevice&, const juce::MidiMessage&)   { return false; }
++
+     virtual bool shouldPlayMidiGuideNotes()                                         { return false; }
+ 
+     virtual int getNumberOfCPUsToUseForAudio()                                      { return juce::jmax (1, juce::SystemStats::getNumCpus()); }

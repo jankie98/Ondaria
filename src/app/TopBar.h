@@ -31,6 +31,10 @@ public:
     enum class View { session, arrangement, guitar };
     void setView (View);
 
+    /** Un colpo per battere il tempo. */
+    void tap();
+    void toggleAutomation();
+
     std::function<void (View)> onViewChanged;
     std::function<void()> onShowMenu, onShowCommandPalette;
 
@@ -52,8 +56,6 @@ private:
     void showTimeSigMenu();
     juce::PopupMenu quantisationMenu();
     void showHiddenMenu();
-    void toggleAutomation();
-    void tap();
 
     tracktion::Engine& engine;
     tracktion::Edit* edit = nullptr;

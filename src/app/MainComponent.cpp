@@ -61,6 +61,7 @@ MainComponent::MainComponent (te::Engine& e)
 
         if (on)
         {
+            setMidiMapping (false);
             live.setBounds (getLocalBounds());
             live.toFront (true);
         }
@@ -193,7 +194,15 @@ MainComponent::MainComponent (te::Engine& e)
     deviceChain.onStatus = [this] (const juce::String& m) { status (m); };
     setDetail (Detail::devices);
     addChildComponent (manualPanel);
-    manualPanel.onLayoutChanged = [this] { resized(); };
+    manualPanel.onLayoutChanged = [this]
+    {
+        if (manualPanel.isVisible())
+            setMidiMapping (false);
+
+        resized();
+    };
+    addChildComponent (midiMapOverlay);
+    addChildComponent (midiMapPanel);
     addChildComponent (palette);
     addChildComponent (exportPanel);
     exportPanel.onStatus = [this] (const juce::String& text) { status (text); };
@@ -224,6 +233,7 @@ MainComponent::MainComponent (te::Engine& e)
     };
 
     audiocards::restoreChannels (engine);
+    setUpMidiMapping();
 
     // Tastiera virtuale: permette di suonare gli strumenti anche senza controller.
     auto& dm = engine.getDeviceManager();
@@ -294,6 +304,7 @@ void MainComponent::setEdit (std::unique_ptr<te::Edit> newEdit)
         diagnosticsPanel.setTest ({}, false);
     }
 
+    midiMap.setEdit (nullptr);
     sessionView.setRecorder (nullptr);
     arrangement.setRecorder (nullptr);
     guitarView.setRecorder (nullptr);
@@ -353,6 +364,7 @@ void MainComponent::setEdit (std::unique_ptr<te::Edit> newEdit)
     guitarView.setRecorder (recorder.get());
     guitarView.setEdit (edit.get());
     recorder->setSelectedTrack (sessionView.getSelectedTrack());
+    midiMap.setEdit (edit.get());
 
     if (auto top = getTopLevelComponent(); top != nullptr && top != this)
         top->setName ("Ondaria - " + te::EditFileOperations (*edit).getEditFile().getFileNameWithoutExtension());
@@ -681,7 +693,8 @@ void MainComponent::resized()
 
     topBar.setBounds (r.removeFromTop (metrics::topBarHeight));
     statusBar.setBounds (r.removeFromBottom (statusBarHeight));
-    r = placeManual (r);
+    r = placeSideColumn (r);
+    midiMapOverlay.setBounds (getLocalBounds());
     guitarView.setBounds (r);
     browser.setBounds (r.removeFromLeft (browserWidth()));
 
@@ -1094,6 +1107,7 @@ void MainComponent::timerCallback()
 
     updateDiagnostics();
     updateTablet();
+    updateMidiMapping();
 
     // Nome e colore della traccia nell'intestazione del pannello, anche se cambiano altrove
     if (auto t = edit != nullptr ? sessionView.getSelectedTrack() : nullptr)
@@ -1150,6 +1164,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
 
     if (key == juce::KeyPress::F1Key)                   { showManual(); return true; }
     if (key == juce::KeyPress::escapeKey && performance::enabled) { togglePerformance(); return true; }
+    if (key == juce::KeyPress::escapeKey && midiMapPanel.isVisible()) { setMidiMapping (false); return true; }
     if (key == juce::KeyPress::escapeKey && manualPanel.isVisible()) { manualPanel.dismiss(); return true; }
     if (cmd && mods.isShiftDown() && is ('c'))          { captureNow(); return true; }
     if (cmd && mods.isShiftDown() && is ('r'))          { showExport(); return true; }
@@ -1171,6 +1186,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     if (is ('o'))                          { openProject(); return true; }
     if (is ('n'))                          { newProject(); return true; }
     if (is ('k'))                          { showCommandPalette(); return true; }
+    if (is ('m'))                          { setMidiMapping (! midiMapPanel.isVisible()); return true; }
     if (is ('f'))                          { focusSearch(); return true; }
     if (is ('b') && browser.isVisible())   { setBrowserCollapsed (! browserCollapsed); return true; }
     if (is ('g') && mods.isShiftDown())   { setDetail (Detail::devices); deviceChain.ungroupSelection(); return true; }
@@ -1296,6 +1312,7 @@ void MainComponent::showMainMenu()
     m.addSeparator();
     m.addItem ("Impostazioni audio e MIDI...", [this] { showAudioSettings(); });
     m.addItem ("Diagnostica audio...", [this] { showDiagnostics(); });
+    m.addItem ("Associa MIDI (Ctrl+M)", true, midiMapPanel.isVisible(), [this] { setMidiMapping (! midiMapPanel.isVisible()); });
     m.addItem ("Collega un tablet...", [this] { showTablet(); });
     m.addItem ("Manuale (F1)", true, manualPanel.isVisible(), [this] { manualPanel.isVisible() ? manualPanel.dismiss() : manualPanel.show(); });
 
@@ -1437,6 +1454,7 @@ void MainComponent::showCommandPalette()
     add ("Esporta audio (mix o stem in WAV, FLAC, MP3)", "Ctrl+Shift+R", [this] { showExport(); });
     add ("Impostazioni audio e MIDI", {}, [this] { showAudioSettings(); });
     add ("Diagnostica audio (latenza, CPU, XRUN)", {}, [this] { showDiagnostics(); });
+    add ("Associa MIDI: manopole e pulsanti di un controller", "Ctrl+M", [this] { setMidiMapping (true); });
     add ("Collega un tablet", {}, [this] { showTablet(); });
     add ("Manuale di Ondaria", "F1", [this] { manualPanel.show(); });
     add ("Nuova sessione di riferimento acustica", {}, [this] { createReference (reference::Kind::acoustic); });
@@ -1778,6 +1796,7 @@ std::pair<juce::String, juce::String> MainComponent::manualTopicUnderMouse() con
     auto* under = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
     auto over = [under] (const juce::Component& c) { return under != nullptr && (under == &c || c.isParentOf (under)); };
 
+    if (midiMapPanel.isVisible() || over (midiMapPanel)) return { "controller", {} };
     if (over (topBar))          return { "finestra", "La barra in alto" };
     if (over (statusBar))       return { "finestra", "La barra di stato" };
     if (over (browser))         return { "libreria", {} };
@@ -1800,21 +1819,22 @@ void MainComponent::showManual()
         manualPanel.show (chapter, topic);
 }
 
-/** Mette il manuale a destra e restituisce lo spazio che resta. Se la vista diventerebbe troppo
-    stretta, il manuale le sta sopra invece di stringerla. */
-juce::Rectangle<int> MainComponent::placeManual (juce::Rectangle<int> r)
+/** Mette il manuale, o "Associa MIDI", a destra e restituisce lo spazio che resta. Se la vista
+    diventerebbe troppo stretta, la colonna le sta sopra invece di stringerla. */
+juce::Rectangle<int> MainComponent::placeSideColumn (juce::Rectangle<int> r)
 {
-    if (! manualPanel.isVisible())
+    if (! manualPanel.isVisible() && ! midiMapPanel.isVisible())
         return r;
 
-    if (manualPanel.isWide())
+    if (manualPanel.isVisible() && manualPanel.isWide())
     {
         manualPanel.setBounds (r);
         return r;
     }
 
-    const auto column = r.removeFromRight (ManualPanel::columnWidth);
-    manualPanel.setBounds (column);
+    const bool manual = manualPanel.isVisible();
+    const auto column = r.removeFromRight (manual ? ManualPanel::columnWidth : MidiMapPanel::columnWidth);
+    (manual ? (juce::Component&) manualPanel : midiMapPanel).setBounds (column);
 
     const int least = view == TopBar::View::guitar ? 1000 : browserWidth() + minViewWidth;
     return r.getWidth() >= least ? r : r.withRight (column.getRight());

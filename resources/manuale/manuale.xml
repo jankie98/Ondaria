@@ -92,6 +92,7 @@
 <tr><td>Esporta audio...</td><td>Capitolo <ref id="export"/>.</td></tr>
 <tr><td>Impostazioni audio e MIDI...</td><td>Capitolo <ref id="audio"/>.</td></tr>
 <tr><td>Diagnostica audio..., Prove di riferimento</td><td>Capitolo <ref id="problemi"/>.</td></tr>
+<tr><td>Associa MIDI (Ctrl+M)</td><td>Manopole e pulsanti di un controller. Capitolo <ref id="controller"/>.</td></tr>
 <tr><td>Collega un tablet...</td><td>Capitolo <ref id="tablet"/>.</td></tr>
 <tr><td>Manuale</td><td>Queste pagine, anche con <k>F1</k></td></tr>
 <tr><td>Tema chiaro</td><td>Passa dal tema scuro a quello chiaro e viceversa.</td></tr>
@@ -596,6 +597,39 @@
 <p>Per suonare è meglio il cavo USB: collegalo, poi accendi "tethering USB" nelle impostazioni del tablet. Nel pannello compare la rete del cavo. Con il Wi-Fi il ritardo cambia di continuo.</p>
 </chapter>
 
+<chapter id="controller" t="Controller MIDI">
+<p class="lead">Le manopole, i fader, i pulsanti e i pedali di un controller MIDI possono muovere quasi tutto quello che vedi in Ondaria: volumi, mandate, device, clip, scene, trasporto, preset della chitarra.</p>
+<h2>Associare un comando</h2>
+<ol><li>Collega il controller al computer. Ondaria lo riconosce da sola: se non succede, controlla che sia acceso in <i>☰ › Impostazioni audio e MIDI...</i>, pagina MIDI.</li>
+<li>Premi <k>Ctrl</k>+<k>M</k>, o scegli <i>☰ › Associa MIDI</i>. I comandi che si possono associare diventano arancioni e a destra si apre una colonna.</li>
+<li>Clicca il comando, per esempio il volume di una traccia.</li>
+<li>Muovi la manopola, o premi il pulsante o il pedale. Sul comando compare il suo numero: è fatto.</li>
+<li>Continua con gli altri. <k>Ctrl</k>+<k>M</k> o <k>Esc</k> per finire.</li></ol>
+<fig id="midi" cap="Associa MIDI in Guitar Studio." w="100"><pt x="37.9" y="10">Preset successivo, mosso dalla nota F1</pt><pt x="34.2" y="38.5">Gain dell'ampli, mosso dalla manopola CC 1</pt><pt x="39.1" y="71">Interruttore dell'Overdrive</pt><pt x="78.5" y="24">Ultimo comando arrivato dal controller</pt><pt x="78.5" y="56">Un'associazione aperta, con le sue scelte</pt></fig>
+<p>Nel frattempo puoi scorrere, scegliere tracce e cambiare vista. Un comando associato di nuovo passa al nuovo controllo; lo stesso controllo invece può muovere più comandi insieme. Un clic destro su un comando arancione toglie l'associazione. Fuori da questa modalità, "Associa MIDI..." è anche nel menu con il clic destro delle manopole dei device e delle macro.</p>
+<h2>Cosa si può associare</h2>
+<table class="w1"><tr><th>Dove</th><th>Comandi</th></tr>
+<tr><td>Barra in alto</td><td>Riproduci, Stop, Registra, cattura, automazioni, metronomo, loop, tempo, TAP, annulla e ripeti</td></tr>
+<tr><td>Session</td><td>Clip, scene, "Ferma tutte", stop delle tracce, volume, pan, mandate, muto, solo, arma, Master</td></tr>
+<tr><td>Arrangement</td><td>Volume, muto, solo e arma di ogni traccia, Master</td></tr>
+<tr><td>Device</td><td>Ogni manopola e pulsante, macro dei rack, acceso o escluso</td></tr>
+<tr><td>Guitar Studio</td><td>Ampli, effetti, interruttori dei pedali, volume d'uscita, preset precedente e successivo, varianti A, B, C e D</td></tr>
+<tr><td>Altri comandi...</td><td>In fondo alla colonna: quello che non ha un pulsante in vista, come "Lancia la scena successiva", i preset da 1 a 8, il volume della traccia scelta e il cambio di vista</td></tr></table>
+<h2>Regolare un'associazione</h2>
+<p>Nella colonna a destra un clic su un'associazione la apre. La spia si accende quando il suo controllo si muove.</p>
+<table class="w1"><tr><th>Scelta</th><th>Cosa fa</th></tr>
+<tr><td>Come agisce</td><td>"Manopola, fader o pedale" segue la posizione. "Pulsante: ogni pressione cambia" passa da un estremo all'altro. "Pulsante: solo finché è premuto" torna indietro quando lo lasci. Le voci "Senza fine" sono per le manopole che girano senza fermarsi: se il valore salta o va al contrario, prova le altre due.</td></tr>
+<tr><td>Da / a</td><td>Dove arriva il valore ai due estremi del controllo. Le due frecce invertono il verso.</td></tr>
+<tr><td>Risposta</td><td>Lineare, lenta all'inizio o veloce all'inizio: utile con i pedali di volume.</td></tr>
+<tr><td>Aggancio morbido</td><td>Se la manopola non è dove si trova il valore, il valore non salta: aspetta che lei lo raggiunga. La barra di stato dice se alzarla o abbassarla. Toglilo se preferisci che il valore salti subito.</td></tr>
+<tr><td>Togli</td><td>Elimina l'associazione.</td></tr></table>
+<h2>Cosa resta e dove</h2>
+<ul><li>I comandi generali e quelli di Guitar Studio valgono <b>in tutti i progetti</b>: una pedaliera si imposta una volta sola, e continua a muovere lo stesso effetto anche se cambi preset. Se il preset non ha quell'effetto, il pedale intanto non fa niente.</li>
+<li>Tracce, clip, scene e device valgono <b>in questo progetto</b>: si salvano con lui e si annullano con <k>Ctrl</k>+<k>Z</k>.</li></ul>
+<div class="tip"><b>Un tasto associato non suona più.</b> Le note e i controlli associati servono solo al loro comando e non arrivano agli strumenti. Gli altri continuano a suonare come prima.</div>
+<p>Un parametro mosso da una macro si muove solo con la macro: associa quella. Tutto il movimento di una manopola si annulla in una volta, e con la spezzata accesa si scrive come automazione.</p>
+</chapter>
+
 <chapter id="export" t="Esportare il brano">
 <fig id="export" cap="Il pannello di export." w="72"/>
 <p><k>Ctrl</k>+<k>Maiusc</k>+<k>R</k>. L'export usa la linea del tempo dell'Arrangement: quello che hai solo nella Session non viene esportato.</p>
@@ -644,7 +678,7 @@
 <chapter id="scorciatoie" t="Scorciatoie da tastiera">
 <cols>
 <h3>Ovunque</h3><table class="ks">
-<tr><td><k>Spazio</k></td><td>Riproduci / ferma</td></tr><tr><td><k>Tab</k></td><td>Vista successiva</td></tr><tr><td><k>F9</k></td><td>Registra</td></tr><tr><td><k>F11</k></td><td>Performance / live</td></tr><tr><td><k>F1</k></td><td>Manuale</td></tr><tr><td><k>Ctrl</k>+<k>K</k></td><td>Palette comandi</td></tr><tr><td><k>Ctrl</k>+<k>F</k></td><td>Cerca nella libreria</td></tr><tr><td><k>Ctrl</k>+<k>B</k></td><td>Apri / chiudi la libreria</td></tr><tr><td><k>Ctrl</k>+<k>T</k></td><td>Nuova traccia</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>C</k></td><td>Cattura</td></tr><tr><td><k>Ctrl</k>+<k>Z</k></td><td>Annulla</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>Z</k>, <k>Ctrl</k>+<k>Y</k></td><td>Ripeti</td></tr></table>
+<tr><td><k>Spazio</k></td><td>Riproduci / ferma</td></tr><tr><td><k>Tab</k></td><td>Vista successiva</td></tr><tr><td><k>F9</k></td><td>Registra</td></tr><tr><td><k>F11</k></td><td>Performance / live</td></tr><tr><td><k>F1</k></td><td>Manuale</td></tr><tr><td><k>Ctrl</k>+<k>M</k></td><td>Associa MIDI</td></tr><tr><td><k>Ctrl</k>+<k>K</k></td><td>Palette comandi</td></tr><tr><td><k>Ctrl</k>+<k>F</k></td><td>Cerca nella libreria</td></tr><tr><td><k>Ctrl</k>+<k>B</k></td><td>Apri / chiudi la libreria</td></tr><tr><td><k>Ctrl</k>+<k>T</k></td><td>Nuova traccia</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>C</k></td><td>Cattura</td></tr><tr><td><k>Ctrl</k>+<k>Z</k></td><td>Annulla</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>Z</k>, <k>Ctrl</k>+<k>Y</k></td><td>Ripeti</td></tr></table>
 <h3>Progetto</h3><table class="ks"><tr><td><k>Ctrl</k>+<k>N</k></td><td>Nuovo</td></tr><tr><td><k>Ctrl</k>+<k>O</k></td><td>Apri</td></tr><tr><td><k>Ctrl</k>+<k>S</k></td><td>Salva</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>S</k></td><td>Salva con nome</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>R</k></td><td>Esporta audio</td></tr></table>
 <h3>Device</h3><table class="ks"><tr><td><k>Ctrl</k>+<k>G</k></td><td>Metti in un rack</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>G</k></td><td>Separa il rack</td></tr></table>
 <h3>Session</h3><table class="ks"><tr><td><k>Invio</k></td><td>Lancia la clip</td></tr><tr><td><k>Maiusc</k>+<k>Invio</k></td><td>Lancia la scena</td></tr><tr><td>Frecce</td><td>Muovi la selezione</td></tr><tr><td><k>Canc</k></td><td>Elimina la clip</td></tr></table>
@@ -668,7 +702,7 @@
 <p>Per spostare un progetto su un altro computer il file da solo non basta: copia anche l'audio. Registrazioni e catture stanno accanto al progetto, mentre i campioni importati restano nella cartella da cui li hai presi.</p>
 <h2>Cosa manca ancora</h2>
 <p>Queste funzioni, comuni in altre DAW, oggi non ci sono:</p>
-<ul><li>cambi di tempo e di metro nel corso del brano (tempo e metro sono unici);</li><li>effetti sul Master e gruppi di tracce;</li><li>assegnazione di manopole e pulsanti MIDI ai comandi dell'app;</li><li>registrazione della Session dentro l'Arrangement;</li><li>caricamento di campioni nel Campionatore;</li><li>automazione del Phaser;</li><li>misura LUFS e spettro dal vivo.</li></ul>
+<ul><li>cambi di tempo e di metro nel corso del brano (tempo e metro sono unici);</li><li>effetti sul Master e gruppi di tracce;</li><li>luci dei pulsanti dei controller MIDI, accese da Ondaria;</li><li>registrazione della Session dentro l'Arrangement;</li><li>caricamento di campioni nel Campionatore;</li><li>automazione del Phaser;</li><li>misura LUFS e spettro dal vivo.</li></ul>
 <p>Guitar Studio è stato provato finora con una chitarra simulata: il giudizio sul timbro spetta a chi suona.</p>
 <h2>Licenza</h2>
 <p>Ondaria è software libero, con licenza AGPL-3.0 o successiva. Usa Tracktion Engine, JUCE, NeuralAmpModelerCore e qrcodegen. I caratteri sono Inter e JetBrains Mono, con licenza SIL Open Font. I marchi citati appartengono ai rispettivi proprietari.</p>

@@ -46,6 +46,12 @@ public:
     /** Seleziona lo slot (e la sua clip) della traccia alla scena data. */
     void selectSlot (tracktion::AudioTrack*, int sceneIndex);
 
+    /** Come premere il pulsante dello slot: lancia la clip, registra o ferma la traccia. */
+    void triggerSlot (tracktion::AudioTrack&, int sceneIndex);
+
+    /** Lancia la scena scelta, o quella che le sta direction posti piu' giu', che diventa la scelta. */
+    void launchSelectedScene (int direction);
+
     /** Chiamata quando cambia la traccia selezionata. */
     std::function<void (tracktion::AudioTrack*)> onTrackSelected;
 

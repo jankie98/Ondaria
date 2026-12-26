@@ -43,7 +43,7 @@ struct ManualTests final : public juce::UnitTest
 
         beginTest ("Le pagine che l'app apre con F1 esistono");
 
-        for (auto* id : { "finestra", "libreria", "catena", "pianoroll", "clipaudio", "session", "arrangement", "chitarra" })
+        for (auto* id : { "finestra", "libreria", "catena", "pianoroll", "clipaudio", "session", "arrangement", "chitarra", "controller" })
             expect (book.find (id).has_value(), id);
 
         const auto small = Book::parse (juce::String::fromUTF8 (

@@ -7,6 +7,7 @@
 #include "GuitarPanels.h"
 #include "Dots.h"
 #include "GuitarGear.h"
+#include "MidiMapView.h"
 #include "Surface.h"
 #include "AudioClipEditor.h"
 #include "RecordingUI.h"
@@ -794,6 +795,7 @@ VariantStrip::VariantStrip()
             if (auto& action = menu ? onCleared : onChosen)
                 action (i);
         };
+        midiui::mark (*b, midimap::targets::command ("variant" + juce::String (i + 1)));
         addAndMakeVisible (*b);
         letters.push_back (std::move (b));
     }

@@ -10,6 +10,7 @@
 #include "PluginWindow.h"
 #include "TaskOverlay.h"
 #include "session/AudioInputs.h"
+#include "session/MidiMap.h"
 
 namespace sonora
 {
@@ -58,6 +59,12 @@ public:
         static const int wanted = juce::SystemStats::getEnvironmentVariable ("ONDARIA_THREAD_AUDIO", {}).getIntValue();
         const int available = juce::jmax (1, juce::SystemStats::getNumCpus());
         return juce::jlimit (1, available, wanted > 0 ? wanted : 4);
+    }
+
+    /** I comandi fisici associati muovono Ondaria e non arrivano agli strumenti. */
+    bool interceptPhysicalMidiMessage (tracktion::MidiInputDevice& device, const juce::MidiMessage& m) override
+    {
+        return midimap::intercept (device.getName(), m);
     }
 };
 

@@ -60,6 +60,7 @@ public:
     void stepSound (int direction) override;
     void record() override                                      { toggleRecording(); }
     void toggleMute() override;
+    void chooseVariant (int index);
     void setLiveView (bool b) override                          { setLive (b); }
     void setCompactView (bool b) override                       { showCompactWindow (b); }
 
@@ -88,7 +89,6 @@ private:
     void trackChanged();
     void updateTimer();
     void showSoundsMenu();
-    void chooseVariant (int index);
     void clearVariant (int index);
     void showSaveMenu();
     void addSaveItems (juce::PopupMenu&);

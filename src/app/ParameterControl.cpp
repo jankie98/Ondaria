@@ -5,6 +5,7 @@
 */
 
 #include "ParameterControl.h"
+#include "MidiMapView.h"
 #include "Surface.h"
 #include "session/ParameterEdit.h"
 #include "session/Racks.h"
@@ -167,6 +168,8 @@ private:
 ParameterControl::ParameterControl (te::AutomatableParameter::Ptr p, te::RackType::Ptr r)
     : param (std::move (p)), rack (std::move (r))
 {
+    midiui::mark (*this, midimap::targets::parameter (*param));
+
     if (auto d = dynamic_cast<devices::DeviceParameter*> (param.get()))
         spec = &d->spec;
 
@@ -510,7 +513,7 @@ void ParameterControl::showChoices()
 
 void ParameterControl::showMenu()
 {
-    if (rack == nullptr || param == nullptr)
+    if (param == nullptr)
         return;
 
     juce::PopupMenu m, assign;
@@ -518,6 +521,12 @@ void ParameterControl::showMenu()
     auto p = param;
 
     m.addSectionHeader (param->getParameterName());
+    midiui::addMenuItems (m, midimap::targets::parameter (*param));
+
+    if (r == nullptr)
+        return m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
+
+    m.addSeparator();
 
     for (int i = 0; i < racks::numMacros; ++i)
         assign.addItem (racks::getMacroName (*r, i), true, i == macro, [r, p, i]
