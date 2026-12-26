@@ -1,0 +1,676 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Il manuale di Ondaria: lo stesso testo per il pannello dell'app (src/app/ManualPanel) e per il PDF
+     (docs/manuale/genera.py). Etichette: docs/manuale/LEGGIMI.md -->
+<manuale data="26 dicembre 2026">
+<chapter id="inizio" t="Per iniziare">
+<p class="lead">Ondaria è una DAW open source per Linux e Windows: serve per registrare, comporre, suonare dal vivo e mixare. Ha tre viste sullo stesso progetto e carica i plugin VST3, CLAP, LV2 e LADSPA.</p>
+<h2>Le tre viste</h2>
+<table class="w1"><tr><th>Vista</th><th>A cosa serve</th></tr>
+<tr><td>Session</td><td>Una griglia di clip da lanciare a tempo, per provare idee, improvvisare e suonare dal vivo. Contiene anche il mixer.</td></tr>
+<tr><td>Arrangement</td><td>Il brano sulla linea del tempo, dall'inizio alla fine, con sezioni, automazioni e montaggio.</td></tr>
+<tr><td>Guitar Studio</td><td>Ampli, cassa, effetti, accordatore e registrazione per la chitarra, già collegati.</td></tr></table>
+<p><k>Tab</k> passa da una vista all'altra. Tracce, device, mixer e tempo sono in comune: cambia solo il modo di lavorarci.</p>
+<h2>Installare e aggiornare</h2>
+<h3>Linux</h3>
+<ol><li>Estrai il pacchetto <c>Ondaria-linux-x64.tar.gz</c> in una cartella che non sposterai.</li><li>Lancia <c>./installa.sh</c>: aggiunge Ondaria al menu delle applicazioni, solo per il tuo utente e senza permessi di amministratore.</li><li>Lascia <c>ondaria-plugin-scanner</c> nella stessa cartella di Ondaria: serve per cercare i plugin e per isolarli.</li></ol>
+<p>Se sul computer c'è la voce di menu "Aggiorna Ondaria", quella scarica e installa l'ultima versione pronta. Chiudi Ondaria prima di usarla.</p>
+<h3>Windows</h3>
+<p>Estrai <c>Ondaria-windows-x64.zip</c> e avvia <c>Ondaria.exe</c>. Anche qui <c>ondaria-plugin-scanner</c> deve restare nella stessa cartella.</p>
+<h2>I primi cinque minuti</h2>
+<ol><li><b>Scegli la scheda audio.</b> Menu <i>☰ › Impostazioni audio e MIDI...</i>, pagina Scheda. Vedi il capitolo <ref id="audio"/>.</li>
+<li><b>Aggiungi uno strumento.</b> Clicca una traccia, poi nella libreria a sinistra fai doppio clic su "Sintetizzatore 4OSC".</li>
+<li><b>Suona.</b> La traccia selezionata è già pronta a ricevere il MIDI. Senza una tastiera collegata usa quella su schermo: il pulsante con i tasti a destra nel pannello in basso.</li>
+<li><b>Scrivi una clip.</b> Doppio clic su uno slot vuoto della Session. In basso si apre il piano roll: ogni clic scrive una nota.</li>
+<li><b>Lanciala.</b> Clic sul triangolo della clip, oppure <k>Invio</k>. <k>Spazio</k> ferma e riparte.</li>
+<li><b>Salva.</b> <k>Ctrl</k>+<k>S</k>. I progetti stanno in <c>Documenti/Ondaria</c>.</li></ol>
+<p>Vuoi solo suonare la chitarra? Premi <k>Tab</k> fino a Guitar Studio: quattro scelte e si parte (capitolo <ref id="chitarra"/>).</p>
+<div class="tip"><b>Non sai cosa fa un comando?</b> Passaci sopra il mouse: la barra in basso a sinistra spiega cosa fa quell'elemento e con quali tasti.</div>
+<h2>Come leggere questo manuale</h2>
+<p>Dentro Ondaria si apre con <k>F1</k> o da <i>☰ › Manuale</i>, in una colonna accanto al progetto: puoi leggere e provare insieme. <k>F1</k> apre la pagina su quello che hai sotto il mouse, il campo in alto cerca in tutto il manuale e un clic su una figura la ingrandisce. Lo stesso testo esiste anche in PDF.</p>
+<p>I nomi tra virgolette o in <i>grassetto</i> sono quelli scritti nell'app. I tasti sono scritti così: <k>Ctrl</k>+<k>K</k>. Ondaria è in sviluppo: il manuale descrive la versione del 26 dicembre 2026, e il capitolo <ref id="limiti"/> elenca quello che ancora manca.</p>
+</chapter>
+
+<chapter id="finestra" t="La finestra di Ondaria">
+<fig id="session" cap="La vista Session con le parti della finestra." w="100">
+  <pt x="17.92" y="5.78">Barra in alto: riproduzione, viste, strumenti</pt>
+  <pt x="1.45" y="6.67">Libreria: device, plugin e campioni</pt>
+  <pt x="17.78" y="13.33">Griglia: ogni colonna è una traccia</pt>
+  <pt x="87.64" y="13.33">Scene: ogni riga parte insieme</pt>
+  <pt x="17.78" y="43.56">Mixer, con il Master a destra</pt>
+  <pt x="17.78" y="72.22">Pannello sotto: Device o Clip della traccia scelta</pt>
+  <pt x="1.45" y="96.67">Barra di stato: messaggi e aiuto</pt>
+  <pt x="84.17" y="96.67">CPU e ritardo: un clic apre la diagnostica</pt>
+</fig>
+<h2>La barra in alto</h2>
+<fig id="barra" cap="La barra in alto, nella vista Arrangement." w="100">
+  <pt x="1.94" y="76.14">Menu principale</pt>
+  <pt x="9.03" y="76.14">Riproduci e ferma</pt>
+  <pt x="15.35" y="76.14">Registra</pt>
+  <pt x="23.75" y="76.14">Posizione</pt>
+  <pt x="31.39" y="76.14">BPM (un clic batte il tempo) e metro</pt>
+  <pt x="51.88" y="76.14">Le tre viste</pt>
+  <pt x="79.86" y="76.14">Scrittura delle automazioni</pt>
+  <pt x="82.22" y="76.14">Cattura MIDI</pt>
+  <pt x="85.42" y="76.14">Metronomo</pt>
+  <pt x="87.78" y="76.14">Loop</pt>
+  <pt x="92.08" y="76.14">Annulla e ripeti</pt>
+  <pt x="95.69" y="76.14">Altre azioni</pt>
+  <pt x="97.99" y="76.14">Palette comandi</pt>
+</fig>
+<table class="w1"><tr><th>Comando</th><th>Cosa fa</th></tr>
+<tr><td>Menu ☰</td><td>Progetti, export, impostazioni, tema, plugin. È descritto più avanti.</td></tr>
+<tr><td>Riproduci, Stop</td><td><k>Spazio</k> avvia e ferma nello stesso punto. Stop ferma; premuto di nuovo torna all'inizio.</td></tr>
+<tr><td>Punto rosso</td><td>Registra (<k>F9</k>). Accanto c'è scritto dove finirà la registrazione: Arrangement, Slot o Chitarra. Passandoci sopra leggi le tracce che registrerà.</td></tr>
+<tr><td>Posizione</td><td>Battuta, movimento e sedicesimo. Un clic passa a minuti e secondi, un altro torna alle battute.</td></tr>
+<tr><td>Tempo</td><td>Trascina il numero in verticale, usa la rotella, oppure fai doppio clic e scrivilo. <k>Maiusc</k> regola fine.</td></tr>
+<tr><td>BPM (TAP)</td><td>Cliccaci a ritmo per battere il tempo: servono almeno tre clic. Dopo due secondi di pausa si ricomincia.</td></tr>
+<tr><td>Metro</td><td>2/4, 3/4, 4/4, 5/4, 6/8, 7/8 o 12/8.</td></tr>
+<tr><td>Session, Arrangement, Guitar Studio</td><td>Cambiano vista. <k>Tab</k> le scorre.</td></tr>
+<tr><td>Lancio</td><td>Solo nella Session: quando partono le clip (capitolo <ref id="session"/>).</td></tr>
+<tr><td>Spezzata</td><td>Solo in Arrangement: scrive le automazioni (capitolo <ref id="automazioni"/>).</td></tr>
+<tr><td>Freccia di cattura</td><td>Recupera quello che hai appena suonato senza registrare. Si colora quando c'è qualcosa da catturare.</td></tr>
+<tr><td>Metronomo, Loop</td><td>Il loop ripete il tratto segnato sul righello dell'Arrangement.</td></tr>
+<tr><td>Annulla, Ripeti</td><td><k>Ctrl</k>+<k>Z</k> e <k>Ctrl</k>+<k>Maiusc</k>+<k>Z</k> (o <k>Ctrl</k>+<k>Y</k>).</td></tr>
+<tr><td>...</td><td>I comandi che in quella vista, o in una finestra stretta, non trovano posto nella barra.</td></tr>
+<tr><td>&gt;_</td><td>Apre la palette comandi (<k>Ctrl</k>+<k>K</k>).</td></tr></table>
+<h2>La palette comandi</h2>
+<fig id="palette" cap="Ctrl+K: scrivi qualche lettera e premi Invio." w="54"/>
+<p><k>Ctrl</k>+<k>K</k> apre un elenco di quasi tutte le azioni. Scrivi parte del nome, scegli con le frecce, premi <k>Invio</k>. Trovi anche ogni device e plugin: "Aggiungi EQ" lo mette sulla traccia selezionata.</p>
+<h2>La libreria</h2>
+<p>È la colonna a sinistra, con Preferiti, Device, Plugin e Campioni. <k>Ctrl</k>+<k>B</k> la apre e la chiude, <k>Ctrl</k>+<k>F</k> porta alla ricerca. Vedi il capitolo <ref id="libreria"/>.</p>
+<h2>Il pannello in basso</h2>
+<p>Mostra la traccia selezionata, con due schede e una tastiera:</p>
+<ul><li><b>Device</b>: strumenti ed effetti della traccia.</li><li><b>Clip</b>: il piano roll per le clip MIDI, l'editor con il warp per quelle audio.</li><li><b>Tastiera</b>: il pulsante con i tasti apre un pianoforte da suonare con il mouse.</li></ul>
+<p>Trascina il bordo in alto per cambiare altezza; un doppio clic sul bordo torna alla misura di partenza. Device e Clip ricordano ognuno la propria. "Riduci" lascia solo l'intestazione, "Apri" o un clic su una scheda lo riaprono. Nelle finestre più basse di 800 pixel il pannello parte ridotto, finché non scegli tu. Lo stesso trascinamento vale per il bordo della libreria.</p>
+<h2>La barra di stato</h2>
+<p>A sinistra spiega l'elemento sotto il mouse e mostra gli avvisi. A destra ci sono il carico della CPU, il ritardo tra suonare e sentire, il nome del progetto e la parola "modificato" se c'è qualcosa da salvare. Un clic su CPU apre la diagnostica audio.</p>
+<h2>Il menu principale</h2>
+<fig id="menu" cap="Il menu principale." w="36"/>
+<table class="w1"><tr><th>Voce</th><th>Cosa fa</th></tr>
+<tr><td>Nuovo progetto, Apri, Salva, Salva con nome</td><td>Capitolo <ref id="progetti"/>.</td></tr>
+<tr><td>Apri una versione precedente</td><td>Compare quando il progetto ha delle copie di sicurezza.</td></tr>
+<tr><td>Esporta audio...</td><td>Capitolo <ref id="export"/>.</td></tr>
+<tr><td>Impostazioni audio e MIDI...</td><td>Capitolo <ref id="audio"/>.</td></tr>
+<tr><td>Diagnostica audio..., Prove di riferimento</td><td>Capitolo <ref id="problemi"/>.</td></tr>
+<tr><td>Collega un tablet...</td><td>Capitolo <ref id="tablet"/>.</td></tr>
+<tr><td>Manuale</td><td>Queste pagine, anche con <k>F1</k></td></tr>
+<tr><td>Tema chiaro</td><td>Passa dal tema scuro a quello chiaro e viceversa.</td></tr>
+<tr><td>Scala interfaccia</td><td>Da 85% a 200%, per schermi piccoli o ad alta densità.</td></tr>
+<tr><td>Modalità performance (F11)</td><td>Capitolo <ref id="session"/>.</td></tr>
+<tr><td>Gestisci e scansiona plugin..., Plugin in un processo separato</td><td>Capitolo <ref id="libreria"/>.</td></tr></table>
+<p>Tema, scala e misure dei pannelli vengono ricordati al riavvio.</p>
+<fig id="chiaro" cap="La stessa finestra con il tema chiaro." w="62"/>
+<h2>Manopole, cursori e numeri</h2>
+<p>Si usano tutti allo stesso modo, nei device, nei plugin e nel mixer.</p>
+<table class="w1"><tr><th>Gesto</th><th>Risultato</th></tr>
+<tr><td>Trascina</td><td>Cambia il valore. In alto o a destra lo alza.</td></tr>
+<tr><td><k>Maiusc</k> + trascina</td><td>Regolazione fine.</td></tr>
+<tr><td>Rotella</td><td>Un passo alla volta.</td></tr>
+<tr><td>Doppio clic</td><td>Valore iniziale, segnato da un puntino.</td></tr>
+<tr><td>Clic sul numero</td><td>Lo scrivi con la tastiera.</td></tr>
+<tr><td>Clic destro</td><td>In un rack: assegna la manopola a una macro.</td></tr>
+<tr><td><k>Ctrl</k>+<k>Z</k></td><td>Annulla anche i movimenti delle manopole.</td></tr></table>
+</chapter>
+
+<chapter id="audio" t="Impostazioni audio e MIDI">
+<p class="lead">Menu <i>☰ › Impostazioni audio e MIDI...</i> Quattro pagine: scheda, ingressi, uscite, MIDI. Le modifiche valgono subito.</p>
+<fig id="audio" cap="La pagina Scheda." w="100"/>
+<h2>Scheda</h2>
+<table class="w1"><tr><th>Voce</th><th>Cosa scegliere</th></tr>
+<tr><td>Il suono entra da / esce da</td><td>La tua scheda, meglio se la stessa per entrambi: con due schede diverse il ritardo può aumentare. Se compare l'avviso "Stai usando una parte della scheda", scegli il nome intero per avere tutti gli ingressi.</td></tr>
+<tr><td>Ritardo mentre suoni</td><td>La grandezza del blocco, in campioni. Un numero basso dà meno ritardo, uno alto un suono più stabile. A destra leggi la stima in millisecondi.</td></tr>
+<tr><td>Frequenza</td><td>48 kHz va bene quasi sempre.</td></tr>
+<tr><td>Altri programmi</td><td>"Suonano insieme" lascia sentire il browser e il resto. "Solo Ondaria" prende la scheda tutta per sé.</td></tr></table>
+<h3>Quale blocco scegliere</h3>
+<table class="w1"><tr><th>Stima</th><th>Giudizio dell'app</th></tr><tr><td>Meno di 15 ms</td><td>Va bene per suonare</td></tr><tr><td>Da 15 a 25 ms</td><td>Si comincia a sentire</td></tr><tr><td>Oltre 25 ms</td><td>Adatto al mixaggio, non a suonare</td></tr></table>
+<p>Parti da 128 o 256. Se il suono gracchia sali di un passo: dopo più interruzioni è Ondaria stessa a consigliarti il blocco più grande.</p>
+<h2>Ingressi</h2>
+<p>Ogni presa della scheda è un ingresso mono. Qui puoi:</p>
+<ul><li>dargli un nome, per esempio "Chitarra" o "Voce";</li><li>spegnere quelli che non usi: nei menu delle tracce restano solo quelli accesi;</li><li>unire due ingressi vicini con "Unisci in stereo", e separarli con "Dividi";</li><li>controllare dal livello quale presa riceve segnale.</li></ul>
+<h2>Uscite</h2>
+<p>Dai un nome alle uscite, provale con "Prova suono" (un secondo di suono: tieni basso il volume) e scegli da quale esce il Master con "Usa per il Master".</p>
+<h2>MIDI</h2>
+<p>Accendi o spegni tastiere, pedaliere e controller. Il punto accanto al nome si illumina quando arriva una nota.</p>
+<h2>Linux: JACK e PipeWire</h2>
+<ul><li>"Suonano insieme" usa JACK. Con PipeWire serve la sua libreria JACK; su Arch è il pacchetto <c>pipewire-jack</c>.</li>
+<li>Ondaria chiede a PipeWire 128 campioni a 48 kHz. Se la avvii con <c>pw-jack -p 256</c> tiene quel valore, finché non ne scegli un altro dal pannello.</li>
+<li>Con un server JACK classico la grandezza del blocco la decide il server.</li>
+<li>"Solo Ondaria" apre la scheda direttamente con ALSA.</li>
+<li>Per dare la precedenza all'audio, su Arch installa <c>realtime-privileges</c>, aggiungi il tuo utente al gruppo <c>realtime</c> e rientra nella sessione. La diagnostica dice se il permesso c'è.</li></ul>
+<h2>Windows</h2>
+<p>Trovi "Suonano insieme", "Insieme, veloce" (con meno ritardo) e "Solo Ondaria", che usano i driver audio di Windows. ASIO non è disponibile.</p>
+</chapter>
+
+<chapter id="progetti" t="Progetti e salvataggio">
+<h2>Creare, aprire, salvare</h2>
+<table class="w1"><tr><th>Azione</th><th>Tasti</th></tr><tr><td>Nuovo progetto</td><td><k>Ctrl</k>+<k>N</k></td></tr><tr><td>Apri</td><td><k>Ctrl</k>+<k>O</k></td></tr><tr><td>Salva</td><td><k>Ctrl</k>+<k>S</k></td></tr><tr><td>Salva con nome</td><td><k>Ctrl</k>+<k>Maiusc</k>+<k>S</k></td></tr></table>
+<p>Un progetto nuovo ha quattro tracce e viene creato subito in <c>Documenti/Ondaria</c>, come "Nuovo progetto". I file hanno estensione <c>.tracktionedit</c>.</p>
+<div class="warn"><b>Le modifiche si salvano da sole quando cambi progetto o esci.</b> Ondaria non chiede "vuoi salvare?": salva e prosegue. Chiede cosa fare solo se il salvataggio non riesce. Per provare qualcosa senza toccare il progetto usa prima "Salva con nome".</div>
+<p>"Salva con nome" crea una copia indipendente, ma l'audio non viene duplicato: la copia usa gli stessi file. Non cancellare quindi la cartella del primo progetto.</p>
+<h2>Annullare</h2>
+<p><k>Ctrl</k>+<k>Z</k> annulla e <k>Ctrl</k>+<k>Maiusc</k>+<k>Z</k> ripete: note, clip, tracce, device, manopole, automazioni. Restano fuori il pulsante di armamento e i movimenti delle macro dei rack.</p>
+<h2>Versioni precedenti</h2>
+<p>A ogni salvataggio Ondaria mette da parte la versione di prima nella cartella <c>Backup</c> accanto al progetto. Ne tiene fino a 20, distanti almeno 5 minuti. Per tornarci: <i>☰ › Apri una versione precedente</i>, poi scegli data e ora. Si apre come progetto a parte e l'originale non cambia.</p>
+<h2>Dopo una chiusura improvvisa</h2>
+<p>Mentre lavori, una volta al minuto le modifiche finiscono in un file di recupero separato. Se Ondaria si chiude male, all'avvio successivo propone "Recuperare il lavoro non salvato?". Accettando si crea un progetto "(recuperato)" accanto all'originale, che resta com'era.</p>
+<h2>Progetti che non si aprono</h2>
+<p>Un file rovinato non viene mai sovrascritto: Ondaria avvisa e lo lascia al suo posto. Prova ad aprire una copia dalla cartella <c>Backup</c>.</p>
+</chapter>
+
+<chapter id="tracce" t="Tracce e mixer">
+<h2>Le tracce</h2>
+<p>Una traccia può contenere clip audio e MIDI: diventa uno strumento quando ci metti un sintetizzatore. <k>Ctrl</k>+<k>T</k> o il pulsante "+" ne aggiungono una; puoi anche trascinare un device accanto alle tracce per crearne una nuova con quel device.</p>
+<table class="w1"><tr><th>Azione</th><th>Come</th></tr>
+<tr><td>Rinominare</td><td>Doppio clic sul nome</td></tr>
+<tr><td>Colore, ingresso, congelamento, eliminazione</td><td>Clic destro sull'intestazione</td></tr>
+<tr><td>Silenziare (M), ascoltare da sola (S)</td><td>I pulsanti nell'intestazione o nel mixer</td></tr>
+<tr><td>Armare</td><td>Il cerchio accanto a M e S</td></tr></table>
+<h2>Il mixer</h2>
+<fig id="mixer" cap="Il mixer, nella parte bassa della Session." w="100">
+  <pt x="6.04" y="8.2">Ferma la traccia</pt>
+  <pt x="1.85" y="16.41">Mandate A e B ai ritorni</pt>
+  <pt x="12.25" y="14.84">Pan</pt>
+  <pt x="2.85" y="53.91">Livello</pt>
+  <pt x="8.22" y="53.91">Volume, in dB sotto</pt>
+  <pt x="3.78" y="94.53">Muto</pt>
+  <pt x="7.3" y="94.53">Solo</pt>
+  <pt x="10.91" y="94.53">Arma per registrare</pt>
+  <pt x="86.16" y="16.41">Master</pt>
+  <pt x="92.03" y="94.53">Nuovo ritorno</pt>
+</fig>
+<ul><li><b>Volume</b>: trascina il cursore. In Arrangement il volume è nell'intestazione, e un doppio clic lo riporta a 0 dB.</li>
+<li><b>Pan</b>: sinistra e destra. Doppio clic per il centro.</li>
+<li><b>Mandate</b> (A, B...): quanto suono va a ogni ritorno. Doppio clic per chiuderle.</li>
+<li><b>Livelli</b>: il picco resta visibile per un attimo prima di scendere.</li>
+<li><b>Master</b>: volume e livello di tutto il progetto, sempre a destra.</li></ul>
+<h2>Ritorni: un effetto per più tracce</h2>
+<p>Un riverbero o un delay condiviso fa sembrare gli strumenti nello stesso ambiente, e pesa meno di uno per traccia.</p>
+<ol><li>Nel mixer premi "+ Ritorno" e scegli "Riverbero condiviso", "Delay condiviso" o "Ritorno vuoto".</li><li>Compare una traccia di ritorno (A, B...) e su ogni traccia una manopola con la stessa lettera.</li><li>Alza la manopola sulle tracce che vuoi mandare all'effetto.</li></ol>
+<p>Le mandate partono dopo il cursore del volume: se abbassi la traccia si abbassa anche il suo riverbero.</p>
+<h2>Congelare e appiattire</h2>
+<p>Se un progetto è pesante, clic destro sull'intestazione della traccia:</p>
+<table class="w1"><tr><th>Voce</th><th>Cosa succede</th></tr>
+<tr><td>Congela traccia</td><td>La traccia dell'Arrangement viene calcolata una volta in un file e suona da quello: strumenti ed effetti non usano più la CPU. Volume e pan restano attivi. Compare un fiocco di neve, e clip e device non si modificano.</td></tr>
+<tr><td>Scongela traccia</td><td>Torna tutto com'era, modificabile.</td></tr>
+<tr><td>Appiattisci</td><td>Sostituisce clip e device con una sola clip audio, salvata nella cartella <c>Appiattite</c> accanto al progetto. <k>Ctrl</k>+<k>Z</k> torna indietro.</td></tr></table>
+<p>Il congelamento riguarda le clip dell'Arrangement: una traccia che ha clip solo nella Session non si può congelare.</p>
+</chapter>
+
+<chapter id="session" t="La vista Session">
+<p class="lead">Una colonna per traccia, una riga per scena. Ogni traccia suona una clip alla volta, e le clip girano in loop.</p>
+<fig id="session2" cap="Clip che suonano, in attesa e ferme." w="92">
+  <pt x="1.45" y="38.28">Suona: colore pieno e battuta corrente</pt>
+  <pt x="1.45" y="51.38">In attesa: bordo tratteggiato</pt>
+  <pt x="1.45" y="25.17">Ferma</pt>
+  <pt x="1.45" y="64.48">Slot vuoto di una traccia armata: registra qui</pt>
+  <pt x="85.23" y="51.38">Scena in attesa</pt>
+</fig>
+<h2>Lanciare le clip</h2>
+<table class="w1"><tr><th>Azione</th><th>Come</th></tr>
+<tr><td>Lanciare una clip</td><td>Clic sul triangolo, doppio clic sulla clip, oppure <k>Invio</k></td></tr>
+<tr><td>Lanciare una scena intera</td><td>Clic sul nome della scena a destra, o <k>Maiusc</k>+<k>Invio</k></td></tr>
+<tr><td>Fermare una traccia</td><td>Il quadrato sotto gli slot</td></tr>
+<tr><td>Fermare tutto</td><td>"Ferma tutte" sotto le scene</td></tr>
+<tr><td>Muoversi</td><td>Le frecce</td></tr>
+<tr><td>Eliminare una clip</td><td><k>Canc</k></td></tr></table>
+<p>Quando lanci una scena, le tracce con lo slot vuoto continuano a suonare quello che stavano suonando.</p>
+<h3>La quantizzazione del lancio</h3>
+<p>Il pulsante "Lancio" nella barra in alto decide quando parte una clip: subito ("nessuna"), oppure all'inizio della prossima misura scelta, da 1/16 a 8 battute. "Altri valori" contiene terzine e puntate. Una clip in attesa ha il bordo tratteggiato e dice fra quanti movimenti parte ("tra 3").</p>
+<h2>Creare e importare clip</h2>
+<ul><li>Doppio clic su uno slot vuoto: nuova clip MIDI di una battuta.</li><li>Clic destro su uno slot vuoto: clip MIDI di 1, 2, 4 o 8 battute.</li><li>Trascina un file audio o MIDI, dalla libreria o dal gestore dei file, su uno slot. I loop audio si adattano da soli al tempo del progetto.</li></ul>
+<p>Clic destro su una clip: lancia, rinomina, colore, elimina. Un clic la seleziona e la mostra nel pannello in basso.</p>
+<h2>Le scene</h2>
+<p>Il "+" accanto a "Scene" ne aggiunge una. Clic destro: lancia, rinomina, inserisci sopra, elimina. Accanto al nome leggi la lunghezza in battute e, mentre suona, a che punto è.</p>
+<h2>Registrare in uno slot</h2>
+<ol><li>Seleziona la traccia, o armala con il suo cerchio.</li><li>Gli slot vuoti mostrano un cerchio: cliccane uno. La registrazione parte al prossimo punto di quantizzazione.</li><li>Clicca di nuovo per fermarti a tempo. La clip parte subito in loop.</li></ol>
+<h2>Session e Arrangement insieme</h2>
+<p>Ogni traccia suona o le clip della Session o la linea del tempo. Quando lanci una clip, la traccia lascia l'Arrangement. Per tornarci, premi "Torna all'arrangement" nella vista Arrangement.</p>
+<h2>Modalità performance</h2>
+<p><k>F11</k> nasconde libreria e pannello in basso, ingrandisce gli slot e passa a schermo intero. <k>F11</k> o <k>Esc</k> per uscire. In Guitar Studio lo stesso tasto apre la modalità live della chitarra.</p>
+<h2>Scorrere</h2>
+<p>La rotella scorre le scene, <k>Maiusc</k>+rotella le tracce. Nomi, mixer e Master restano in vista.</p>
+</chapter>
+
+<chapter id="arrangement" t="La vista Arrangement">
+<p class="lead">Il brano da sinistra a destra. Le clip dell'Arrangement sono separate da quelle della Session.</p>
+<fig id="arr" cap="L'Arrangement con sezioni, clip e corsie di automazione." w="100">
+  <pt x="20.97" y="0.95">Griglia</pt>
+  <pt x="71.06" y="0.95">Azioni sulla clip scelta</pt>
+  <pt x="20.97" y="5.95">Sezioni del brano</pt>
+  <pt x="20.97" y="9.05">Righello, con il loop in arancione</pt>
+  <pt x="1.51" y="11.31">Intestazione della traccia</pt>
+  <pt x="18.88" y="11.67">Corsie di automazione</pt>
+  <pt x="1.51" y="22.38">Automazione del volume</pt>
+  <pt x="21.39" y="12.62">Clip scelta, con le maniglie delle dissolvenze</pt>
+  <pt x="21.31" y="86.19">Panoramica dell'intero brano</pt>
+  <pt x="1.51" y="94.29">Pannello sotto, ridotto</pt>
+</fig>
+<h2>Muoversi nel brano</h2>
+<table class="w1"><tr><th>Azione</th><th>Come</th></tr>
+<tr><td>Spostare la testina</td><td>Clic sul righello o nel vuoto di una corsia</td></tr>
+<tr><td>Segnare il loop</td><td><k>Maiusc</k> + trascina sul righello. Il loop si accende da solo.</td></tr>
+<tr><td>Zoom</td><td><k>Ctrl</k>+rotella</td></tr>
+<tr><td>Scorrere nel tempo</td><td><k>Maiusc</k>+rotella, o la barra sotto le tracce</td></tr>
+<tr><td>Vedere tutto il brano</td><td>"Adatta", o doppio clic sul brano in miniatura accanto al Master</td></tr>
+<tr><td>Saltare in un punto lontano</td><td>Clicca o trascina sulla miniatura</td></tr></table>
+<h2>La griglia</h2>
+<p>Il pulsante "Griglia" decide a cosa si agganciano clip, testina e loop: 1 battuta, 1/2, 1/4, 1/8, 1/16, oppure "Adattiva", che diventa più fine quando ingrandisci.</p>
+<h2>Lavorare con le clip</h2>
+<table class="w1"><tr><th>Azione</th><th>Come</th></tr>
+<tr><td>Nuova clip MIDI</td><td>Doppio clic nel vuoto di una corsia</td></tr>
+<tr><td>Importare audio o MIDI</td><td>Trascina il file nel punto voluto</td></tr>
+<tr><td>Spostare</td><td>Trascina, anche su un'altra traccia</td></tr>
+<tr><td>Copiare trascinando</td><td><k>Ctrl</k> + trascina</td></tr>
+<tr><td>Accorciare o allungare</td><td>Trascina un bordo</td></tr>
+<tr><td>Dissolvenza (audio)</td><td>Trascina un angolo in alto. Clic destro, "Togli le dissolvenze" per annullarla.</td></tr>
+<tr><td>Aprire nell'editor</td><td>Doppio clic</td></tr>
+<tr><td>Selezionarne tante</td><td>Trascina un riquadro nel vuoto, oppure <k>Maiusc</k>+clic o <k>Ctrl</k>+clic</td></tr>
+<tr><td>Deselezionare</td><td><k>Esc</k></td></tr></table>
+<h3>Comandi sulla selezione</h3>
+<p>Sono nella barra della vista, nel clic destro e nella palette.</p>
+<table class="w1"><tr><th>Comando</th><th>Tasti e note</th></tr>
+<tr><td>Copia, Taglia, Incolla</td><td><k>Ctrl</k>+<k>C</k>, <k>X</k>, <k>V</k>. Si incolla alla testina, anche in un altro progetto. "Incolla qui" nel clic destro usa il punto cliccato.</td></tr>
+<tr><td>Duplica</td><td><k>Ctrl</k>+<k>D</k></td></tr>
+<tr><td>Dividi</td><td><k>Ctrl</k>+<k>E</k> taglia alla testina. "Dividi qui" nel clic destro taglia dove hai cliccato.</td></tr>
+<tr><td>Unisci</td><td><k>Ctrl</k>+<k>J</k> unisce le clip vicine di una traccia. Per l'audio scrive un file nuovo nella cartella <c>Unite</c>; gli originali restano.</td></tr>
+<tr><td>Silenzia</td><td><k>0</k> le spegne o le riaccende</td></tr>
+<tr><td>Seleziona tutto</td><td><k>Ctrl</k>+<k>A</k></td></tr>
+<tr><td>Elimina</td><td><k>Canc</k></td></tr></table>
+<h2>Le sezioni del brano</h2>
+<p>Sopra il righello puoi segnare Intro, Strofa, Pre-ritornello, Ritornello, Ponte, Assolo e Finale. Servono a orientarsi e a cambiare la struttura del brano.</p>
+<ul><li><b>Creare</b>: "+ Sezione" ne mette una alla testina; oppure trascina nella fascia vuota.</li>
+<li><b>Andarci</b>: un clic porta la testina al suo inizio.</li>
+<li><b>Rinominare</b>: doppio clic, o clic destro › Nome.</li>
+<li><b>Allungare</b>: trascina un bordo.</li>
+<li><b>Spostare</b>: trascinala. Si spostano anche le sue clip e le automazioni di tutte le tracce, e il resto scala.</li>
+<li><b>Ripetere</b>: clic destro › "Duplica con le clip".</li>
+<li><b>Provare un passaggio</b>: clic destro › "Suona in loop".</li>
+<li><b>Togliere</b>: "Togli l'etichetta" lascia le clip al loro posto.</li></ul>
+<p>Per spostare o duplicare una sezione nessuna traccia dev'essere congelata e la registrazione dev'essere ferma.</p>
+</chapter>
+
+<chapter id="registrare" t="Registrare">
+<h2>Scegliere l'ingresso</h2>
+<p>Clic destro sull'intestazione della traccia › <i>Ingresso</i>:</p>
+<table class="w1"><tr><th>Ingresso</th><th>Quando usarlo</th></tr>
+<tr><td>Un ingresso della scheda</td><td>Voce, chitarra, strumenti microfonati</td></tr>
+<tr><td>Tutti i controller</td><td>Tastiere e controller MIDI. È la scelta di partenza.</td></tr>
+<tr><td>Uscita di un'altra traccia</td><td>Registrare in audio quello che suona un'altra traccia, effetti compresi</td></tr>
+<tr><td>Nessun ingresso</td><td>La traccia non registra</td></tr></table>
+<h2>Armare la traccia</h2>
+<p>Il cerchio accanto a M e S mostra lo stato:</p>
+<table class="w1"><tr><th>Aspetto</th><th>Significato</th></tr>
+<tr><td>Vuoto</td><td>Spenta</td></tr><tr><td>Con un punto</td><td>Pronta perché è selezionata. Succede in automatico alle tracce MIDI.</td></tr><tr><td>Pieno</td><td>Armata da te: resta armata anche se selezioni altro</td></tr><tr><td>Rosso lampeggiante</td><td>Sta registrando</td></tr></table>
+<p>Le cuffie accanto al nome dicono che stai sentendo il suo ingresso. Con le casse accese un microfono aperto può fischiare: usa le cuffie.</p>
+<h2>Registrare nell'Arrangement</h2>
+<ol><li>Arma una o più tracce.</li><li>Porta la testina dove vuoi cominciare e, se serve, accendi il metronomo.</li><li>Premi <k>F9</k>. Durante la registrazione vedi crescere la forma d'onda o le note.</li><li>Premi di nuovo <k>F9</k> o <k>Spazio</k> per fermare.</li></ol>
+<p>Per registrare a loop nella Session vedi il capitolo <ref id="session"/>; per la chitarra il capitolo <ref id="chitarra"/>. Se cambi progetto o esci mentre registri, la presa viene chiusa e salvata nel progetto corrente.</p>
+<h2>Cattura: recuperare quello che hai già suonato</h2>
+<p>Ondaria tiene in memoria gli ultimi minuti di MIDI e l'ultimo minuto di audio, anche se non stavi registrando. Se ti è venuta bene un'idea, premi <k>Ctrl</k>+<k>Maiusc</k>+<k>C</k> o la freccia di cattura.</p>
+<ul><li>Vale per le tracce armate o pronte.</li><li>Nella Session la clip va nel primo slot libero, nelle altre viste sulla linea del tempo.</li><li>Se il brano andava, la clip è allineata alle battute in cui l'hai suonata.</li><li>A trasporto fermo diventa un loop al tempo del progetto, lungo 1, 2, 4... battute.</li><li>La parte prima dell'ultima pausa lunga resta fuori.</li></ul>
+</chapter>
+
+<chapter id="pianoroll" t="Il piano roll">
+<p class="lead">Si apre nella scheda Clip quando selezioni una clip MIDI.</p>
+<fig id="piano" cap="Note, righello e, in basso, la forza." w="86">
+  <pt x="1.51" y="11.27">Griglia, lunghezza, quantizza, zoom</pt>
+  <pt x="4.36" y="17.99">Righello: un clic sceglie dove incollare</pt>
+  <pt x="1.51" y="34.05">Tastiera: un clic fa sentire la nota</pt>
+  <pt x="6.88" y="26.86">Nota: trascinala, o tirane il bordo</pt>
+  <pt x="3.52" y="92.09">Forza di ogni nota</pt>
+</fig>
+<h2>Scrivere e modificare</h2>
+<table class="w1"><tr><th>Azione</th><th>Come</th></tr>
+<tr><td>Scrivere una nota</td><td>Clic. Trascina a destra per decidere la durata.</td></tr>
+<tr><td>Spostare</td><td>Trascina la nota</td></tr>
+<tr><td>Allungare o accorciare</td><td>Trascina il bordo destro</td></tr>
+<tr><td>Cancellare</td><td>Doppio clic, clic destro, o <k>Canc</k></td></tr>
+<tr><td>Selezionare un gruppo</td><td><k>Maiusc</k> + trascina nel vuoto. Con <k>Ctrl</k> aggiungi alla selezione.</td></tr>
+<tr><td>Copiare trascinando</td><td><k>Ctrl</k> + trascina una nota</td></tr>
+<tr><td>Trasporre</td><td>Frecce su e giù. Con <k>Maiusc</k> di un'ottava.</td></tr>
+<tr><td>Spostare di un passo</td><td>Frecce a sinistra e a destra</td></tr>
+<tr><td>Cambiare la forza</td><td>Trascina nella fascia in basso</td></tr>
+<tr><td>Zoom, scorrimento</td><td><k>Ctrl</k>+rotella, <k>Maiusc</k>+rotella. La rotella da sola scorre le altezze.</td></tr></table>
+<h2>La barra del piano roll</h2>
+<ul><li><b>Griglia</b>: 1/4, 1/8, 1/16, 1/32 e le terzine 1/8 T e 1/16 T.</li><li><b>Lunghezza</b>: 1, 2, 4, 8 o 16 battute.</li><li><b>Quantizza</b>: allinea tutte le note della clip alla griglia.</li><li><b>Zoom note</b>: mostra solo le altezze usate.</li></ul>
+<h2>Copiare e ripetere un giro</h2>
+<p>Seleziona le note, <k>Ctrl</k>+<k>C</k>, poi <k>Ctrl</k>+<k>V</k> più volte: il segno sul righello avanza a ogni incolla e il giro si ripete a tempo. Per incollare altrove clicca prima sul righello. <k>Ctrl</k>+<k>D</k> duplica subito dopo la selezione, <k>Ctrl</k>+<k>A</k> seleziona tutto. Le note copiate valgono anche in altre clip. Se una nota finirebbe oltre la clip resta fuori: allunga prima la clip.</p>
+</chapter>
+
+<chapter id="clipaudio" t="Clip audio e warp">
+<p class="lead">Selezionando una clip audio, la scheda Clip mostra la forma d'onda e i comandi per tempo e altezza.</p>
+<fig id="warp" cap="L'editor di una clip audio." w="100">
+  <pt x="7.13" y="15.5">Warp acceso</pt>
+  <pt x="20.97" y="15.5">Algoritmo</pt>
+  <pt x="7.38" y="25.15">Tempo del file, con metà e doppio</pt>
+  <pt x="7.38" y="34.5">Trasposizione in semitoni e centesimi</pt>
+  <pt x="7.38" y="53.22">Volume della clip</pt>
+  <pt x="11.07" y="62.57">Al contrario e togli i marker</pt>
+  <pt x="41.78" y="18.13">Marker</pt>
+</fig>
+<h2>Far seguire il tempo</h2>
+<p>Con <b>Warp</b> acceso la clip segue il tempo del progetto senza cambiare altezza. I campioni importati vengono riconosciuti da soli: Ondaria stima il loro tempo dalla durata e dagli attacchi.</p>
+<table class="w1"><tr><th>Comando</th><th>Cosa fa</th></tr>
+<tr><td>Modo: Completo</td><td>Alta qualità, per quasi tutto</td></tr>
+<tr><td>Modo: Leggero</td><td>Meno CPU, un po' meno qualità</td></tr>
+<tr><td>Modo: Ripitch</td><td>Cambia velocità e altezza insieme, come un giradischi</td></tr>
+<tr><td>Tempo</td><td>Il tempo originale del file. Trascina in verticale o fai doppio clic per scriverlo.</td></tr>
+<tr><td>÷2, ×2</td><td>Se la stima è la metà o il doppio del giusto</td></tr>
+<tr><td>Trasposizione</td><td>In semitoni</td></tr>
+<tr><td>Fine</td><td>In centesimi di semitono</td></tr>
+<tr><td>Volume</td><td>Della sola clip, in dB</td></tr>
+<tr><td>Al contrario</td><td>Suona il file al rovescio</td></tr>
+<tr><td>Togli i marker</td><td>Torna allo stiramento uniforme</td></tr></table>
+<h2>I marker di warp</h2>
+<p>Servono a rimettere a tempo un punto preciso. Accendi il warp, poi:</p>
+<ul><li>doppio clic sulla forma d'onda: aggiunge un marker;</li><li>trascinalo: stira l'audio prima e dopo. Con <k>Ctrl</k> non si aggancia alla griglia;</li><li>doppio clic sul marker: lo toglie.</li></ul>
+<p><k>Ctrl</k>+rotella ingrandisce, doppio clic sul righello mostra tutto il file.</p>
+</chapter>
+
+<chapter id="libreria" t="Libreria e plugin">
+<fig id="libreria" cap="Le quattro sezioni della libreria." w="72"/>
+<table class="w1"><tr><th>Sezione</th><th>Contenuto</th></tr>
+<tr><td>Preferiti</td><td>I device e i plugin con la stella e gli ultimi cinque usati</td></tr>
+<tr><td>Device</td><td>Strumenti ed effetti di Ondaria, per categoria</td></tr>
+<tr><td>Plugin</td><td>I plugin installati, divisi per tipo o per marca (lo scegli in basso)</td></tr>
+<tr><td>Campioni</td><td>File audio e MIDI di una cartella a tua scelta. All'inizio è la cartella Musica.</td></tr></table>
+<h2>Aggiungere qualcosa al progetto</h2>
+<ul><li><b>Device e plugin</b>: doppio clic per metterli sulla traccia selezionata, oppure trascinali su una traccia, in un punto della catena o accanto alle tracce per farne una nuova.</li><li><b>Campioni</b>: trascinali su uno slot o nell'Arrangement.</li><li><b>Preferiti</b>: clic sulla stella accanto al nome.</li></ul>
+<p>La ricerca (<k>Ctrl</k>+<k>F</k>) guarda in tutte le sezioni insieme e trova anche per marca, formato e categoria.</p>
+<h2>Ascoltare i campioni</h2>
+<p>Scegli un file: in fondo alla libreria compare il riquadro d'ascolto. Doppio clic o <k>Invio</k> lo suonano. I pulsanti nel riquadro attivano l'ascolto automatico appena scegli un file e l'ascolto al tempo del brano.</p>
+<h2>Installare i plugin</h2>
+<fig id="plugin" cap="Il pannello Gestisci plugin." w="64"/>
+<ol><li>Apri la sezione Plugin e premi "Gestisci plugin".</li><li>Se il plugin è già installato nel sistema, premi "Cerca plugin installati".</li><li>Se l'hai scaricato, estrai l'archivio e premi "Aggiungi plugin...". Scegli "Da un file" per CLAP e LADSPA, "Da una cartella" per VST3 e LV2. Puoi anche trascinarlo nel pannello.</li></ol>
+<p>Ondaria copia i file nella cartella giusta del tuo utente e li analizza:</p>
+<table><tr><th>Formato</th><th>Linux</th><th>Windows</th></tr>
+<tr><td>VST3</td><td><c>~/.vst3</c></td><td><c>AppData\Local\Programs\Common\VST3</c></td></tr>
+<tr><td>CLAP</td><td><c>~/.clap</c></td><td><c>AppData\Local\Programs\Common\CLAP</c></td></tr>
+<tr><td>LV2</td><td><c>~/.lv2</c></td><td><c>AppData\Roaming\LV2</c></td></tr>
+<tr><td>LADSPA</td><td><c>~/.ladspa</c></td><td>Non disponibile</td></tr></table>
+<p>Serve la versione per il tuo sistema: un plugin per Windows non funziona su Linux, e viceversa. I VST2 non sono compresi nelle versioni pronte.</p>
+<p>La ricerca avviene in un programma separato: un plugin difettoso non fa chiudere Ondaria e finisce tra gli esclusi ("Non si avvia: escluso"). Nel menu "Altro..." puoi togliere plugin dalla lista, aprire la loro cartella, analizzare altre cartelle senza copiare o svuotare la lista. All'avvio Ondaria non cerca da sola i plugin nuovi.</p>
+<h2>Isolare un plugin instabile</h2>
+<p>Un plugin può girare in un processo separato: se si blocca, tace solo lui e Ondaria continua.</p>
+<ul><li><b>Uno solo</b>: clic destro sul device › "Esegui in un processo separato". Vale per quel plugin ovunque.</li><li><b>Regola generale</b>: <i>☰ › Plugin in un processo separato</i>: Nessuno, Solo quelli scelti (predefinito) o Tutti.</li></ul>
+<p>Un punto accanto al formato indica i plugin isolati; è rosso se il processo si è fermato. "Riavvia il plugin", nel clic destro, lo ricarica con le ultime impostazioni. Un plugin isolato aggiunge un blocco di ritardo quando suoni dal vivo; le altre tracce restano allineate.</p>
+</chapter>
+
+<chapter id="catena" t="Device, preset e rack">
+<fig id="device" cap="La catena di device di una traccia." w="100">
+  <pt x="4.36" y="26.09">Acceso o escluso</pt>
+  <pt x="22.4" y="33.04">Preset</pt>
+  <pt x="24.41" y="33.04">Togli dalla traccia</pt>
+  <pt x="6.04" y="59.13">Punto da trascinare</pt>
+  <pt x="76.51" y="7.83">Aggiungi un device</pt>
+  <pt x="88.26" y="13.04">Tastiera del computer</pt>
+</fig>
+<h2>La catena</h2>
+<p>Nella scheda Device il suono attraversa i device da sinistra a destra. Uno strumento sta in testa, gli effetti dopo.</p>
+<table class="w1"><tr><th>Azione</th><th>Come</th></tr>
+<tr><td>Aggiungere</td><td>"+ Aggiungi device", doppio clic nella libreria, o trascinamento</td></tr>
+<tr><td>Accendere o spegnere</td><td>La spia nell'intestazione</td></tr>
+<tr><td>Spostare</td><td>Trascina la scheda, anche su un'altra traccia o dentro un rack. Oppure clic destro › "Sposta a sinistra / destra".</td></tr>
+<tr><td>Selezionarne più di uno</td><td><k>Maiusc</k>+clic sui titoli</td></tr>
+<tr><td>Rimuovere</td><td>La × nell'intestazione</td></tr>
+<tr><td>Aprire la finestra di un plugin</td><td>Clic destro › "Apri"</td></tr></table>
+<h2>Preset dei device</h2>
+<p>La cartella nell'intestazione, o il clic destro, apre il menu dei preset: "Salva come preset...", quelli salvati, "Valori iniziali", "Elimina un preset" e "Apri la cartella dei preset". Valgono in tutti i progetti e sono piccoli file da copiare o condividere. I plugin esterni usano i preset della loro finestra.</p>
+<h2>I rack</h2>
+<p>Un rack contiene più catene in parallelo: il suono entra in tutte e le uscite si sommano. Serve per sovrapporre strumenti o mescolare un suono pulito con uno distorto.</p>
+<fig id="rack" cap="Un rack con le sue macro e le catene." w="100">
+  <pt x="1.68" y="50.43">Catene, con volume, solo e accensione</pt>
+  <pt x="1.68" y="85.22">Nuova catena</pt>
+  <pt x="22.82" y="49.13">Macro: qui la 1 muove il guadagno</pt>
+  <pt x="80.87" y="34.78">M1: il parametro segue la macro 1</pt>
+</fig>
+<table class="w1"><tr><th>Azione</th><th>Come</th></tr>
+<tr><td>Creare un rack dai device</td><td>Selezionali e premi <k>Ctrl</k>+<k>G</k>. Senza selezione prende tutti quelli della traccia.</td></tr>
+<tr><td>Aggiungere un rack vuoto</td><td>"Rack" nella libreria, sotto Utilità</td></tr>
+<tr><td>Separarlo</td><td><k>Ctrl</k>+<k>Maiusc</k>+<k>G</k>. Deve avere una sola catena.</td></tr>
+<tr><td>Aggiungere una catena</td><td>"+ Catena". Clic destro su una catena: rinomina, duplica, elimina.</td></tr>
+<tr><td>Riempire una catena</td><td>Cliccala: i device che aggiungi vanno lì</td></tr></table>
+<p>Ogni catena ha volume, accensione e solo. Un rack non può stare dentro un altro rack.</p>
+<h3>Le macro</h3>
+<p>Otto manopole che muovono ognuna più parametri insieme.</p>
+<ol><li>Clic destro sulla manopola di un device del rack › "Assegna alla macro".</li><li>Clic destro sulla macro › "Rinomina", per esempio "Brillantezza".</li><li>"Parametri e intervalli..." decide da dove a dove si muove ogni parametro. Invertendo gli estremi va al contrario.</li></ol>
+</chapter>
+
+<chapter id="device" t="I device di Ondaria">
+<p class="lead">Strumenti ed effetti compresi nel programma. Gli intervalli sono quelli delle manopole.</p>
+<h2>Strumenti</h2>
+<h3>Sintetizzatore 4OSC</h3>
+<fig id="synth" cap="La pagina Volume del sintetizzatore." w="70"/>
+<p>Un sintetizzatore sottrattivo a quattro oscillatori. Le pagine sotto il disegno mostrano gruppi di manopole:</p>
+<table class="w1"><tr><th>Pagina</th><th>Manopole</th></tr>
+<tr><td>Volume</td><td>Attacco (quanto ci mette ad arrivare), Decadimento, Sostegno (il livello mentre tieni il tasto), Rilascio (quanto dura dopo), Dinamica (quanto conta la forza), Legato (scivola da una nota all'altra), Livello</td></tr>
+<tr><td>Voce</td><td>Per ogni oscillatore: Semitoni, Centesimi, Livello, Impulso (la larghezza dell'onda quadra), Scordatura e Apertura (copie leggermente scordate e aperte in stereo), Pan</td></tr>
+<tr><td>Filtro</td><td>Un inviluppo proprio, Frequenza, Risonanza, Quanto (di quanto l'inviluppo muove il filtro), Segue nota. Compare se il suono usa il filtro.</td></tr></table>
+<h3>Campionatore</h3>
+<p>Suona campioni da note MIDI. Per ora l'interfaccia non ha un comando per caricarci un file, quindi in un progetto nuovo resta muto. Per suonare un campione trascinalo su uno slot o nell'Arrangement come clip audio, oppure usa un plugin campionatore.</p>
+<h2>Dinamica</h2>
+<h3>Compressore</h3>
+<p>Avvicina le parti forti a quelle piano. Trascina il punto sul disegno per la <b>Soglia</b>, usa la rotella per il <b>Rapporto</b>. <b>Attacco</b> e <b>Rilascio</b> dicono quanto in fretta interviene e lascia; <b>Uscita</b> recupera il volume. <b>Sidechain</b> regola un segnale esterno, che per ora l'interfaccia non permette di collegare. In un pannello stretto alcune manopole si nascondono.</p>
+<h3>Noise Gate</h3>
+<p>Chiude quando il segnale scende sotto la soglia: toglie il fruscio tra una frase e l'altra. La soglia si trascina sul disegno.</p>
+<table><tr><th>Comando</th><th>Intervallo</th><th>Effetto</th></tr>
+<tr><td>Soglia</td><td>-80 / 0 dB</td><td>Sotto questo livello si chiude</td></tr><tr><td>Riduzione</td><td>-80 / 0 dB</td><td>Di quanto abbassa quando è chiuso</td></tr><tr><td>Isteresi</td><td>0 / 12 dB</td><td>Evita che si apra e chiuda a scatti</td></tr><tr><td>Attacco</td><td>0,1 / 50 ms</td><td>Quanto in fretta si apre</td></tr><tr><td>Tenuta</td><td>0 / 500 ms</td><td>Quanto resta aperto prima di chiudersi</td></tr><tr><td>Rilascio</td><td>5 / 1000 ms</td><td>Quanto in fretta si chiude</td></tr></table>
+<h2>Equalizzazione</h2>
+<h3>EQ</h3>
+<p>Quattro bande: Bassi, Medi 1, Medi 2, Alti. Trascina i punti sulla curva: in orizzontale la frequenza, in verticale il guadagno. La rotella cambia la larghezza, il doppio clic azzera la banda. Le manopole accanto sono quelle della banda scelta.</p>
+<h3>Filtro</h3>
+<p>Taglia sopra o sotto una frequenza. Trascina sul disegno per spostarla; doppio clic per passare da passa basso a passa alto.</p>
+<h2>Distorsione, ampli e casse</h2>
+<h3>Overdrive</h3>
+<p><b>Drive</b> (quanto satura), <b>Tono</b> (scuro o brillante), <b>Livello</b> (-24 / +12 dB). I bassi restano definiti anche con il drive alto. Aggiunge 6 campioni di ritardo a 48 kHz.</p>
+<h3>Ampli</h3>
+<p>Tre voci originali: Pulito, Crunch, Alto gain. Manopole da 0 a 10: Gain, Bassi, Medi, Alti, Presenza, Master. Da solo suona aspro: mettigli dopo un Cabinet. Aggiunge 6 campioni di ritardo a 48 kHz.</p>
+<h3>Ampli NAM</h3>
+<p>Suona un ampli o un pedale vero catturato con Neural Amp Modeler (file <c>.nam</c>). Clicca il disegno per caricare il modello.</p>
+<table><tr><th>Comando</th><th>Intervallo</th><th>Effetto</th></tr><tr><td>Ingresso</td><td>±20 dB</td><td>Quanto forte entra: cambia la saturazione</td></tr><tr><td>Bassi, Medi, Alti</td><td>0 / 10</td><td>Toni, dopo il modello</td></tr><tr><td>Livello</td><td>±24 dB</td><td>Volume in uscita</td></tr><tr><td>Volume pari</td><td>Sì / No</td><td>Porta i modelli allo stesso volume</td></tr></table>
+<p>Il modello resta dentro il progetto e i preset. Un modello usa circa il 6-8% di un core. A 48 kHz non aggiunge ritardo; ad altre frequenze circa 0,5 ms.</p>
+<h3>Cabinet</h3>
+<p>La cassa dell'ampli: 1x12 aperta, 2x12 aperta, 4x12 chiusa, 1x15 basso, oppure un tuo file IR (WAV, AIFF o FLAC). La posizione del microfono va dal centro del cono, più brillante, al bordo, più scuro. Taglia bassi (20 / 400 Hz), Taglia alti (2 / 18 kHz), Livello (-24 / +12 dB). Spegnilo se il modello NAM ha già la cassa.</p>
+<h2>Modulazione</h2>
+<h3>Chorus stereo</h3>
+<p>Raddoppia il suono con copie che ondeggiano e lo allarga. Velocità (0,05 / 6 Hz), Profondità, Mix.</p>
+<h3>Phaser</h3>
+<p>Un filtro che gira dentro il suono. Velocità, Profondità, Risonanza. Per ora queste manopole non si possono automatizzare.</p>
+<h2>Spazio</h2>
+<h3>Delay stereo</h3>
+<p>Tempo (da 20 ms), Ripetizioni (fino al 90%), Tono (le ripetizioni si scuriscono), Mix e Rimbalzo, che le alterna tra sinistra e destra.</p>
+<h3>Riverbero</h3>
+<p>Stanza (la grandezza), Smorzamento (quanto si spengono gli alti), Effetto e Diretto (quanto riverbero e quanto suono originale), Ampiezza, Congela.</p>
+<h2>Utilità</h2>
+<h3>Accordatore</h3>
+<p>Riconosce una corda alla volta, non gli accordi, e mostra nota e centesimi. <b>La</b> regola il riferimento (420 / 460 Hz), <b>Muto</b> fa accordare in silenzio. È verde entro 5 centesimi.</p>
+<h3>Gain</h3>
+<p>Guadagno (±36 dB), Canali (Stereo, Mono, Sinistro, Destro), Fase e Muto, con i livelli di ingresso e uscita. "Sinistro" porta al centro una chitarra registrata solo a sinistra. Un clic sui livelli azzera la spia CLIP.</p>
+</chapter>
+
+<chapter id="automazioni" t="Automazioni">
+<p class="lead">Volume, pan e i parametri di device e plugin possono cambiare da soli lungo il brano.</p>
+<fig id="auto" cap="Una corsia di automazione sotto la traccia." w="100">
+  <pt x="18.88" y="15.79">Sceglie il parametro</pt>
+  <pt x="1.51" y="55.26">Nome e valore</pt>
+  <pt x="49.5" y="54.39">Punto</pt>
+  <pt x="69.8" y="50.88">Tratto</pt>
+  <pt x="19.13" y="57.89">Chiude la corsia</pt>
+</fig>
+<h2>Disegnarle</h2>
+<ol><li>In Arrangement clicca la spezzata nell'intestazione della traccia e scegli un parametro. Un pallino segna quelli che hanno già dei punti.</li><li>Compare una corsia sotto la traccia. Un clic aggiunge un punto.</li></ol>
+<table class="w1"><tr><th>Azione</th><th>Come</th></tr>
+<tr><td>Spostare un punto</td><td>Trascinalo. Con <k>Ctrl</k> non si aggancia alla griglia.</td></tr>
+<tr><td>Togliere un punto</td><td>Doppio clic</td></tr>
+<tr><td>Curvare un tratto</td><td><k>Alt</k> + trascina. Clic destro › "Raddrizza il tratto" per tornare indietro.</td></tr>
+<tr><td>Cancellare tutto</td><td>Clic destro › "Cancella tutta l'automazione"</td></tr>
+<tr><td>Nascondere la corsia</td><td>Clic destro › "Nascondi la corsia". I punti restano attivi.</td></tr></table>
+<h2>Registrarle muovendo le manopole</h2>
+<ol><li>Accendi la spezzata nella barra in alto.</li><li>Fai partire il brano e muovi manopole e cursori: diventano punti e la corsia si apre da sola.</li><li>Spegni la spezzata quando hai finito.</li></ol>
+<p>Da spento i movimenti non vengono mai scritti, e aprendo un progetto la scrittura è sempre spenta.</p>
+</chapter>
+
+<chapter id="chitarra" t="Guitar Studio">
+<p class="lead">La vista per suonare e registrare la chitarra, con una traccia "Chitarra" già pronta.</p>
+<div class="warn"><b>Attenzione al volume.</b> Con le casse accese la chitarra può fischiare. Comincia in cuffia, o a volume basso.</div>
+<h2>La prima volta</h2>
+<fig id="setup" cap="Le quattro scelte del primo avvio." w="100"/>
+<ol><li><b>Ingresso</b>: suona una corda e scegli quello che si muove.</li><li><b>Livello</b>: suona forte e porta l'indicatore su "Giusto". Regola prima il guadagno della scheda, poi il trim.</li><li><b>Preset</b> di partenza.</li><li><b>Cuffie o casse</b>: con le casse l'ascolto parte basso, a -24 dB.</li></ol>
+<p>Premi <b>Suona</b>. Le scelte valgono anche per i progetti nuovi; per rifarle usa "Configura la chitarra...". Senza una scheda pronta trovi "Configura audio", oppure "Esplora senza suonare" per guardare preset ed effetti.</p>
+<h2>La vista</h2>
+<fig id="chitarra" cap="Guitar Studio." w="100">
+  <pt x="1.45" y="1.47">Preset, ampli, casse ed effetti</pt>
+  <pt x="21.04" y="2.09">Preset in uso</pt>
+  <pt x="45.97" y="2.33">Canale dell'ampli</pt>
+  <pt x="64.65" y="2.09">Varianti A, B, C, D</pt>
+  <pt x="75.14" y="2.09">Accordatore</pt>
+  <pt x="94.93" y="2.09">Finestra compatta</pt>
+  <pt x="97.85" y="2.09">Modalità live</pt>
+  <pt x="18.89" y="9.09">Ingresso, con il trim</pt>
+  <pt x="28.96" y="9.09">Ampli</pt>
+  <pt x="68.75" y="9.09">Cassa e microfono</pt>
+  <pt x="90.42" y="9.09">Uscita e ascolto</pt>
+  <pt x="18.61" y="53.07">Catena degli effetti</pt>
+  <pt x="18.61" y="83.05">Registrazione</pt>
+</fig>
+<h3>Ingresso e uscita</h3>
+<ul><li><b>Trim</b> (±24 dB): regola il livello prima di tutto, registrazione compresa. Il consiglio sotto l'indicatore dice se alzare o abbassare.</li><li><b>Ascolto</b>: accende il suono dal vivo. Se senti anche la chitarra pulita, abbassa l'ascolto diretto sulla scheda: sulla UMC404HD è la manopola MIX, da girare verso PB.</li><li><b>Ritardo</b>: la stima di scheda e plugin insieme.</li></ul>
+<p>Quando riapri un progetto l'ascolto è spento, a meno che tu abbia scelto le cuffie.</p>
+<h3>Accordatore</h3>
+<p>È sempre in vista in alto. Un clic zittisce la chitarra e lascia acceso l'accordatore; un altro clic la riattiva.</p>
+<h3>Ampli e cassa</h3>
+<p>In alto scegli il canale: Pulito, Crunch, Alto gain. Il menu "..." accanto spegne l'ampli, importa un modello NAM o lo toglie. Trascina il microfono davanti alla cassa per cambiare il timbro, e usa "Cambia" per un'altra cassa o una tua IR.</p>
+<h3>La catena degli effetti</h3>
+<ul><li>L'interruttore a pedale accende o esclude un effetto.</li><li>Un clic sulla scheda apre tutti i suoi controlli; <k>Esc</k> o "Ampli" per tornare.</li><li>Trascina le schede per cambiare l'ordine.</li><li>"+ Effetto" ne aggiunge uno. Le tre righe aprono il menu, con "Togli dalla catena".</li></ul>
+<h2>I preset</h2>
+<p>Un preset è tutta la catena, casse comprese. Le frecce in alto li scorrono, la cartella li salva. I tuoi diventano file <c>.ondasuono</c> che puoi portare su un altro computer.</p>
+<table><tr><th>Preset di partenza</th><th>Tipo</th></tr>
+<tr><td>Pulito trasparente</td><td>Pulito, per arpeggi e accordi aperti</td></tr><tr><td>Pulito e coro</td><td>Pulito con chorus e delay</td></tr><tr><td>Blues al limite</td><td>Crunch, si sporca se suoni forte</td></tr><tr><td>Rock classico</td><td>Crunch con cassa 4x12</td></tr><tr><td>Solista lungo</td><td>Alto gain con delay e riverbero</td></tr><tr><td>Metal compatto</td><td>Alto gain per ritmiche strette</td></tr><tr><td>Acustica diretta</td><td>Senza ampli</td></tr></table>
+<h2>Le varianti A, B, C, D</h2>
+<p>Quattro catene complete dentro lo stesso progetto, per esempio strofa e ritornello. Si scelgono con un clic o con i tasti <k>1</k>-<k>4</k>. Una variante vuota parte dal suono di adesso; le modifiche restano a quella in uso. Clic destro per svuotarla.</p>
+<h2>Modelli NAM</h2>
+<ol><li>Apri la scheda Ampli (o Effetti per i pedali) a sinistra.</li><li>Premi "Importa modelli NAM" e scegli file <c>.nam</c> o archivi <c>.zip</c>.</li><li>Clicca un modello per suonarlo.</li></ol>
+<p>La libreria è la stessa per tutti i progetti. Se il file dice che la cassa è già compresa, il cabinet si spegne da solo. Se non lo dice e il suono è cupo, spegnilo tu. Ondaria non contiene modelli di terzi.</p>
+<h2>TONE3000</h2>
+<p>TONE3000 è un catalogo online di ampli, pedali e casse catturati dalla comunità. Servono un account sul loro sito e una connessione.</p>
+<ol><li>Nelle schede Ampli, Cabinet o Effetti premi "Sfoglia TONE3000".</li><li>Si apre il browser: accedi e scegli un suono sul loro sito.</li><li>Ondaria lo scarica e lo mette nella catena, con immagine, autore e licenza.</li></ol>
+<p>Dopo il primo accesso trovi anche Preferiti, Scaricati, Creati da te, Di tendenza e Nuovi. Se un suono ha più modelli li scegli dal menu accanto al nome. Ogni suono ha la licenza di chi l'ha fatto: controllala prima di pubblicare.</p>
+<h2>Registrare la chitarra</h2>
+<fig id="regbar" cap="La barra di registrazione." w="100">
+  <pt x="1.45" y="20.95">Registra</pt>
+  <pt x="20.61" y="20.95">Prese precedenti e successive</pt>
+  <pt x="37.5" y="20.95">Riascolta la presa</pt>
+  <pt x="46.62" y="20.95">Prova un altro preset</pt>
+  <pt x="63.01" y="20.95">Che cosa registrare</pt>
+  <pt x="84.63" y="20.95">Attacco con o senza metronomo</pt>
+  <pt x="1.45" y="47.97">Chitarra pulita</pt>
+  <pt x="1.45" y="76.35">Suono con ampli ed effetti</pt>
+</fig>
+<table class="w1"><tr><th>Modo</th><th>Cosa registra</th></tr>
+<tr><td>Solo DI</td><td>La chitarra pulita, prima di ogni effetto. Il suono si può cambiare anche dopo.</td></tr>
+<tr><td>DI e suono</td><td>La chitarra pulita e, su una traccia accanto, il suono finito</td></tr>
+<tr><td>Solo suono</td><td>Il suono di adesso, già pronto</td></tr></table>
+<ol><li>Scegli il modo e l'attacco: subito, dopo 1 o dopo 2 battute di metronomo.</li><li>Premi <b>Registra</b> o <k>F9</k>, suona, premi di nuovo.</li><li><b>Riascolta</b> suona la presa scelta fino alla sua fine.</li></ol>
+<p>Rifacendo una presa nello stesso punto, quella di prima viene silenziata ma non cancellata: le frecce passano da una all'altra. Un clic su "DI" o "Suono" sceglie quale delle due si sente.</p>
+<p><b>Prova un altro preset</b> fa risuonare la chitarra pulita di una presa con un altro suono e ne crea una nuova, da confrontare. L'originale non cambia. Serve una presa con la DI.</p>
+<h2>Modalità live</h2>
+<fig id="live" cap="La modalità live, da leggere da lontano." w="100"/>
+<table class="w1"><tr><th>Tasto</th><th>Azione</th></tr>
+<tr><td><k>F11</k></td><td>Apre o chiude la modalità live</td></tr><tr><td><k>1</k>-<k>8</k></td><td>Scelgono il preset nella pagina</td></tr><tr><td>Frecce</td><td>Preset precedente o successivo</td></tr><tr><td><k>Spazio</k>, <k>F9</k></td><td>Riproduci, registra</td></tr><tr><td><k>Esc</k></td><td>Esce</td></tr></table>
+<p>In basso accendi e spegni gli effetti, l'ascolto e "Muto e accorda". Gli altri tasti sono bloccati, così un errore sul palco non cambia progetto.</p>
+<h2>Finestra compatta</h2>
+<p>Una finestra piccola con preset, accordatore, quattro manopole, registrazione e ascolto. Resta sopra le altre: utile per suonare su un video o una base in un altro programma.</p>
+</chapter>
+
+<chapter id="tablet" t="Collegare un tablet">
+<p class="lead">Un tablet o un telefono sulla stessa rete diventa una tastiera da suonare, senza installare niente. È una prima versione.</p>
+<h2>Collegarlo</h2>
+<fig id="tablet" cap="Il pannello Collega un tablet." w="62"/>
+<ol><li>Apri <i>☰ › Collega un tablet...</i>.</li><li>Se il computer è su più reti, scegli quella del tablet: Cavo USB, Wi-Fi o Altra rete.</li><li>Inquadra il codice con la fotocamera del tablet e apri l'indirizzo. Senza fotocamera usa "Copia l'indirizzo".</li></ol>
+<p>Il pannello dice quanti tablet sono collegati. Chiuderlo non li scollega: per quello c'è "Spegni il collegamento". Finché non apri il pannello il collegamento resta spento.</p>
+<div class="warn"><b>L'indirizzo contiene la chiave.</b> Chi ce l'ha può collegarsi, e la pagina non è cifrata: usala sulla tua rete e non condividere il codice.</div>
+<h2>Suonare</h2>
+<p>La pagina ha avvia e ferma, il tempo del brano e una tastiera di due ottave che accetta più dita. I pulsanti <b>-</b> e <b>+</b> cambiano ottava. Suona la traccia selezionata o armata, se ha uno strumento: il suo nome compare in alto. Quello che suoni si registra come da una tastiera MIDI.</p>
+<h2>Il ritardo</h2>
+<p>"Misura il ritardo" sul tablet dice quanto impiega la rete, di solito e nei momenti peggiori, e quanto passa in tutto fino al suono. L'esito compare anche nel pannello di Ondaria.</p>
+<p>Per suonare è meglio il cavo USB: collegalo, poi accendi "tethering USB" nelle impostazioni del tablet. Nel pannello compare la rete del cavo. Con il Wi-Fi il ritardo cambia di continuo.</p>
+</chapter>
+
+<chapter id="export" t="Esportare il brano">
+<fig id="export" cap="Il pannello di export." w="72"/>
+<p><k>Ctrl</k>+<k>Maiusc</k>+<k>R</k>. L'export usa la linea del tempo dell'Arrangement: quello che hai solo nella Session non viene esportato.</p>
+<table class="w1"><tr><th>Voce</th><th>Scelte</th></tr>
+<tr><td>Cosa</td><td>"Mix": un file solo. "Stem": un file per ogni traccia con clip, numerati e allineati all'inizio.</td></tr>
+<tr><td>Parte</td><td>Tutto il brano o solo il loop</td></tr>
+<tr><td>Formato</td><td>WAV, FLAC, MP3, Ogg Vorbis</td></tr>
+<tr><td>Qualità</td><td>WAV a 16, 24 o 32 bit float; FLAC a 16 o 24; MP3 a 192, 256 o 320 kb/s</td></tr>
+<tr><td>Frequenza</td><td>44,1, 48 o 96 kHz</td></tr>
+<tr><td>Normalizza</td><td>Porta il picco a -0,3 dB</td></tr>
+<tr><td>Lascia finire riverberi e delay</td><td>Aggiunge la coda dopo l'ultima clip</td></tr></table>
+<p>Il calcolo gira in sottofondo; "Mostra nella cartella" apre il risultato.</p>
+<h3>Quale formato</h3>
+<ul><li><b>Pubblicare o consegnare</b>: WAV a 24 bit.</li><li><b>Mandare una bozza</b>: MP3 a 320 kb/s.</li><li><b>Passare il brano a un altro programma</b>: Stem in WAV.</li></ul>
+<p>L'MP3 richiede la libreria LAME: su Arch <c>sudo pacman -S lame</c>, su Windows <c>libmp3lame.dll</c> accanto al programma. Se manca, la voce è spenta.</p>
+</chapter>
+
+<chapter id="problemi" t="Diagnostica e problemi comuni">
+<fig id="diag" cap="La diagnostica audio." w="58"/>
+<h2>La diagnostica audio</h2>
+<p>Si apre con un clic su CPU in basso a destra. Mostra scheda, frequenza e blocco, latenza, carico, permesso di tempo reale e ogni interruzione con ora e causa. "Copia rapporto" mette tutto negli appunti, utile per chiedere aiuto.</p>
+<table class="w1"><tr><th>Causa indicata</th><th>Cosa fare</th></tr>
+<tr><td>XRUN del driver</td><td>Aumenta il blocco. Su Linux controlla la priorità in tempo reale.</td></tr>
+<tr><td>Blocchi troppo lenti</td><td>Il progetto è pesante: congela qualche traccia o aumenta il blocco</td></tr>
+<tr><td>Ritardi dei plugin isolati</td><td>Aumenta il blocco, o togli l'isolamento ai plugin affidabili</td></tr>
+<tr><td>Uscita silenziata per carico</td><td>La CPU non ce la fa: congela le tracce più pesanti</td></tr></table>
+<h2>Problemi comuni</h2>
+<table class="w1"><tr><th>Problema</th><th>Soluzione</th></tr>
+<tr><td>Non si sente niente</td><td>Controlla la scheda di uscita, prova "Prova suono" nella pagina Uscite, guarda se una traccia è in solo.</td></tr>
+<tr><td>Il suono gracchia</td><td>Aumenta il blocco nelle impostazioni audio.</td></tr>
+<tr><td>Suono in ritardo</td><td>Diminuisci il blocco e usa la stessa scheda per ingresso e uscita.</td></tr>
+<tr><td>La tastiera MIDI non suona</td><td>Accendila nella pagina MIDI, seleziona una traccia con uno strumento, controlla che l'ingresso sia "Tutti i controller".</td></tr>
+<tr><td>Il microfono non c'è nel menu Ingresso</td><td>Accendi l'ingresso nella pagina Ingressi.</td></tr>
+<tr><td>Una traccia non segue l'Arrangement</td><td>Sta suonando una clip della Session: premi "Torna all'arrangement".</td></tr>
+<tr><td>Clip e device non si modificano</td><td>La traccia è congelata: scongelala.</td></tr>
+<tr><td>Il plugin non compare</td><td>"Cerca plugin installati". Se è escluso, probabilmente non si avvia su questo computer.</td></tr>
+<tr><td>Un device è spento e avvisa del processo separato</td><td>Clic destro › "Riprova a caricare il plugin", oppure togli l'isolamento.</td></tr>
+<tr><td>Sento la chitarra due volte</td><td>Abbassa l'ascolto diretto sulla scheda.</td></tr>
+<tr><td>Testi troppo piccoli o grandi</td><td><i>☰ › Scala interfaccia</i>.</td></tr></table>
+<h2>Prove di riferimento</h2>
+<p><i>☰ › Prove di riferimento</i> crea una sessione acustica o elettrica sempre uguale, con suoni sintetici: è anche un buon progetto per esplorare Ondaria. La prova di durata fa suonare il progetto aperto per 5 minuti o un'ora e salva in <c>Documenti/Ondaria/Rapporti</c> un file che dice se l'audio si è interrotto.</p>
+<h2>Progetti molto pesanti</h2>
+<p>Ondaria usa al massimo 4 thread per l'audio. Su una CPU con molti core puoi alzarli avviandola con la variabile d'ambiente <c>ONDARIA_THREAD_AUDIO=8</c>.</p>
+</chapter>
+
+<chapter id="scorciatoie" t="Scorciatoie da tastiera">
+<cols>
+<h3>Ovunque</h3><table class="ks">
+<tr><td><k>Spazio</k></td><td>Riproduci / ferma</td></tr><tr><td><k>Tab</k></td><td>Vista successiva</td></tr><tr><td><k>F9</k></td><td>Registra</td></tr><tr><td><k>F11</k></td><td>Performance / live</td></tr><tr><td><k>F1</k></td><td>Manuale</td></tr><tr><td><k>Ctrl</k>+<k>K</k></td><td>Palette comandi</td></tr><tr><td><k>Ctrl</k>+<k>F</k></td><td>Cerca nella libreria</td></tr><tr><td><k>Ctrl</k>+<k>B</k></td><td>Apri / chiudi la libreria</td></tr><tr><td><k>Ctrl</k>+<k>T</k></td><td>Nuova traccia</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>C</k></td><td>Cattura</td></tr><tr><td><k>Ctrl</k>+<k>Z</k></td><td>Annulla</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>Z</k>, <k>Ctrl</k>+<k>Y</k></td><td>Ripeti</td></tr></table>
+<h3>Progetto</h3><table class="ks"><tr><td><k>Ctrl</k>+<k>N</k></td><td>Nuovo</td></tr><tr><td><k>Ctrl</k>+<k>O</k></td><td>Apri</td></tr><tr><td><k>Ctrl</k>+<k>S</k></td><td>Salva</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>S</k></td><td>Salva con nome</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>R</k></td><td>Esporta audio</td></tr></table>
+<h3>Device</h3><table class="ks"><tr><td><k>Ctrl</k>+<k>G</k></td><td>Metti in un rack</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>G</k></td><td>Separa il rack</td></tr></table>
+<h3>Session</h3><table class="ks"><tr><td><k>Invio</k></td><td>Lancia la clip</td></tr><tr><td><k>Maiusc</k>+<k>Invio</k></td><td>Lancia la scena</td></tr><tr><td>Frecce</td><td>Muovi la selezione</td></tr><tr><td><k>Canc</k></td><td>Elimina la clip</td></tr></table>
+<h3>Arrangement</h3><table class="ks"><tr><td><k>Ctrl</k>+<k>C</k>, <k>X</k>, <k>V</k></td><td>Copia, taglia, incolla</td></tr><tr><td><k>Ctrl</k>+<k>D</k></td><td>Duplica</td></tr><tr><td><k>Ctrl</k>+<k>E</k></td><td>Dividi alla testina</td></tr><tr><td><k>Ctrl</k>+<k>J</k></td><td>Unisci</td></tr><tr><td><k>Ctrl</k>+<k>A</k></td><td>Seleziona tutto</td></tr><tr><td><k>0</k></td><td>Silenzia le clip</td></tr><tr><td><k>Canc</k></td><td>Elimina</td></tr><tr><td><k>Esc</k></td><td>Deseleziona</td></tr></table>
+<h3>Piano roll</h3><table class="ks"><tr><td><k>Ctrl</k>+<k>C</k>, <k>X</k>, <k>V</k>, <k>D</k></td><td>Copia, taglia, incolla, duplica</td></tr><tr><td><k>Ctrl</k>+<k>A</k></td><td>Seleziona tutte le note</td></tr><tr><td>Frecce su / giù</td><td>Un semitono</td></tr><tr><td><k>Maiusc</k>+su / giù</td><td>Un'ottava</td></tr><tr><td>Frecce sinistra / destra</td><td>Un passo di griglia</td></tr><tr><td><k>Canc</k></td><td>Elimina le note</td></tr><tr><td><k>Esc</k></td><td>Deseleziona</td></tr></table>
+<h3>Guitar Studio</h3><table class="ks"><tr><td><k>1</k>-<k>4</k></td><td>Varianti A-D</td></tr><tr><td><k>Esc</k></td><td>Torna all'ampli</td></tr><tr><td><k>1</k>-<k>8</k> (live)</td><td>Preset</td></tr><tr><td>Frecce (live)</td><td>Preset prima / dopo</td></tr></table>
+<h3>Mouse</h3><table class="ks"><tr><td><k>Ctrl</k>+rotella</td><td>Zoom</td></tr><tr><td><k>Maiusc</k>+rotella</td><td>Scorri di lato</td></tr><tr><td><k>Maiusc</k>+trascina una manopola</td><td>Regolazione fine</td></tr><tr><td><k>Maiusc</k>+trascina il righello</td><td>Segna il loop</td></tr><tr><td>Doppio clic su una manopola</td><td>Valore iniziale</td></tr></table>
+</cols>
+<p>I tasti di Arrangement, Session e piano roll valgono nell'area in cui hai cliccato per ultima.</p>
+</chapter>
+
+<chapter id="limiti" t="Dove stanno i file e cosa manca">
+<h2>Dove stanno i file</h2>
+<table class="w1"><tr><th>Cosa</th><th>Dove</th></tr>
+<tr><td>Progetti</td><td><c>Documenti/Ondaria</c></td></tr>
+<tr><td>Versioni precedenti</td><td><c>Backup</c>, accanto al progetto</td></tr>
+<tr><td>Catture, clip unite, tracce appiattite</td><td><c>Catture</c>, <c>Unite</c>, <c>Appiattite</c>, accanto al progetto</td></tr>
+<tr><td>Rapporti delle prove</td><td><c>Documenti/Ondaria/Rapporti</c></td></tr>
+<tr><td>Impostazioni</td><td>Linux <c>~/.config/Ondaria</c>, Windows <c>AppData\Roaming\Ondaria</c></td></tr>
+<tr><td>Preset dei device, della chitarra, modelli NAM, casse</td><td><c>Preset</c>, <c>Suoni</c>, <c>Modelli NAM</c>, <c>Cabinet</c>, dentro la cartella delle impostazioni</td></tr></table>
+<p>Per spostare un progetto su un altro computer il file da solo non basta: copia anche l'audio. Registrazioni e catture stanno accanto al progetto, mentre i campioni importati restano nella cartella da cui li hai presi.</p>
+<h2>Cosa manca ancora</h2>
+<p>Queste funzioni, comuni in altre DAW, oggi non ci sono:</p>
+<ul><li>cambi di tempo e di metro nel corso del brano (tempo e metro sono unici);</li><li>effetti sul Master e gruppi di tracce;</li><li>assegnazione di manopole e pulsanti MIDI ai comandi dell'app;</li><li>registrazione della Session dentro l'Arrangement;</li><li>caricamento di campioni nel Campionatore;</li><li>automazione del Phaser;</li><li>misura LUFS e spettro dal vivo.</li></ul>
+<p>Guitar Studio è stato provato finora con una chitarra simulata: il giudizio sul timbro spetta a chi suona.</p>
+<h2>Licenza</h2>
+<p>Ondaria è software libero, con licenza AGPL-3.0 o successiva. Usa Tracktion Engine, JUCE, NeuralAmpModelerCore e qrcodegen. I caratteri sono Inter e JetBrains Mono, con licenza SIL Open Font. I marchi citati appartengono ai rispettivi proprietari.</p>
+</chapter>
+</manuale>

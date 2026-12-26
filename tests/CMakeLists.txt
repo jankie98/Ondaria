@@ -62,6 +62,7 @@ target_link_libraries (SonoraEngineTests PRIVATE
     juce::juce_audio_processors
     juce::juce_audio_utils)
 target_compile_definitions (SonoraEngineTests PRIVATE
+    SONORA_MANUAL_FOLDER="${CMAKE_SOURCE_DIR}/resources/manuale"
     SONORA_NAM_EXAMPLES="${CMAKE_SOURCE_DIR}/external/NeuralAmpModelerCore/example_models"
     JUCE_UNIT_TESTS=1
     SONORA_TEST_GAIN_PLUGIN="$<TARGET_FILE:TestGainPlugin>"
@@ -72,6 +73,6 @@ target_compile_definitions (SonoraEngineTests PRIVATE
 add_dependencies (SonoraEngineTests TestGainPlugin CrashingPlugin CrashOnProcessPlugin SlowProcessPlugin sonora-plugin-scanner)
 
 # Device di Ondaria
-target_sources (SonoraEngineTests PRIVATE AmpTests.cpp DeviceTests.cpp GuitarRecordingTests.cpp GuitarRigTests.cpp NamTests.cpp PluginInstallTests.cpp PresetTests.cpp TabletLinkTests.cpp Tone3000Tests.cpp AudioInputTests.cpp ${SONORA_DEVICE_SOURCES_ABS})
+target_sources (SonoraEngineTests PRIVATE AmpTests.cpp DeviceTests.cpp GuitarRecordingTests.cpp GuitarRigTests.cpp NamTests.cpp PluginInstallTests.cpp PresetTests.cpp TabletLinkTests.cpp ManualTests.cpp Tone3000Tests.cpp AudioInputTests.cpp ${SONORA_DEVICE_SOURCES_ABS})
 
 add_test (NAME SonoraEngineTests COMMAND SonoraEngineTests)

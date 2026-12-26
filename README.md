@@ -113,6 +113,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Un punto accanto al formato indica i device isolati (rosso se il processo è morto). "Riavvia il plugin" lo ricarica con l'ultimo stato.
   - L'audio passa in memoria condivisa, un blocco alla volta; la finestra del plugin si apre a parte.
 - **Tastiera MIDI su schermo** per suonare gli strumenti anche senza controller.
+- **Manuale:** `F1` lo apre accanto al progetto, sulla pagina di quello che c'è sotto il mouse. Ha indice, ricerca e figure; lo stesso testo si esporta in PDF (vedi `docs/manuale/LEGGIMI.md`).
 - **Tablet (prova):** dal menu, "Collega un tablet..." mostra un codice da inquadrare; sul tablet si apre una pagina con avvia e ferma, una tastiera di due ottave che suona la traccia selezionata o armata, e "Misura il ritardo". Non si installa niente. Serve la stessa rete: il Wi-Fi, oppure il cavo USB con il tethering USB acceso sul tablet, che per suonare è più regolare. Il collegamento è spento finché non apri il pannello, e si collega solo chi ha il codice. La pagina non è cifrata: usalo su una rete di cui ti fidi.
 - **Thread audio:** al massimo 4, compreso quello della scheda. Se un progetto molto pesante non ce la fa e la CPU ha molti core, si può alzare avviando Ondaria con la variabile d'ambiente `ONDARIA_THREAD_AUDIO=8`.
 - **Impostazioni audio e MIDI** (dal menu), in quattro pagine:
