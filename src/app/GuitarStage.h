@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "GuitarCompareView.h"
 #include "GuitarLooperView.h"
 #include "GuitarPanels.h"
 

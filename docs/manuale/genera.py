@@ -19,7 +19,7 @@ def fig(m):
     leg=''.join(f'<li>{t}</li>' for *_,t in punti)
     leg=f'<ol class="leg">{leg}</ol>' if leg else ''
     return f'<figure style="width:{m[3]}%"><div class="im"><img src="file://{M}/{m[1]}.png">{b}</div><figcaption>Figura {fign[0]}. {m[2]}</figcaption></figure>{leg}'
-s=re.sub(r'<fig id="(\w+)" cap="([^"]*)" w="(\d+)"(/>|>(.*?)</fig>)',fig,src,flags=re.S)
+s=re.sub(r'<fig id="([\w-]+)" cap="([^"]*)" w="(\d+)"(/>|>(.*?)</fig>)',fig,src,flags=re.S)
 s=s.replace('<cols>','<div class="cols">').replace('</cols>','</div>')
 s=re.sub(r'<ref id="(\w+)"/>',lambda m:f'<a href="#{m[1]}">{num[m[1]]}, {dict(ids)[m[1]]}</a>',s)
 s=s.replace('<k>','<kbd>').replace('</k>','</kbd>').replace('<c>','<code>').replace('</c>','</code>')

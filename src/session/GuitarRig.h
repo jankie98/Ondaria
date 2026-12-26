@@ -142,6 +142,9 @@ juce::File getSoundFile (tracktion::Engine&, const juce::String& name);
     niente. */
 juce::Result applySound (tracktion::AudioTrack&, const Sound&);
 
+/** La catena com'e' adesso, con questo nome. Non tocca niente. */
+juce::Result captureSound (tracktion::AudioTrack&, const juce::String& name, Sound&);
+
 /** Salva la catena com'e' adesso, e la traccia passa a quel suono. */
 juce::Result saveSound (tracktion::AudioTrack&, const juce::String& name);
 

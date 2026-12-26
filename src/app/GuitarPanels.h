@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "GuitarTakeLane.h"
 #include "ParameterControl.h"
 #include "TunerReading.h"
 #include "Widgets.h"
@@ -197,15 +198,14 @@ public:
 
     std::function<void (const juce::String&)> onStatus, onProblem;
 
-    /** I preset fra cui scegliere per risuonare una presa. */
-    std::function<const std::vector<guitar::Sound>&()> getSounds;
+    /** Vuole provare la chitarra pulita di questa presa con altri suoni. */
+    std::function<void (tracktion::EditItemID di)> onCompare;
 
     void paint (juce::Graphics&) override;
     void resized() override;
 
 private:
     class RecordButton;
-    class Lane;
     class LaneLabel;
 
     void showCountInMenu();
@@ -214,8 +214,6 @@ private:
     guitar::Take getShownTake() const;
     tracktion::Clip* findClip (tracktion::EditItemID) const;
     void listenTo (tracktion::Clip*);
-    void showPresetMenu();
-    void playThrough (const guitar::Sound&);
     void replay();
     void updateReplay (const tracktion::Clip* shown);
 
@@ -224,7 +222,7 @@ private:
     juce::WeakReference<recording::Recorder> recorder;
 
     std::unique_ptr<RecordButton> button;
-    std::unique_ptr<Lane> di, sound;
+    std::unique_ptr<TakeLane> di, sound;
     std::unique_ptr<LaneLabel> diLabel, soundLabel;
     IconButton previousTake { "Presa precedente", icons::chevron (-1) }, nextTake { "Presa successiva", icons::chevron (1) };
     FlatButton replayButton { "Riascolta", 12.0f }, countInButton { {}, 12.0f }, presetButton { {}, 12.0f };

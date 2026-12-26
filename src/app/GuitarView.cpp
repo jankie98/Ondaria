@@ -1681,7 +1681,7 @@ GuitarView::GuitarView (te::Engine& e)
       title (std::make_unique<PresetDisplay>()), ampBar (std::make_unique<AmpBar> (*this)), tuner (std::make_unique<TunerStrip>()),
       input (std::make_unique<InputColumn> (*this)), output (std::make_unique<OutputColumn> (*this)),
       panel (std::make_unique<ModulePanel> (*this)), chain (std::make_unique<ChainStrip> (*this)),
-      setup (e), recordBar (e), looperBar (*this), looperOptions (*this), live (*this)
+      setup (e), recordBar (e), looperBar (*this), looperOptions (*this), compareBar (*this), soundPicker (*this), live (*this)
 {
     for (auto* b : { &previousButton, &nextButton, &saveButton, &compactButton, &liveButton })
         b->setDrawsBackground (true);
@@ -1698,7 +1698,10 @@ GuitarView::GuitarView (te::Engine& e)
     title->onClick = [this] { showSoundsMenu(); };
     variants.onChosen = [this] (int i) { chooseVariant (i); };
     variants.onCleared = [this] (int i) { clearVariant (i); };
-    recordBar.getSounds = [this]() -> const std::vector<guitar::Sound>& { return browser.getSounds(); };
+    recordBar.onCompare = [this] (te::EditItemID di) { compareBar.show (di); showPage (Page::compare); };
+    compareBar.canEdit = [this] { return canEdit(); };
+    compareBar.onChooseSounds = [this] { soundPicker.show(); };
+    soundPicker.onChosen = [this] (const std::vector<guitar::Sound>& s) { compareBar.playThrough (s); };
 
     browser.onSoundChosen = [this] (const guitar::Sound& s) { chooseSound (s); };
     browser.onSoundMenu = [this] (const guitar::Sound& s, juce::Point<int> p) { showSoundMenu (s, p); };
@@ -1744,20 +1747,24 @@ GuitarView::GuitarView (te::Engine& e)
     pageButtons[1].setIcon (icons::loop());
     pageButtons[1].setTooltip (juce::String::fromUTF8 ("Suona un giro, si ripete, e ci suoni sopra. Si pu\xc3\xb2 cambiare preset: il loop resta com'\xc3\xa8"));
 
-    for (int i = 0; i < 2; ++i)
+    pageButtons[2].setIcon (icons::swap());
+    pageButtons[2].setTooltip (juce::String::fromUTF8 ("Risuona una presa gi\xc3\xa0 registrata con altri suoni, e confrontali"));
+
+    for (int i = 0; i < 3; ++i)
     {
         pageButtons[i].setOnColours (colours::panelLight, colours::text);
         pageButtons[i].onClick = [this, i] { showPage ((Page) i); };
     }
 
     for (auto c : std::initializer_list<juce::Component*> { &browser, &previousButton, &nextButton, &saveButton, &compactButton, &liveButton, title.get(), ampBar.get(), &variants, tuner.get(),
-                                                            input.get(), output.get(), panel.get(), chain.get(), &recordBar, &looperBar, &pageButtons[0], &pageButtons[1] })
+                                                            input.get(), output.get(), panel.get(), chain.get(), &recordBar, &looperBar, &compareBar, &pageButtons[0], &pageButtons[1], &pageButtons[2] })
         addAndMakeVisible (c);
 
     addChildComponent (toneList);
     addChildComponent (setup);
     addChildComponent (toneWelcome);
     addChildComponent (looperOptions);
+    addChildComponent (soundPicker);
 
     // Un clic nel vuoto non deve portare la tastiera nella ricerca: spazio e Tab restano dell'app
     setWantsKeyboardFocus (true);
@@ -1842,6 +1849,7 @@ void GuitarView::timerCallback()
     recordBar.setHasInput (guitar::getInputDevice (*track) != nullptr);
     recordBar.refresh();
     looperBar.refresh();
+    compareBar.refresh();
 
     if (looperOptions.isVisible())
         looperOptions.refresh();
@@ -1909,6 +1917,8 @@ void GuitarView::trackChanged()
     recordBar.setTrack (track, recorder);
     looperBar.trackChanged();
     looperOptions.setVisible (false);
+    compareBar.trackChanged();
+    soundPicker.setVisible (false);
     variants.refresh (track);
     ampBar->refresh (track);
     input->refresh();
@@ -1954,13 +1964,15 @@ void GuitarView::updateVisibility()
                                                             &compactButton, &liveButton, tuner.get(), &browser })
         c->setVisible (ready);
 
-    for (auto c : std::initializer_list<juce::Component*> { input.get(), output.get(), panel.get(), chain.get(), &pageButtons[0], &pageButtons[1] })
+    for (auto c : std::initializer_list<juce::Component*> { input.get(), output.get(), panel.get(), chain.get(), &pageButtons[0], &pageButtons[1], &pageButtons[2] })
         c->setVisible (ready && ! showingTones);
 
     recordBar.setVisible (ready && ! showingTones && page == Page::record);
     looperBar.setVisible (ready && ! showingTones && page == Page::looper);
-    pageButtons[0].setToggleState (page == Page::record, juce::dontSendNotification);
-    pageButtons[1].setToggleState (page == Page::looper, juce::dontSendNotification);
+    compareBar.setVisible (ready && ! showingTones && page == Page::compare);
+
+    for (int i = 0; i < 3; ++i)
+        pageButtons[i].setToggleState (i == (int) page, juce::dontSendNotification);
 
     toneList.setVisible (ready && showingTones);
 }
@@ -2099,8 +2111,12 @@ void GuitarView::showPage (Page newPage)
 
     updateVisibility();
     looperBar.refresh();
+    compareBar.refresh();
     repaint();
 }
+
+void GuitarView::playComparison()       { compareBar.replay(); }
+void GuitarView::stepVersion()          { compareBar.step(); }
 
 devices::LooperDevice* GuitarView::getLooper (bool create)
 {
@@ -2696,6 +2712,7 @@ void GuitarView::resized()
     setup.setBounds (r);
     toneWelcome.setBounds (r.withTrimmedLeft (metrics::browserWidth));
     looperOptions.setBounds (r);
+    soundPicker.setBounds (r);
     browser.setBounds (r.removeFromLeft (metrics::browserWidth));
 
     r.reduce (13, 11);
@@ -2741,9 +2758,12 @@ void GuitarView::resized()
     dock.removeFromLeft (14);
     recordBar.setBounds (dock);
     looperBar.setBounds (dock);
+    compareBar.setBounds (dock);
     auto tabs = pagesArea.reduced (3);
-    pageButtons[0].setBounds (tabs.removeFromTop (tabs.getHeight() / 2).withTrimmedBottom (1));
-    pageButtons[1].setBounds (tabs.withTrimmedTop (1));
+
+    for (int i = 0; i < 3; ++i)
+        pageButtons[i].setBounds (tabs.removeFromTop (tabs.getHeight() / (3 - i)).withTrimmedBottom (i < 2 ? 2 : 0));
+
     r.removeFromBottom (gap);
     chain->setBounds (r.removeFromBottom (juce::jlimit (168, boardHeight, r.getHeight() * 42 / 100)));
     r.removeFromBottom (gap);
