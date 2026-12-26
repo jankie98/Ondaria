@@ -554,7 +554,7 @@
   <pt x="68.75" y="9.09">Cassa e microfono</pt>
   <pt x="90.42" y="9.09">Uscita e ascolto</pt>
   <pt x="18.61" y="53.07">Catena degli effetti</pt>
-  <pt x="18.61" y="83.05">Registrazione</pt>
+  <pt x="18.61" y="83.05">Registrazione e looper</pt>
 </fig>
 <h3>Ingresso e uscita</h3>
 <ul><li><b>Trim</b> (±24 dB): regola il livello prima di tutto, registrazione compresa. Il consiglio sotto l'indicatore dice se alzare o abbassare.</li><li><b>Ascolto</b>: accende il suono dal vivo. Se senti anche la chitarra pulita, abbassa l'ascolto diretto sulla scheda: sulla UMC404HD è la manopola MIX, da girare verso PB.</li><li><b>Ritardo</b>: la stima di scheda e plugin insieme.</li></ul>
@@ -580,14 +580,15 @@
 <p>Dopo il primo accesso trovi anche Preferiti, Scaricati, Creati da te, Di tendenza e Nuovi. Se un suono ha più modelli li scegli dal menu accanto al nome. Ogni suono ha la licenza di chi l'ha fatto: controllala prima di pubblicare.</p>
 <h2>Registrare la chitarra</h2>
 <fig id="regbar" cap="La barra di registrazione." w="100">
-  <pt x="1.45" y="20.95">Registra</pt>
-  <pt x="20.61" y="20.95">Prese precedenti e successive</pt>
-  <pt x="37.5" y="20.95">Riascolta la presa</pt>
-  <pt x="46.62" y="20.95">Prova un altro preset</pt>
-  <pt x="63.01" y="20.95">Che cosa registrare</pt>
-  <pt x="84.63" y="20.95">Attacco con o senza metronomo</pt>
-  <pt x="1.45" y="47.97">Chitarra pulita</pt>
-  <pt x="1.45" y="76.35">Suono con ampli ed effetti</pt>
+  <pt x="1.69" y="16.89">Pagina Registra o Looper</pt>
+  <pt x="11.57" y="20.95">Registra</pt>
+  <pt x="30.91" y="20.95">Prese precedenti e successive</pt>
+  <pt x="44.43" y="20.95">Riascolta la presa</pt>
+  <pt x="53.55" y="20.95">Prova un altro preset</pt>
+  <pt x="68.33" y="20.95">Che cosa registrare</pt>
+  <pt x="89.19" y="20.95">Attacco con o senza metronomo</pt>
+  <pt x="11.57" y="47.97">Chitarra pulita</pt>
+  <pt x="11.57" y="76.35">Suono con ampli ed effetti</pt>
 </fig>
 <table class="w1"><tr><th>Modo</th><th>Cosa registra</th></tr>
 <tr><td>Solo DI</td><td>La chitarra pulita, prima di ogni effetto. Il suono si può cambiare anche dopo.</td></tr>
@@ -596,10 +597,45 @@
 <ol><li>Scegli il modo e l'attacco: subito, dopo 1 o dopo 2 battute di metronomo.</li><li>Premi <b>Registra</b> o <k>F9</k>, suona, premi di nuovo.</li><li><b>Riascolta</b> suona la presa scelta fino alla sua fine.</li></ol>
 <p>Rifacendo una presa nello stesso punto, quella di prima viene silenziata ma non cancellata: le frecce passano da una all'altra. Un clic su "DI" o "Suono" sceglie quale delle due si sente.</p>
 <p><b>Prova un altro preset</b> fa risuonare la chitarra pulita di una presa con un altro suono e ne crea una nuova, da confrontare. L'originale non cambia. Serve una presa con la DI.</p>
+<h2>Il looper</h2>
+<p>Suoni un giro, si ripete, e ci suoni sopra. Apri la linguetta <b>Looper</b> nel pannello in basso. L'ascolto deve essere acceso: il looper registra quello che senti.</p>
+<fig id="looper" cap="La pagina del looper, con due strati." w="100">
+  <pt x="12.58" y="16.89">Il pulsante: dice che cosa fa il prossimo colpo</pt>
+  <pt x="22.47" y="12.16">Che cosa fa il looper, battuta e movimento</pt>
+  <pt x="37.84" y="12.16">Ferma, togli ultimo, svuota</pt>
+  <pt x="63.51" y="12.16">Lunghezza del primo giro</pt>
+  <pt x="71.96" y="12.16">Volume del loop</pt>
+  <pt x="85.98" y="12.16">Salva loop</pt>
+  <pt x="96.45" y="12.16">Opzioni</pt>
+  <pt x="22.64" y="41.22">Strati: il numero silenzia</pt>
+</fig>
+<ol><li>Premi il pulsante rotondo, <b>Registra</b>, e suona. Se il brano è fermo parte da solo.</li><li>Dopo quattro battute il giro si chiude e comincia a ripetersi. Se premi <b>Chiudi</b> prima, finisce la battuta in corso.</li><li>Premi <b>Aggiungi</b> e suona sopra al loop, anche per più giri di fila. <b>Fatto</b> finisce lo strato. Gli strati sono al massimo quattro.</li></ol>
+<p>Il pulsante dice sempre che cosa farà il prossimo colpo. Il cambio di preset e il volume della chitarra non toccano il loop: puoi registrare un accompagnamento pulito e suonarci un solo distorto.</p>
+<table class="w1"><tr><th>Comando</th><th>Cosa fa</th></tr>
+<tr><td>1, 2, 3, 4</td><td>Il numero di uno strato lo silenzia e lo riaccende</td></tr>
+<tr><td>Ferma</td><td>Il loop tace ma resta. "Riparti" lo fa ripartire dall'inizio, o dal punto giusto se il brano va.</td></tr>
+<tr><td>Togli ultimo</td><td>Toglie l'ultimo strato, anche mentre lo registri</td></tr>
+<tr><td>Svuota</td><td>Butta il loop per farne un altro</td></tr>
+<tr><td>Salva loop</td><td>Ne fa una clip a tempo su una traccia "Loop", in uno slot della Session o nell'Arrangement dalla battuta della testina</td></tr></table>
+<p><k>Ctrl</k>+<k>Z</k> riporta gli strati tolti. Il loop si salva con il progetto. Quando il brano si ferma il loop si ferma con lui, e riparte insieme.</p>
+<div class="warn"><b>Il loop non entra nell'export.</b> Per averlo nel brano usa "Salva loop". Se registri in modo "DI e suono" mentre il loop suona, il suono finito lo contiene; la chitarra pulita no.</div>
+<h3>Le opzioni</h3>
+<p>Il pulsante con i due cursori, in fondo a destra.</p>
+<table class="w1"><tr><th>Opzione</th><th>Scelte</th></tr>
+<tr><td>Lunghezza</td><td>1, 2, 4 o 8 battute. "Libera": dura finché non premi "Chiudi", al massimo due minuti.</td></tr>
+<tr><td>Si parte</td><td>"A battuta" aspetta la prossima battuta. "Appena suono" aspetta la prima nota. "Subito" non aspetta.</td></tr>
+<tr><td>Dopo il primo giro</td><td>Il loop suona, oppure continui subito ad aggiungere uno strato</td></tr>
+<tr><td>Il loop suona con</td><td>"Suono registrato": resta com'era. "Preset di adesso": il looper tiene la chitarra pulita e il loop cambia con il preset. Si sceglie a looper vuoto.</td></tr>
+<tr><td>Un loop libero dà il tempo</td><td>Se il progetto non ha ancora clip, il tempo del brano diventa quello del tuo giro</td></tr></table>
+<div class="tip"><b>Se cambi il tempo del brano</b> il loop non si allunga: continua a girare per conto suo. Per seguire il nuovo tempo salvalo come clip.</div>
+<h3>Un pedale solo</h3>
+<p>Nelle opzioni premi "Associa il pedale...", poi il pedale. Da lì in poi fa tutto lui: un colpo registra, chiude, aggiunge e finisce; due colpi veloci fermano; tenuto premuto toglie l'ultimo strato, e se il loop è fermo lo svuota. La pressione lunga funziona con i pedali che mandano anche il rilascio. Se hai più pedali, "Ferma", "Togli ultimo" e "Svuota" si possono associare uno per uno (capitolo <ref id="controller"/>).</p>
 <h2>Modalità live</h2>
 <fig id="live" cap="La modalità live, da leggere da lontano." w="100"/>
 <table class="w1"><tr><th>Tasto</th><th>Azione</th></tr>
 <tr><td><k>F11</k></td><td>Apre o chiude la modalità live</td></tr><tr><td><k>1</k>-<k>8</k></td><td>Scelgono il preset nella pagina</td></tr><tr><td>Frecce</td><td>Preset precedente o successivo</td></tr><tr><td><k>Spazio</k>, <k>F9</k></td><td>Riproduci, registra</td></tr><tr><td><k>Esc</k></td><td>Esce</td></tr></table>
+<p>In alto a destra passi da <b>Preset</b> a <b>Looper</b>: il pulsante diventa grande, <k>Invio</k> lo preme e <k>Backspace</k> toglie l'ultimo strato. Il cursore a destra regola il volume del loop, e le frecce accanto al nome cambiano preset.</p>
+<fig id="live-looper" cap="Il looper in modalità live." w="100"/>
 <p>In basso accendi e spegni gli effetti, l'ascolto e "Muto e accorda". Gli altri tasti sono bloccati, così un errore sul palco non cambia progetto.</p>
 <h2>Finestra compatta</h2>
 <p>Una finestra piccola con preset, accordatore, quattro manopole, registrazione e ascolto. Resta sopra le altre: utile per suonare su un video o una base in un altro programma.</p>
@@ -635,7 +671,7 @@
 <tr><td>Session</td><td>Clip, scene, "Ferma tutte", stop delle tracce, volume, pan, mandate, muto, solo, arma, Master</td></tr>
 <tr><td>Arrangement</td><td>Volume, muto, solo e arma di ogni traccia, Master</td></tr>
 <tr><td>Device</td><td>Ogni manopola e pulsante, macro dei rack, acceso o escluso</td></tr>
-<tr><td>Guitar Studio</td><td>Ampli, effetti, interruttori dei pedali, volume d'uscita, preset precedente e successivo, varianti A, B, C e D</td></tr>
+<tr><td>Guitar Studio</td><td>Ampli, effetti, interruttori dei pedali, volume d'uscita, preset precedente e successivo, varianti A, B, C e D, looper</td></tr>
 <tr><td>Altri comandi...</td><td>In fondo alla colonna: quello che non ha un pulsante in vista, come "Lancia la scena successiva", i preset da 1 a 8, il volume della traccia scelta e il cambio di vista</td></tr></table>
 <h2>Regolare un'associazione</h2>
 <p>Nella colonna a destra un clic su un'associazione la apre. La spia si accende quando il suo controllo si muove.</p>

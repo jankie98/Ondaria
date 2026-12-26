@@ -114,6 +114,19 @@ void MainComponent::setUpMidiMapping()
                 guitarView.chooseSound (guitar::Sound (sounds[(size_t) i]));
         });
 
+    {
+        midimap::Target t;
+        t.name = "Looper: un pedale per tutto";
+        t.fire = [this] { if (edit != nullptr) guitarView.pedalLooper (true); };
+        t.release = [this] { if (edit != nullptr) guitarView.pedalLooper (false); };
+        midiMap.addCommand ("looperPedal", std::move (t));
+    }
+
+    trigger ("looper", "Looper: registra, chiudi, aggiungi", [this] { guitarView.pressLooper(); });
+    trigger ("looperStop", "Looper: ferma", [this] { if (auto l = guitarView.getLooper()) l->stop(); });
+    trigger ("looperRemove", "Looper: togli l'ultimo strato", [this] { if (auto l = guitarView.getLooper()) l->removeLast(); });
+    trigger ("looperClear", "Looper: svuota", [this] { if (auto l = guitarView.getLooper()) l->removeAll(); });
+
     trigger ("guitarMute", "Chitarra: muta e accorda", [this] { guitarView.toggleMute(); });
     trigger ("live", juce::String::fromUTF8 ("Chitarra: modalit\xc3\xa0 live"), [this]
     {

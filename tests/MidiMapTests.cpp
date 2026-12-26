@@ -297,16 +297,18 @@ struct MidiMapTests final : public juce::UnitTest
         beginTest ("Comandi generali: in tutti i progetti");
 
         {
-            int fired = 0;
+            int fired = 0, released = 0;
             midimap::Target play;
             play.name = "Play";
             play.fire = [&] { ++fired; };
+            play.release = [&] { ++released; };
             router->addCommand ("play", play);
             const int id = router->bind ({ "Nano", 1, Source::Kind::note, 60 }, "cmd/play");
             expect (id < 0);
             send (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90));
             send (juce::MidiMessage::noteOff (1, 60));
             expectEquals (fired, 1);
+            expectEquals (released, 1);
 
             const auto inProject = edit->state.getChildWithName ("ONDARIAMIDI").getNumChildren();
             expect (inProject > 0);

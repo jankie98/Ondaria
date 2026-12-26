@@ -6,6 +6,7 @@
 
 #include "GuitarDevices.h"
 #include "AmpDevices.h"
+#include "LooperDevice.h"
 
 namespace te = tracktion;
 
@@ -41,6 +42,7 @@ void registerAll (te::Engine& engine)
     pm.createBuiltInType<GainDevice>();
     pm.createBuiltInType<TunerDevice>();
     pm.createBuiltInType<NoiseGateDevice>();
+    pm.createBuiltInType<LooperDevice>();
     registerAmpDevices (engine);
 }
 

@@ -463,6 +463,43 @@ namespace icons
         return { p, false };
     }
 
+    Icon trash()
+    {
+        juce::Path p;
+        p.startNewSubPath (0.12f, 0.24f); p.lineTo (0.88f, 0.24f);
+        p.startNewSubPath (0.38f, 0.24f); p.lineTo (0.38f, 0.08f); p.lineTo (0.62f, 0.08f); p.lineTo (0.62f, 0.24f);
+        p.startNewSubPath (0.22f, 0.24f); p.lineTo (0.28f, 0.92f); p.lineTo (0.72f, 0.92f); p.lineTo (0.78f, 0.24f);
+        return { p, false };
+    }
+
+    Icon save()
+    {
+        juce::Path p;
+        p.startNewSubPath (0.5f, 0.08f); p.lineTo (0.5f, 0.66f);
+        p.startNewSubPath (0.26f, 0.42f); p.lineTo (0.5f, 0.66f); p.lineTo (0.74f, 0.42f);
+        p.startNewSubPath (0.12f, 0.92f); p.lineTo (0.88f, 0.92f);
+        return { p, false };
+    }
+
+    Icon check()
+    {
+        juce::Path p;
+        p.startNewSubPath (0.1f, 0.54f); p.lineTo (0.38f, 0.82f); p.lineTo (0.9f, 0.22f);
+        return { p, false };
+    }
+
+    Icon settings()
+    {
+        juce::Path p;
+        p.startNewSubPath (0.06f, 0.28f); p.lineTo (0.54f, 0.28f);
+        p.addEllipse (0.54f, 0.14f, 0.28f, 0.28f);
+        p.startNewSubPath (0.82f, 0.28f); p.lineTo (0.94f, 0.28f);
+        p.startNewSubPath (0.06f, 0.72f); p.lineTo (0.18f, 0.72f);
+        p.addEllipse (0.18f, 0.58f, 0.28f, 0.28f);
+        p.startNewSubPath (0.46f, 0.72f); p.lineTo (0.94f, 0.72f);
+        return { p, false };
+    }
+
     Icon sidePanel()
     {
         juce::Path p;

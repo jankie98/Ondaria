@@ -1018,8 +1018,15 @@ void Router::apply (Active& a, const Event& e)
     {
         case Kind::trigger:
             if (pressed)
+            {
                 if (const auto fire = a.target.fire)
                     fire();
+            }
+            else if (! high && previous.has_value())
+            {
+                if (const auto release = a.target.release)
+                    release();
+            }
 
             return;
 

@@ -1438,6 +1438,10 @@ void GuitarRecordBar::refresh()
             m.setEnabled (! now);
 
         repaint();
+
+        // Il contorno rosso lo disegna il pannello
+        if (auto parent = getParentComponent())
+            parent->repaint (getBounds().expanded (140, 12));
     }
 
     const auto countIn = countInText();
@@ -1447,12 +1451,6 @@ void GuitarRecordBar::refresh()
 
 void GuitarRecordBar::paint (juce::Graphics& g)
 {
-    surface::panel (g, getLocalBounds().toFloat(), 12.0f);
-
-    // Mentre registra lo dice tutta la barra, non solo il pulsante
-    if (recording)
-        surface::ring (g, getLocalBounds().toFloat().withTrimmedBottom (4.0f).reduced (1.5f, 0.5f), 12.0f, theme::fill (colours::record), 2.0f);
-
     surface::display (g, timeArea.toFloat(), 7.0f);
     g.setColour (recording ? theme::lit (colours::record) : colours::displayText);
     g.setFont (fonts::mono (16.0f));
@@ -1466,8 +1464,8 @@ void GuitarRecordBar::paint (juce::Graphics& g)
 
 void GuitarRecordBar::resized()
 {
-    auto r = getLocalBounds().withTrimmedBottom (2).reduced (12, 9);
-    const bool wide = r.getWidth() >= 940;
+    auto r = getLocalBounds();
+    const bool wide = r.getWidth() >= 940, roomy = r.getWidth() >= 1110;
     auto top = r.removeFromTop (juce::jlimit (30, 34, r.getHeight() * 3 / 10));
     r.removeFromTop (6);
 
@@ -1478,7 +1476,7 @@ void GuitarRecordBar::resized()
 
     const auto small = [&top] (int width) { return top.removeFromLeft (width).withSizeKeepingCentre (width, 28); };
     previousTake.setBounds (small (28));
-    noteArea = top.removeFromLeft (wide ? 132 : 96);
+    noteArea = top.removeFromLeft (roomy ? 132 : 96);
     nextTake.setBounds (small (28));
     top.removeFromLeft (8);
     replayButton.setBounds (small (wide ? 102 : 32));
@@ -1487,7 +1485,7 @@ void GuitarRecordBar::resized()
     presetButton.setButtonText (wide ? "Prova un altro preset" : "");
 
     // Stretto, il conteggio dice solo quante battute
-    const int countInWidth = wide ? 158 : 104;
+    const int countInWidth = roomy ? 158 : 104;
     countInButton.setBounds (top.removeFromRight (countInWidth).withSizeKeepingCentre (countInWidth, 28));
     top.removeFromRight (10);
     const int modesWidth = juce::jmin (246, top.getWidth() - 10);

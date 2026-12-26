@@ -12,6 +12,7 @@
 #include "Recording.h"
 #include "Session.h"
 #include "devices/AmpDevices.h"
+#include "devices/LooperDevice.h"
 
 #include <map>
 
@@ -279,7 +280,7 @@ te::Plugin::Array getModules (te::AudioTrack& t)
         if (isEndOfChain (p))
             break;
 
-        if (p != tuner)
+        if (p != tuner && dynamic_cast<devices::LooperDevice*> (p) == nullptr)
             list.add (p);
     }
 

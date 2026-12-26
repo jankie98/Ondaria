@@ -75,7 +75,7 @@ namespace
     // modulatori) lo stesso nome indica un altro oggetto del progetto.
     bool holdsAudioPath (const juce::ValueTree& v)
     {
-        return te::Clip::isClipState (v) || v.hasType (te::IDs::SOUND) || v.getParent().hasType (te::IDs::TAKES);
+        return te::Clip::isClipState (v) || v.hasType (te::IDs::SOUND) || v.hasType ("LOOPLAYER") || v.getParent().hasType (te::IDs::TAKES);
     }
 
     void movePaths (juce::ValueTree v, const juce::File& from, const juce::File& to)
