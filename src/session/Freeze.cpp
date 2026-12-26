@@ -6,6 +6,7 @@
 
 #include "Freeze.h"
 #include "Chain.h"
+#include "Sidechain.h"
 
 namespace te = tracktion;
 
@@ -79,6 +80,10 @@ bool canFreeze (te::AudioTrack& t, juce::String* why)
 
     if (t.getOutput().getDestinationTrack() != nullptr)
         return fail ("La traccia manda il suono a un'altra traccia: congela quella");
+
+    // Il render del freeze suona solo questa traccia: la compressione sparirebbe
+    if (auto source = sidechain::findActiveSource (t))
+        return fail ("Il compressore segue \"" + source->getName() + "\": togli il sidechain o spegni il compressore per congelare la traccia");
 
     return true;
 }

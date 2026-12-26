@@ -753,6 +753,7 @@ public:
 
         // Prima i controlli, poi il device a cui sono attaccati
         controls.clear();
+        controlParams.clear();
         visualiser.reset();
         picture.reset();
         tonePanel.reset();
@@ -908,7 +909,18 @@ public:
         }
 
         // Le manopole stanno in basso, su tutte le righe che servono; sopra il disegno
-        const int count = (int) controls.size();
+        std::vector<ParameterControl*> shown;
+
+        for (size_t i = 0; i < controls.size(); ++i)
+        {
+            const bool visible = visualiser == nullptr || controlParams[i] == nullptr || visualiser->showsControl (*controlParams[i]);
+            controls[i]->setVisible (visible);
+
+            if (visible)
+                shown.push_back (controls[i].get());
+        }
+
+        const int count = (int) shown.size();
         const bool named = nam != nullptr && tonePanel == nullptr;
         const int cellWidth = juce::jlimit (66, 104, r.getWidth() / juce::jmax (1, juce::jmin (count, 8)));
         const int perRow = juce::jmax (1, r.getWidth() / cellWidth);
@@ -927,7 +939,7 @@ public:
             auto line = knobs.removeFromTop (rowHeight).withSizeKeepingCentre (inRow * cellWidth, rowHeight);
 
             for (int i = 0; i < inRow; ++i)
-                controls[(size_t) (row * perRow + i)]->setBounds (line.removeFromLeft (cellWidth).reduced (6, 2));
+                shown[(size_t) (row * perRow + i)]->setBounds (line.removeFromLeft (cellWidth).reduced (6, 2));
         }
 
         screen = r;
@@ -1080,11 +1092,10 @@ private:
             updateTone();
         }
 
-        std::vector<te::AutomatableParameter::Ptr> params;
         const auto add = [&] (std::unique_ptr<ParameterControl> c, te::AutomatableParameter::Ptr p)
         {
             c->setLarge (true);
-            params.push_back (p);
+            controlParams.push_back (p);
             addAndMakeVisible (*c);
             controls.push_back (std::move (c));
         };
@@ -1100,7 +1111,7 @@ private:
 
         const auto paint = [&]
         {
-            const auto knobColours = gear::coloursFor (*plugin, params);
+            const auto knobColours = gear::coloursFor (*plugin, controlParams);
 
             for (size_t i = 0; i < controls.size(); ++i)
                 controls[i]->setColour (knobColours[i]);
@@ -1126,7 +1137,10 @@ private:
             visualiser = DeviceVisualiser::create (*plugin, colour);
 
         if (visualiser != nullptr)
+        {
+            visualiser->onControlsChanged = [this] { resized(); };
             addAndMakeVisible (*visualiser);
+        }
 
         // Un plugin esterno puo' averne centinaia: i primi, il resto nella sua finestra
         for (auto p : plugin->getAutomatableParameters())
@@ -1147,6 +1161,7 @@ private:
     HeadPower headPower;
     FlatButton openWindow { "Apri la sua finestra", 12.0f }, back { "Ampli", 12.0f };
     std::vector<std::unique_ptr<ParameterControl>> controls;
+    std::vector<te::AutomatableParameter::Ptr> controlParams;       ///< uno per controllo
     std::unique_ptr<DeviceVisualiser> visualiser;
     std::unique_ptr<CabinetPicture> picture;
     devices::CabinetDevice* pictured = nullptr;         ///< solo per confronto: potrebbe non esserci piu'

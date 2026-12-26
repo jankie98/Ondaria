@@ -10,6 +10,7 @@
 #include "Surface.h"
 #include "Theme.h"
 #include "session/ParameterEdit.h"
+#include "session/Sidechain.h"
 
 namespace te = tracktion;
 
@@ -557,18 +558,68 @@ private:
 };
 
 //==============================================================================
-/** Compressore: curva ingresso/uscita con soglia da trascinare e rapporto con la rotella. */
+void addSidechainItems (juce::PopupMenu& m, te::Plugin& p)
+{
+    te::Plugin::Ptr plugin (&p);
+    const auto current = sidechain::getSource (p);
+    const auto sources = sidechain::getAvailableSources (p);
+
+    const auto choose = [plugin] (te::EditItemID id)
+    {
+        plugin->edit.getUndoManager().beginNewTransaction ("Sidechain");
+        sidechain::setSource (*plugin, dynamic_cast<te::AudioTrack*> (te::findTrackForID (plugin->edit, id)));
+    };
+
+    m.addItem ("Nessuno: ascolta questa traccia", true, current == nullptr, [choose] { choose ({}); });
+    m.addSeparator();
+
+    for (auto t : sources)
+        m.addItem (t->getName(), true, t == current, [choose, id = t->itemID] { choose (id); });
+
+    if (sources.empty())
+        m.addItem ("Nessun'altra traccia da seguire", false, false, nullptr);
+}
+
+/** Compressore: curva ingresso/uscita con soglia da trascinare e rapporto con la rotella. Sotto,
+    la traccia che lo comanda. */
 class CompressorVisualiser final : public DeviceVisualiser
 {
 public:
     CompressorVisualiser (te::CompressorPlugin& p, juce::Colour c) : DeviceVisualiser (c), comp (p)
     {
         setRepaintsOnMouseActivity (true);
-        setTooltip ("Trascina per la soglia (dB), rotella per il rapporto");
+        source = sourceName();
+    }
+
+    /** Senza un'altra traccia da ascoltare la manopola Sidechain non farebbe niente. */
+    bool showsControl (te::AutomatableParameter& p) const override
+    {
+        return &p != &comp.sidechainDb.getParameter() || source.isNotEmpty();
+    }
+
+    juce::String getTooltip() override
+    {
+        if (! isOverChip())
+            return "Trascina per la soglia (dB), rotella per il rapporto";
+
+        if (! sidechain::isSupported (comp))
+            return "In un rack il compressore ascolta solo il suo suono: per seguire un'altra traccia mettilo fuori dal rack";
+
+        return "Sidechain: scegli la traccia che decide quando comprimere, per esempio la cassa";
     }
 
     void refresh() override
     {
+        if (auto now = sourceName(); now != source)
+        {
+            const bool wasOn = source.isNotEmpty();
+            source = now;
+            repaint();
+
+            if (wasOn != source.isNotEmpty() && onControlsChanged != nullptr)
+                onControlsChanged();
+        }
+
         const double h = fingerprint (comp.thresholdGain.getCurrentValue(), comp.ratio.getCurrentValue(), comp.outputDb.getCurrentValue());
 
         if (! juce::approximatelyEqual (h, lastFingerprint))
@@ -580,7 +631,8 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        paintBackground (g);
+        surface::display (g, screen(), 8.0f);
+        paintChip (g);
         auto r = square();
 
         // Griglia ogni 12 dB e diagonale 1:1
@@ -609,29 +661,57 @@ public:
             return;
 
         // Testo a destra del quadrato
-        auto info = plotArea().withLeft (r.getRight() + 8.0f);
-        g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
-        g.setColour (display::dim());
-        g.drawText ("Soglia", info.removeFromTop (13.0f), juce::Justification::centredLeft);
-        dots::text (g, juce::String (juce::roundToInt (thresholdDb())) + " dB", info.removeFromTop (24.0f), 2.0f, colours::displayWarm, juce::Justification::centredLeft, juce::Colour());
-        info.removeFromTop (6.0f);
-        g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
-        g.setColour (display::dim());
-        g.drawText ("Rapporto", info.removeFromTop (13.0f), juce::Justification::centredLeft);
+        auto info = screen().reduced (6.0f).withLeft (r.getRight() + 8.0f);
+        // Nel pannello basso le etichette non ci stanno: i valori si capiscono dall'unita' di misura
+        const bool labels = info.getHeight() >= 76.0f;
+        const float rowHeight = labels ? 24.0f : info.getHeight() / 2.0f;
+
+        const auto label = [&] (const char* name)
+        {
+            if (! labels)
+                return;
+
+            g.setFont (fonts::ui (11.0f, fonts::Weight::medium));
+            g.setColour (display::dim());
+            g.drawText (name, info.removeFromTop (13.0f), juce::Justification::centredLeft);
+        };
+
+        label ("Soglia");
+        dots::text (g, juce::String (juce::roundToInt (thresholdDb())) + " dB", info.removeFromTop (rowHeight), 2.0f, colours::displayWarm, juce::Justification::centredLeft, juce::Colour());
+
+        if (labels)
+            info.removeFromTop (6.0f);
+
+        label ("Rapporto");
         const float rat = comp.ratio.getCurrentValue();
         const float ratio = rat > 0.001f ? 1.0f / rat : 0.0f;
         const bool whole = std::abs (ratio - std::round (ratio)) < 0.05f || ratio >= 10.0f;
-        dots::text (g, (ratio <= 0.0f || ratio > 99.0f ? juce::String ("inf") : (whole ? juce::String (juce::roundToInt (ratio)) : juce::String (ratio, 1))) + " : 1", info.removeFromTop (24.0f), 2.0f, colours::displayWarm, juce::Justification::centredLeft, juce::Colour());
+        dots::text (g, (ratio <= 0.0f || ratio > 99.0f ? juce::String ("inf") : (whole ? juce::String (juce::roundToInt (ratio)) : juce::String (ratio, 1))) + " : 1", info.removeFromTop (rowHeight), 2.0f, colours::displayWarm, juce::Justification::centredLeft, juce::Colour());
     }
 
-    void mouseDown (const juce::MouseEvent&) override
+    void mouseDown (const juce::MouseEvent& e) override
     {
+        if (chipHeight() > 0.0f && chip().contains (e.position))
+        {
+            if (sidechain::isSupported (comp))
+            {
+                juce::PopupMenu m;
+                addSidechainItems (m, comp);
+                m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (chip().toNearestInt())));
+            }
+
+            return;
+        }
+
         dragging = true;
         gesture.begin (comp, "Compressore", { &comp.thresholdGain.getParameter() });
     }
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
+        if (! dragging)
+            return;
+
         auto r = square();
         const float db = juce::jlimit (-40.0f, 0.0f, juce::jmap (e.position.x, r.getX(), r.getRight(), minDb, 0.0f));
         comp.thresholdGain.setParameter (juce::Decibels::decibelsToGain (db), juce::sendNotification);
@@ -657,9 +737,53 @@ public:
 private:
     static constexpr float minDb = -60.0f;
 
+    float chipHeight() const                    { return ! compact && getHeight() >= 80 ? 30.0f : 0.0f; }
+    juce::Rectangle<float> chip() const         { return getLocalBounds().toFloat().removeFromBottom (24.0f); }
+    juce::Rectangle<float> screen() const       { return getLocalBounds().toFloat().withTrimmedBottom (chipHeight()); }
+    bool isOverChip() const                     { return chipHeight() > 0.0f && isMouseOver() && chip().contains (getMouseXYRelative().toFloat()); }
+
+    /** Vuoto se il compressore ascolta la sua traccia. */
+    juce::String sourceName() const
+    {
+        const auto t = sidechain::getSource (comp);
+        return t != nullptr ? t->getName() : juce::String();
+    }
+
+    void paintChip (juce::Graphics& g) const
+    {
+        if (chipHeight() <= 0.0f)
+            return;
+
+        const bool on = source.isNotEmpty(), available = sidechain::isSupported (comp);
+        auto r = chip();
+        surface::raised (g, r, metrics::radius, available && isOverChip(), on);
+
+        if (on)
+            surface::ring (g, r, metrics::radius, tint, 1.2f);
+
+        r = r.reduced (10.0f, 0.0f);
+        g.setFont (fonts::ui (11.5f, fonts::Weight::medium));
+
+        if (available)
+        {
+            const auto arrow = r.removeFromRight (8.0f).withSizeKeepingCentre (8.0f, 5.0f);
+            juce::Path p;
+            p.startNewSubPath (arrow.getTopLeft());
+            p.lineTo (arrow.getCentreX(), arrow.getBottom());
+            p.lineTo (arrow.getTopRight());
+            g.setColour (colours::textDim);
+            g.strokePath (p, juce::PathStrokeType (1.4f));
+            r.removeFromRight (6.0f);
+        }
+
+        g.setColour (on ? colours::text : available ? colours::textMid : colours::textDim);
+        g.drawText (on ? "Sidechain: " + source : available ? juce::String ("Sidechain: nessuno") : juce::String ("Sidechain: non in un rack"),
+                    r, juce::Justification::centredLeft, true);
+    }
+
     juce::Rectangle<float> square() const
     {
-        auto r = plotArea();
+        auto r = screen().reduced (6.0f);
         return compact ? r : r.withWidth (juce::jmin (r.getHeight(), r.getWidth() - 70.0f));
     }
 
@@ -682,6 +806,7 @@ private:
     }
 
     te::CompressorPlugin& comp;
+    juce::String source;
     bool dragging = false;
     double lastFingerprint = 0.0;
     ParamGesture gesture;
@@ -911,6 +1036,9 @@ std::unique_ptr<DeviceVisualiser> DeviceVisualiser::create (te::Plugin& p, juce:
 
     if (auto synth = dynamic_cast<te::FourOscPlugin*> (&p))
         return std::make_unique<SynthVisualiser> (*synth, c);
+
+    if (auto sampler = createSamplerVisualiser (p, c))
+        return sampler;
 
     if (auto amp = createAmpVisualiser (p, c))
         return amp;

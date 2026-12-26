@@ -5,6 +5,8 @@
 */
 
 #include "Racks.h"
+#include "ParameterEdit.h"
+#include "Sidechain.h"
 
 namespace te = tracktion;
 
@@ -466,6 +468,9 @@ bool insertPlugin (te::RackType& rack, int chain, const te::Plugin::Ptr& p, int 
     if (p == nullptr || ! chainTree (rack, chain).isValid() || ! te::RackType::isPluginAllowed (p))
         return false;
 
+    // Dentro un rack il motore non porta il suono di un'altra traccia
+    sidechain::setSource (*p, nullptr);
+
     // Da un'altra catena di questo rack: prima lo togliamo dalla lista di quella
     if (auto from = getContainingRack (*p))
     {
@@ -699,7 +704,9 @@ void setMappingRange (te::RackType& rack, int macro, te::AutomatableParameter& p
         maximum = juce::jlimit (0.0f, 1.0f, maximum);
 
         // La base del parametro e' il valore con la macro a 0; la macro aggiunge il resto.
+        const float before = param.getCurrentExplicitValue();
         param.setNormalisedParameter (minimum, juce::sendNotification);
+        parameters::recordChange (param, before);
         a->value = maximum - minimum;
         param.updateFromAutomationSources (rack.edit.getTransport().getPosition());
     }
@@ -712,8 +719,10 @@ void unmap (te::RackType& rack, int macro, te::AutomatableParameter& param)
         {
             // Il parametro resta dove la macro lo stava portando
             const auto current = param.getCurrentNormalisedValue();
+            const float before = param.getCurrentExplicitValue();
             param.removeModifier (*a);
             param.setNormalisedParameter (current, juce::sendNotification);
+            parameters::recordChange (param, before);
         }
 }
 

@@ -170,6 +170,10 @@ set (SONORA_SESSION_SOURCES
     src/session/Freeze.h
     src/session/Racks.cpp
     src/session/Racks.h
+    src/session/Sampler.cpp
+    src/session/Sampler.h
+    src/session/Sidechain.cpp
+    src/session/Sidechain.h
     src/session/Warp.cpp
     src/session/Warp.h
     src/session/ProjectFile.cpp
@@ -318,6 +322,7 @@ target_sources (Sonora PRIVATE
     src/app/GuitarStage.cpp
     src/app/GuitarView.cpp
     src/app/GuitarVisualisers.cpp
+    src/app/SamplerVisualiser.cpp
     src/app/ParameterControl.cpp
     src/app/ParameterControl.h
     src/app/PluginBrowserComponent.cpp

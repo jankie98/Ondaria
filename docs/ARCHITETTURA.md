@@ -72,6 +72,8 @@ Un plugin isolato gira in `ondaria-plugin-scanner --host`. L'audio passa da una 
 - `src/app/Surface.*`: i materiali dell'interfaccia (rilievo per quello che si preme, incavo per quello che contiene, display per quello che la macchina mostra: nero nel tema scuro, grigio scuro in quello chiaro). Luci e ombre stanno solo li'.
 - `src/app/Dots.*`: testo e livelli a puntini. A puntini sono solo i display simulati (posizione e BPM, accordatore, ampli, effetti), sempre in arancione (`colours::displayWarm`), e i livelli. Tracce, onde, note e testo normale restano pieni.
 - `src/session/ParameterEdit.*`: il motore non registra i movimenti dei parametri nella storia di annulla; lo fa `recordChange`, a fine gesto.
+- `src/session/Sidechain.*`: la traccia che comanda un compressore. Il motore ha già il collegamento; qui si decide cosa è lecito: niente giri tra le tracce (il grafo non li regge), niente ritorni come sorgente, niente sidechain dentro un rack. Spostando il device o eliminando la sorgente il collegamento cade, dentro la stessa voce di annulla.
+- `src/session/Sampler.*` e `src/app/SamplerVisualiser.cpp`: i campioni di `te::SamplerPlugin` e la loro scheda. Il percorso di un file è relativo solo se sta nella cartella del progetto, come per le clip.
 - Il gate non usa `juce::dsp::NoiseGate`, che non ha isteresi né tenuta. Tracktion e JUCE non hanno un rilevatore di altezza: `PitchTracker` usa il metodo McLeod (autocorrelazione normalizzata). L'analisi gira sul thread dell'interfaccia, il thread audio scrive solo in un anello.
 
 ## Diagnostica audio
