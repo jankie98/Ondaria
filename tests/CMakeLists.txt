@@ -72,6 +72,6 @@ target_compile_definitions (SonoraEngineTests PRIVATE
 add_dependencies (SonoraEngineTests TestGainPlugin CrashingPlugin CrashOnProcessPlugin SlowProcessPlugin sonora-plugin-scanner)
 
 # Device di Ondaria
-target_sources (SonoraEngineTests PRIVATE AmpTests.cpp DeviceTests.cpp GuitarRecordingTests.cpp GuitarRigTests.cpp NamTests.cpp PluginInstallTests.cpp PresetTests.cpp Tone3000Tests.cpp AudioInputTests.cpp ${SONORA_DEVICE_SOURCES_ABS})
+target_sources (SonoraEngineTests PRIVATE AmpTests.cpp DeviceTests.cpp GuitarRecordingTests.cpp GuitarRigTests.cpp NamTests.cpp PluginInstallTests.cpp PresetTests.cpp TabletLinkTests.cpp Tone3000Tests.cpp AudioInputTests.cpp ${SONORA_DEVICE_SOURCES_ABS})
 
 add_test (NAME SonoraEngineTests COMMAND SonoraEngineTests)

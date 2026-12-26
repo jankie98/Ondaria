@@ -113,6 +113,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Un punto accanto al formato indica i device isolati (rosso se il processo è morto). "Riavvia il plugin" lo ricarica con l'ultimo stato.
   - L'audio passa in memoria condivisa, un blocco alla volta; la finestra del plugin si apre a parte.
 - **Tastiera MIDI su schermo** per suonare gli strumenti anche senza controller.
+- **Tablet (prova):** dal menu, "Collega un tablet..." mostra un codice da inquadrare; sul tablet si apre una pagina con avvia e ferma, una tastiera di due ottave che suona la traccia selezionata o armata, e "Misura il ritardo". Non si installa niente. Serve la stessa rete: il Wi-Fi, oppure il cavo USB con il tethering USB acceso sul tablet, che per suonare è più regolare. Il collegamento è spento finché non apri il pannello, e si collega solo chi ha il codice. La pagina non è cifrata: usalo su una rete di cui ti fidi.
 - **Thread audio:** al massimo 4, compreso quello della scheda. Se un progetto molto pesante non ce la fa e la CPU ha molti core, si può alzare avviando Ondaria con la variabile d'ambiente `ONDARIA_THREAD_AUDIO=8`.
 - **Impostazioni audio e MIDI** (dal menu), in quattro pagine:
   - Scheda: da dove entra e da dove esce il suono, il ritardo stimato mentre suoni con la grandezza del blocco, la frequenza, e se gli altri programmi possono suonare insieme a Ondaria. Ogni scheda compare una volta sola, con tutti i suoi canali.
@@ -205,11 +206,11 @@ src/session/   logica della session view (clip, scene, lancio quantizzato), sepa
 src/host/      host dei plugin: formato CLAP, registro dei formati, scansione e plugin isolati
 src/scanner/   ondaria-plugin-scanner, il processo che scansiona un plugin alla volta o ospita un plugin isolato
 tests/         test automatici e plugin CLAP di prova
-external/      sottomoduli: Tracktion Engine (con JUCE), SDK CLAP e NeuralAmpModelerCore
+external/      sottomoduli: Tracktion Engine (con JUCE), SDK CLAP e NeuralAmpModelerCore; qrcodegen è copiato qui
 docs/          architettura e roadmap
 resources/     font dell'interfaccia (Inter e JetBrains Mono, SIL Open Font License), icona dell'app, file .desktop per Linux
 ```
 
 ## Licenza
 
-AGPL-3.0-or-later (vedi `LICENSE`). JUCE è distribuito con licenza AGPLv3 e Tracktion Engine con GPLv3 o successiva, entrambe compatibili. I modelli NAM suonano con [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT), che usa Eigen (MPL 2.0), nlohmann/json (MIT) e il ricampionatore di AudioDSPTools (MIT) e iPlug2 (licenza permissiva in stile zlib). I font Inter e JetBrains Mono sono distribuiti con la SIL Open Font License 1.1 (testi in `resources/fonts`).
+AGPL-3.0-or-later (vedi `LICENSE`). JUCE è distribuito con licenza AGPLv3 e Tracktion Engine con GPLv3 o successiva, entrambe compatibili. I modelli NAM suonano con [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT), che usa Eigen (MPL 2.0), nlohmann/json (MIT) e il ricampionatore di AudioDSPTools (MIT) e iPlug2 (licenza permissiva in stile zlib). I codici da inquadrare li disegna [qrcodegen](https://www.nayuki.io/page/qr-code-generator-library) di Project Nayuki (MIT, versione 1.8.0). I font Inter e JetBrains Mono sono distribuiti con la SIL Open Font License 1.1 (testi in `resources/fonts`).

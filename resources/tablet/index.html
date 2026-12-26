@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1d1e22">
+<title>Ondaria</title>
+<style>
+@font-face { font-family: Inter; src: url(/inter.ttf); font-weight: 400 }
+@font-face { font-family: Inter; src: url(/inter-600.ttf); font-weight: 600 }
+@font-face { font-family: Mono; src: url(/mono.ttf) }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none }
+body { background: #1d1e22; color: #f2f2f4; font: 400 15px Inter, sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
+  display: flex; flex-direction: column; gap: 14px; padding: 14px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)) }
+header, #tools { display: flex; align-items: center; gap: 10px; flex: none }
+button { border: 0; border-radius: 10px; height: 52px; padding: 0 20px; background: #35373e; color: #f2f2f4; font: 600 15px Inter, sans-serif; white-space: nowrap; touch-action: manipulation }
+button:active { filter: brightness(1.3) } button:disabled { opacity: .45 }
+button svg { display: block }
+.icon { width: 60px; padding: 0; display: flex; align-items: center; justify-content: center }
+.on { background: #2f5a45; color: #4fd890 }
+.display { background: #0f1012; color: #ff8a3c; border-radius: 10px; height: 52px; padding: 0 18px; display: flex; align-items: center; font: 22px Mono, monospace; white-space: nowrap }
+.space { flex: 1 }
+#link { display: flex; align-items: center; gap: 9px; color: #b9bcc4; white-space: nowrap }
+#link i { width: 9px; height: 9px; border-radius: 5px; background: #ff6767 } #link.ok i { background: #4fd890 }
+#track { color: #b9bcc4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } #track b { color: #f2f2f4; font-weight: 600 }
+#delay { background: #282a30; border-radius: 14px; padding: 18px 20px; display: none; gap: 30px; align-items: center; flex: none; flex-wrap: wrap }
+#delay.show { display: flex }
+#delay div { display: flex; flex-direction: column; gap: 5px } #delay span { font-size: 14px; color: #a2a5ae } #delay b { font: 24px Mono, monospace; color: #ff8a3c }
+#delay p { margin: 0; flex: 1 1 260px; line-height: 1.45; color: #b9bcc4 }
+#keys { position: relative; flex: 1; min-height: 0; touch-action: none }
+.key { position: absolute; top: 0; pointer-events: none; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 14px }
+.white { height: 100%; background: #d9dade; border-radius: 0 0 12px 12px; color: #42454c; font-size: 14px } .white.do { background: #ececef }
+.black { height: 58%; background: #121316; border-radius: 0 0 9px 9px } .key.down { background: #ff9352 }
+</style>
+</head>
+<body>
+<header>
+  <button class="icon" id="play" aria-label="Avvia"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5l12 7-12 7z"/></svg></button>
+  <button class="icon" id="stop" aria-label="Ferma"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg></button>
+  <div class="display" id="bpm">--- BPM</div>
+  <div id="track"></div>
+  <div class="space"></div>
+  <div id="link"><i></i><span>Mi collego...</span></div>
+  <button class="icon" id="full" aria-label="Schermo intero"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+</header>
+<div id="delay">
+  <div><span id="net">Rete</span><b id="usual">-</b></div>
+  <div><span>Nei momenti peggiori</span><b id="worst">-</b></div>
+  <div><span>Fino al suono, circa</span><b id="total">-</b></div>
+  <p id="verdict"></p>
+</div>
+<div id="tools">
+  <button class="icon" id="down" aria-label="Ottava sotto">&minus;</button>
+  <button class="icon" id="up" aria-label="Ottava sopra">+</button>
+  <span style="color:#a2a5ae">Ottava</span>
+  <div class="space"></div>
+  <button id="measure" disabled>Misura il ritardo</button>
+</div>
+<div id="keys" aria-label="Tastiera"></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const isBlack = n => [1, 3, 6, 8, 10].includes(n % 12);
+let ws = null, state = {}, network = '', first = 48, whites = 14, keys = [], measuring = null, lastHeard = 0;
+
+// --- Collegamento: si riprova da soli
+function connect() {
+  const s = ws = new WebSocket('ws://' + location.host + '/ws?k=' + (new URLSearchParams(location.search).get('k') || ''));
+  let opened = false;
+  s.onopen = () => { opened = true; lastHeard = performance.now(); };
+  s.onmessage = e => {
+    lastHeard = performance.now();
+    const m = e.data;
+    if (m[0] === '{') { state = JSON.parse(m); show(); }
+    else if (m[0] === 'k') { network = m.slice(2); show(); }
+    else if (m[0] === 'p' && measuring) measuring(performance.now(), m.slice(2));
+  };
+  s.onclose = () => {
+    if (s !== ws) return;
+    ws = null; network = ''; releaseAll(); show(opened ? 'Scollegato, riprovo...' : 'Non raggiungo Ondaria, riprovo...');
+    setTimeout(connect, 1000);
+  };
+}
+const send = m => { if (ws && ws.readyState === 1) ws.send(m); };
+setInterval(() => {
+  send('h');
+  // Senza rete la chiusura arriva tardi: l'eco dice subito se Ondaria c'e' ancora
+  if (network && !measuring) send('p vivo');
+  if (network && performance.now() - lastHeard > 5000) ws.close();
+}, 1000);
+
+function show(problem) {
+  $('link').className = network ? 'ok' : '';
+  $('link').lastElementChild.textContent = network ? 'Collegato: ' + network : problem || 'Mi collego...';
+  $('measure').disabled = !network || !!measuring;
+  $('play').classList.toggle('on', !!network && !!state.playing);
+  $('bpm').textContent = (state.bpm ? Math.round(state.bpm * 100) / 100 : '---') + ' BPM';
+  const t = $('track');
+  t.textContent = '';
+  if (state.track) { t.append('Suoni '); t.appendChild(document.createElement('b')).textContent = state.track; }
+  else if (network) t.textContent = 'Su Ondaria scegli una traccia con uno strumento';
+}
+$('play').onclick = () => send('c play');
+$('stop').onclick = () => send('c stop');
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {});
+
+// --- Tastiera
+function build() {
+  const box = $('keys');
+  box.textContent = ''; keys = [];
+  whites = innerWidth < 700 ? 8 : 14;
+  const w = 100 / whites;
+  let i = 0;
+  for (let n = first; i < whites; ++n) {
+    const black = isBlack(n), el = document.createElement('div');
+    el.className = 'key ' + (black ? 'black' : 'white') + (n % 12 === 0 ? ' do' : '');
+    const left = black ? i * w - w * .31 : i * w, width = black ? w * .62 : w;
+    el.style.left = left + '%'; el.style.width = black ? width + '%' : 'calc(' + width + '% - 4px)'; el.style.zIndex = black ? 1 : 0;
+    if (n % 12 === 0) el.textContent = 'Do' + (n / 12 - 1);
+    keys.push({ n, black, left: left / 100, right: (left + width) / 100, el });
+    box.append(el);
+    if (!black) ++i;
+  }
+}
+const fingers = new Map(), count = new Map();
+function hit(e) {
+  const r = $('keys').getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  if (x < 0 || x >= 1 || y < 0 || y > 1) return null;
+  const k = keys.find(k => k.black && y < .58 && x >= k.left && x < k.right) || keys.find(k => !k.black && x >= k.left && x < k.right);
+  // Lo schermo non sente quanto si preme: piu' in basso sul tasto, piu' forte
+  return k && { k, force: .3 + .7 * Math.min(1, y / (k.black ? .55 : .95)) };
+}
+function press(k, force) {
+  const c = count.get(k.n) || 0;
+  count.set(k.n, c + 1);
+  if (!c) { send('n ' + k.n + ' ' + force.toFixed(3)); k.el.classList.add('down'); }
+}
+function release(k) {
+  const c = (count.get(k.n) || 1) - 1;
+  count.set(k.n, c);
+  if (!c) { send('f ' + k.n); k.el.classList.remove('down'); }
+}
+function releaseAll() { for (const k of fingers.values()) if (k) release(k); fingers.clear(); }
+function move(e) {
+  if (!fingers.has(e.pointerId)) return;
+  const old = fingers.get(e.pointerId), h = hit(e), k = h && h.k;
+  if (k === old) return;
+  if (old) release(old);
+  if (k) press(k, h.force);
+  fingers.set(e.pointerId, k);
+}
+$('keys').addEventListener('pointerdown', e => { e.preventDefault(); fingers.set(e.pointerId, null); move(e); });
+addEventListener('pointermove', move);
+for (const end of ['pointerup', 'pointercancel']) addEventListener(end, e => { const k = fingers.get(e.pointerId); if (k) release(k); fingers.delete(e.pointerId); });
+addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+addEventListener('resize', () => { releaseAll(); build(); });
+const octave = d => { releaseAll(); first = Math.min(84, Math.max(24, first + d)); build(); };
+$('down').onclick = () => octave(-12);
+$('up').onclick = () => octave(12);
+
+// --- Ritardo: tanti colpetti a distanza irregolare, come suonando
+const ms = v => (v < 10 ? v.toFixed(1) : Math.round(v)) + ' ms';
+$('measure').onclick = async () => {
+  const total = 60, waiting = new Map(), times = [];
+  measuring = (now, id) => { if (waiting.has(id)) { times.push(now - waiting.get(id)); waiting.delete(id); } };
+  $('delay').className = 'show'; show();
+  for (const id of ['usual', 'worst', 'total']) $(id).textContent = '-';
+  for (let i = 0; i < total && network; ++i) {
+    $('verdict').textContent = 'Misuro: ' + Math.round(100 * i / total) + '%';
+    const id = String(i);
+    waiting.set(id, performance.now()); send('p ' + id);
+    await new Promise(r => setTimeout(r, 40 + Math.random() * 160));
+  }
+  await new Promise(r => setTimeout(r, 500));
+  measuring = null; show();
+  if (times.length < total * .8) { $('verdict').textContent = 'Misura non riuscita: troppe risposte perse. Riprova.'; return; }
+  times.sort((a, b) => a - b);
+  // Andata = met\u00e0 del giro. Il ritardo in pi\u00f9 dei casi peggiori pu\u00f2 stare tutto nell'andata
+  const usual = times[times.length >> 1] / 2, worst = Math.max(usual, times[Math.floor(times.length * .95)] - usual);
+  const sound = usual + (state.audioMs || 0);
+  $('net').textContent = network + ', di solito';
+  $('usual').textContent = ms(usual); $('worst').textContent = ms(worst);
+  $('total').textContent = state.audioMs ? ms(sound) : '-';
+  const uneven = worst - usual;
+  $('verdict').textContent = uneven < 6 && sound < 25 ? 'Va bene per suonare.'
+    : uneven < 15 && sound < 40 ? 'Si suona, ma nei passaggi veloci qualche nota pu\u00f2 arrivare in ritardo.'
+    : uneven >= 15 ? 'Troppo irregolare per suonare a tempo: va bene per i comandi.'
+    : 'Il ritardo si sente. Prova un blocco audio pi\u00f9 piccolo in Ondaria.';
+  send('m ' + usual.toFixed(2) + ' ' + worst.toFixed(2));
+};
+build(); show(); connect();
+</script>
+</body>
+</html>
