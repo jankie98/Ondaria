@@ -750,7 +750,7 @@ void DragNumber::paint (juce::Graphics& g)
         return;
 
     auto r = getLocalBounds().reduced (8, 0);
-    auto number = juce::String (value, decimals);
+    auto number = toText != nullptr ? toText (value) : juce::String (value, decimals);
 
     if (onDisplay)
     {
@@ -818,17 +818,24 @@ void DragNumber::mouseDoubleClick (const juce::MouseEvent&)
     editor = std::make_unique<juce::TextEditor>();
     editor->setFont (fonts::mono (13.0f));
     editor->setJustification (juce::Justification::centred);
-    editor->setText (juce::String (value, decimals), false);
+    editor->setText (toText != nullptr ? toText (value) : juce::String (value, decimals), false);
     editor->selectAll();
-    editor->setInputRestrictions (8, "0123456789.,");
+    editor->setInputRestrictions (8, fromText != nullptr ? "" : "0123456789.,");
 
     auto finish = [this] (bool apply)
     {
         if (editor == nullptr)
             return;
 
-        if (apply)
+        if (apply && fromText != nullptr)
+        {
+            if (const auto v = fromText (editor->getText()))
+                setValue (*v);
+        }
+        else if (apply)
+        {
             setValue (editor->getText().replaceCharacter (',', '.').getDoubleValue());
+        }
 
         juce::MessageManager::callAsync ([safe = juce::Component::SafePointer (this)]
         {

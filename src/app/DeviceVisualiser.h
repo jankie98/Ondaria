@@ -46,6 +46,9 @@ public:
     virtual juce::String controlName (tracktion::AutomatableParameter&) const   { return {}; }    ///< vuoto: il suo
     std::function<void()> onControlsChanged;
 
+    /** Un messaggio per la barra di stato (per esempio un campione che non si legge). */
+    std::function<void (const juce::String&)> onStatus;
+
 protected:
     bool compact = false;
     juce::Colour colour, tint;      ///< per linee e testi, e per riempire
@@ -71,6 +74,12 @@ namespace display
 
 /** Il colore di una banda dell'EQ, da 0 (bassi) a 3 (alti): lo stesso sul punto e sulla sua manopola. */
 juce::Colour getBandColour (int band);
+
+/** Voci di menu per scegliere la traccia che comanda un compressore. */
+void addSidechainItems (juce::PopupMenu&, tracktion::Plugin&);
+
+/** I campioni del Campionatore: caricarli, sceglierli e regolarli (nullptr per gli altri device). */
+std::unique_ptr<DeviceVisualiser> createSamplerVisualiser (tracktion::Plugin&, juce::Colour);
 
 /** I disegni di gain, accordatore e noise gate (nullptr per gli altri device). */
 std::unique_ptr<DeviceVisualiser> createGuitarVisualiser (tracktion::Plugin&, juce::Colour);

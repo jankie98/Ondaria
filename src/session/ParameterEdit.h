@@ -15,7 +15,8 @@ namespace sonora::parameters
     valore che ha adesso. Il motore, da solo, non registra i movimenti delle manopole.
 
     Si chiama a fine gesto. Piu' chiamate sullo stesso parametro nella stessa voce si
-    fondono. Funziona per i device e i plugin, anche dopo averli tolti e rimessi con annulla.
+    fondono. Funziona per i device, i plugin e le macro dei rack, anche dopo averli tolti e
+    rimessi con annulla.
 */
 void recordChange (tracktion::AutomatableParameter&, float before);
 

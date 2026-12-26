@@ -207,6 +207,11 @@ public:
 
     std::function<void (double)> onChange;
 
+    /** Per i valori che non si leggono come numeri (es. le note). Vanno date insieme:
+        fromText riceve quello che si e' scritto, e torna niente se non ha senso. */
+    std::function<juce::String (double)> toText;
+    std::function<std::optional<double> (const juce::String&)> fromText;
+
     /** Cifre a puntini, senza fondo ne' unita': per stare dentro un display. */
     void setOnDisplay()                          { onDisplay = true; repaint(); }
 

@@ -14,8 +14,10 @@
 #include "PluginIsolation.h"
 #include "Settings.h"
 #include "Widgets.h"
+#include "session/ParameterEdit.h"
 #include "session/Presets.h"
 #include "session/Racks.h"
+#include "session/Sidechain.h"
 
 namespace te = tracktion;
 
@@ -184,7 +186,16 @@ public:
             addAndMakeVisible (*visualiser);
 
         if (visualiser != nullptr)
-            visualiser->onControlsChanged = [this] { resized(); };
+        {
+            visualiser->onControlsChanged = [this]
+            {
+                resized();
+
+                if (onWidthChanged != nullptr)
+                    onWidthChanged();
+            };
+            visualiser->onStatus = [this] (const juce::String& s) { if (onStatus != nullptr) onStatus (s); };
+        }
 
         // Le prime otto manopole: per tutti i parametri di un plugin esterno c'e' la sua finestra.
         for (auto* param : plugin->getAutomatableParameters())
@@ -222,6 +233,8 @@ public:
     std::function<void (const juce::ModifierKeys&)> onClick;
     std::function<void()> onMenu;
     std::function<void (juce::Component&)> onPresets;
+    std::function<void (const juce::String&)> onStatus;
+    std::function<void()> onWidthChanged;       ///< le manopole mostrate sono cambiate
 
     void setSelected (bool s)
     {
@@ -256,6 +269,9 @@ public:
 
         if (visualiser == nullptr)
             return juce::jmax (boxWidth, 24 + columns * (boxWidth - 24) / knobsPerRow);
+
+        if (knobs.isEmpty())
+            return 24 + visualiser->getWantedWidth();
 
         // Col disegno, la scheda e' larga quanto le manopole che mostra davvero
         return 24 + visualiser->getWantedWidth() + 10 + columns * (boxWidth - 24) / knobsPerRow;
@@ -832,8 +848,16 @@ private:
         MacroKnob (RackBox& o, int i) : owner (o), index (i)
         {
             slider.setColour (juce::Slider::rotarySliderFillColourId, owner.colour);
-            slider.onDragStart = [this] { if (auto m = racks::getMacro (*owner.rack, index)) m->parameterChangeGestureBegin(); };
-            slider.onDragEnd = [this] { if (auto m = racks::getMacro (*owner.rack, index)) m->parameterChangeGestureEnd(); };
+            slider.onDragStart = [this] { beginGesture (true); };
+            slider.onDragEnd = [this] { endGesture(); };
+            slider.onWheel = [this] (double v)
+            {
+                // Una serie di scatti ravvicinati si annulla tutta insieme
+                const auto now = juce::Time::getMillisecondCounter();
+                beginGesture (now - std::exchange (lastWheel, now) > 700);
+                slider.setValue (v, juce::sendNotificationSync);
+                endGesture();
+            };
             slider.onValueChange = [this] { racks::setMacroValue (*owner.rack, index, (float) slider.getValue()); };
             slider.onPopupMenu = [this] { showMenu(); };
             addAndMakeVisible (slider);
@@ -925,9 +949,32 @@ private:
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
         }
 
+        void beginGesture (bool newUndoStep)
+        {
+            if (newUndoStep)
+                owner.rack->edit.getUndoManager().beginNewTransaction (racks::getMacroName (*owner.rack, index));
+
+            if (auto m = racks::getMacro (*owner.rack, index))
+            {
+                valueBefore = m->getCurrentExplicitValue();
+                m->parameterChangeGestureBegin();
+            }
+        }
+
+        void endGesture()
+        {
+            if (auto m = racks::getMacro (*owner.rack, index))
+            {
+                m->parameterChangeGestureEnd();
+                parameters::recordChange (*m, valueBefore);
+            }
+        }
+
         RackBox& owner;
         const int index;
         KnobSlider slider;
+        float valueBefore = 0.0f;
+        juce::uint32 lastWheel = 0;
         juce::String name, valueText;
         int count = -1;
         bool showValue = false;
@@ -1172,6 +1219,8 @@ void DeviceChainComponent::rebuild()
         {
             presetMenu (*ptr).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (button));
         };
+        box->onWidthChanged = [this] { layoutItems(); };
+        box->onStatus = [this] (const juce::String& s) { status (s); };
         box->setSelected (rack == nullptr && selection.contains (p->itemID));
 
         // I device congelati sono fermi: si vedono ma non si toccano
@@ -1571,6 +1620,13 @@ void DeviceChainComponent::showDeviceMenu (te::Plugin& p)
         m.addItem (count > 1 ? "Raggruppa i " + juce::String (count) + " device in un rack" : juce::String ("Metti in un rack"),
                    [this] { groupSelection(); });
         addIsolationItems (m, p);
+
+        if (sidechain::isSupported (p))
+        {
+            juce::PopupMenu sources;
+            addSidechainItems (sources, p);
+            m.addSubMenu ("Sidechain", sources);
+        }
 
         if (presets::canHavePresets (p))
             m.addSubMenu ("Preset", presetMenu (p));

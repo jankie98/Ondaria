@@ -11,6 +11,7 @@
 #include "Chain.h"
 #include "Recording.h"
 #include "Racks.h"
+#include "Sidechain.h"
 #include "Warp.h"
 
 namespace te = tracktion;
@@ -248,6 +249,9 @@ void deleteTrack (te::AudioTrack& track)
     // Senza il ritorno, le mandate verso il suo bus non portano da nessuna parte
     if (auto bus = getReturnBus (track))
         chain::removeSends (e, *bus);
+
+    // Un compressore che la seguiva torna ad ascoltare la sua traccia, invece del silenzio
+    sidechain::forgetTrack (track);
 
     e.deleteTrack (&track);
 }

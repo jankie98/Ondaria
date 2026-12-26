@@ -13,7 +13,8 @@ namespace sonora::parameters
 
 namespace
 {
-    /** Cerca il parametro per identificativo: il device puo' essere stato ricreato nel frattempo. */
+    /** Cerca il parametro per identificativo: il device puo' essere stato ricreato nel frattempo.
+        Una macro non sta in un device: owner non e' valido e basta il suo identificativo. */
     class ParameterChange final : public juce::UndoableAction
     {
     public:
@@ -38,11 +39,21 @@ namespace
         bool apply (float value)
         {
             // Se il device non c'e' si prosegue: rispondere false svuoterebbe tutta la storia
-            if (auto plugin = edit.getPluginCache().getPluginFor (ownerID))
-                if (auto p = plugin->getAutomatableParameterByID (paramID); p != nullptr && ! juce::exactlyEqual (p->getCurrentExplicitValue(), value))
-                    p->setParameter (value, juce::sendNotification);
+            if (auto p = find(); p != nullptr && ! juce::exactlyEqual (p->getCurrentExplicitValue(), value))
+                p->setParameter (value, juce::sendNotification);
 
             return true;
+        }
+
+        te::AutomatableParameter::Ptr find() const
+        {
+            if (! ownerID.isValid())
+                return te::getMacroParameterForID (edit, te::EditItemID::fromString (paramID)).get();
+
+            if (auto plugin = edit.getPluginCache().getPluginFor (ownerID))
+                return plugin->getAutomatableParameterByID (paramID);
+
+            return {};
         }
 
         te::Edit& edit;   // la storia di annulla vive dentro il progetto
@@ -55,9 +66,12 @@ namespace
 void recordChange (te::AutomatableParameter& p, float before)
 {
     const float now = p.getCurrentExplicitValue();
+    const auto plugin = p.getPlugin();
 
-    if (auto plugin = p.getPlugin(); plugin != nullptr && ! juce::exactlyEqual (now, before))
-        p.getEdit().getUndoManager().perform (new ParameterChange (p.getEdit(), plugin->itemID, p.paramID, before, now));
+    if (juce::exactlyEqual (now, before) || (plugin == nullptr && dynamic_cast<te::MacroParameter*> (&p) == nullptr))
+        return;
+
+    p.getEdit().getUndoManager().perform (new ParameterChange (p.getEdit(), plugin != nullptr ? plugin->itemID : te::EditItemID(), p.paramID, before, now));
 }
 
 } // namespace sonora::parameters

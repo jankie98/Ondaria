@@ -2899,7 +2899,7 @@ juce::String ArrangementView::getHintAt (juce::Point<int> pos)
         return juce::String::fromUTF8 ("Tutto il brano: trascina per spostarti \xc2\xb7 doppio clic per vederlo intero");
 
     if (rulerArea().contains (pos))
-        return juce::String::fromUTF8 ("Righello: clic per spostare la testina \xc2\xb7 trascina per disegnare il loop");
+        return juce::String::fromUTF8 ("Righello: clic per spostare la testina \xc2\xb7 Maiusc+trascina per disegnare il loop");
 
     if (auto l = automationLaneAt (pos); l && pos.x >= lanesArea().getX())
         return automationPointAt (*l, pos) >= 0

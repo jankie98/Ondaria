@@ -7,6 +7,7 @@
 #include "Chain.h"
 #include "Racks.h"
 #include "Session.h"
+#include "Sidechain.h"
 #include "devices/AmpDevices.h"
 
 namespace te = tracktion;
@@ -88,6 +89,8 @@ bool insert (te::AudioTrack& t, const te::Plugin::Ptr& p, const Place& place)
     if (place.rack != nullptr)
         return racks::insertPlugin (*place.rack, place.chain, p, place.position);
 
+    // Il compressore puo' arrivare da un'altra traccia, magari proprio da quella che ora lo comanda
+    sidechain::dropIfImpossible (*p, t);
     t.pluginList.insertPlugin (p, listIndex (t, place.position), nullptr);
     return t.pluginList.contains (p.get());
 }

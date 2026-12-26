@@ -6,6 +6,7 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 
+#include "session/ParameterEdit.h"
 #include "session/Racks.h"
 #include "session/Session.h"
 #include "session/Tasks.h"
@@ -254,6 +255,50 @@ struct RackTests final : public juce::UnitTest
             racks::map (rack, 0, *vol);
             racks::setMacroName (rack, 0, "Volume");
             racks::setMacroValue (rack, 0, 0.75f);
+        }
+
+        beginTest ("Le macro si annullano");
+        {
+            auto vol = racks::getMappings (rack, 0).front().parameter;
+            const auto move = [&] (float to)
+            {
+                um.beginNewTransaction ("Volume");
+                auto& macro = *racks::getMacro (rack, 0);
+                const float before = macro.getCurrentExplicitValue();
+                racks::setMacroValue (rack, 0, to);
+                sonora::parameters::recordChange (macro, before);
+            };
+
+            move (0.25f);
+            move (0.5f);
+            expectWithinAbsoluteError (vol->getCurrentNormalisedValue(), 0.5f, 0.001f);
+            expect (edit->getUndoManager().undo());
+            expectWithinAbsoluteError (racks::getMacroValue (rack, 0), 0.25f, 0.001f);
+            expectWithinAbsoluteError (vol->getCurrentNormalisedValue(), 0.25f, 0.001f);
+            expect (edit->getUndoManager().undo());
+            expectWithinAbsoluteError (racks::getMacroValue (rack, 0), 0.75f, 0.001f);
+            expectWithinAbsoluteError (vol->getCurrentNormalisedValue(), 0.75f, 0.001f);
+            expect (edit->getUndoManager().redo());
+            expectWithinAbsoluteError (racks::getMacroValue (rack, 0), 0.25f, 0.001f);
+            expect (edit->getUndoManager().undo());
+
+            // Anche assegnare e togliere un parametro: la manopola torna dov'era
+            um.beginNewTransaction();
+            racks::unmap (rack, 0, *vol);
+            um.beginNewTransaction();
+            const float before = vol->getCurrentExplicitValue();
+            vol->setNormalisedParameter (0.4f, juce::sendNotification);
+            sonora::parameters::recordChange (*vol, before);
+            um.beginNewTransaction();
+            racks::map (rack, 1, *vol);
+            expectWithinAbsoluteError (vol->getCurrentNormalisedValue(), 0.0f, 0.001f);
+            expect (edit->getUndoManager().undo());
+            expectEquals (racks::getMacroFor (rack, *vol), -1);
+            expectWithinAbsoluteError (vol->getCurrentNormalisedValue(), 0.4f, 0.001f);
+            expect (edit->getUndoManager().undo());
+            expect (edit->getUndoManager().undo());
+            expectEquals (racks::getMacroFor (rack, *vol), 0);
+            expectWithinAbsoluteError (vol->getCurrentNormalisedValue(), 0.75f, 0.001f);
         }
 
         beginTest ("Catena duplicata");
