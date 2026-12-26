@@ -192,6 +192,8 @@ MainComponent::MainComponent (te::Engine& e)
     audioEditor.onStatus = [this] (const juce::String& m) { status (m); };
     deviceChain.onStatus = [this] (const juce::String& m) { status (m); };
     setDetail (Detail::devices);
+    addChildComponent (manualPanel);
+    manualPanel.onLayoutChanged = [this] { resized(); };
     addChildComponent (palette);
     addChildComponent (exportPanel);
     exportPanel.onStatus = [this] (const juce::String& text) { status (text); };
@@ -679,6 +681,7 @@ void MainComponent::resized()
 
     topBar.setBounds (r.removeFromTop (metrics::topBarHeight));
     statusBar.setBounds (r.removeFromBottom (statusBarHeight));
+    r = placeManual (r);
     guitarView.setBounds (r);
     browser.setBounds (r.removeFromLeft (browserWidth()));
 
@@ -1145,7 +1148,9 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     if (guitarView.isLive() && key != juce::KeyPress::spaceKey && key != juce::KeyPress::F9Key)
         return true;
 
+    if (key == juce::KeyPress::F1Key)                   { showManual(); return true; }
     if (key == juce::KeyPress::escapeKey && performance::enabled) { togglePerformance(); return true; }
+    if (key == juce::KeyPress::escapeKey && manualPanel.isVisible()) { manualPanel.dismiss(); return true; }
     if (cmd && mods.isShiftDown() && is ('c'))          { captureNow(); return true; }
     if (cmd && mods.isShiftDown() && is ('r'))          { showExport(); return true; }
     if (key == juce::KeyPress::tabKey && ! cmd)
@@ -1292,6 +1297,7 @@ void MainComponent::showMainMenu()
     m.addItem ("Impostazioni audio e MIDI...", [this] { showAudioSettings(); });
     m.addItem ("Diagnostica audio...", [this] { showDiagnostics(); });
     m.addItem ("Collega un tablet...", [this] { showTablet(); });
+    m.addItem ("Manuale (F1)", true, manualPanel.isVisible(), [this] { manualPanel.isVisible() ? manualPanel.dismiss() : manualPanel.show(); });
 
     juce::PopupMenu tests;
     tests.addItem ("Nuova sessione di riferimento acustica", [this] { createReference (reference::Kind::acoustic); });
@@ -1432,6 +1438,7 @@ void MainComponent::showCommandPalette()
     add ("Impostazioni audio e MIDI", {}, [this] { showAudioSettings(); });
     add ("Diagnostica audio (latenza, CPU, XRUN)", {}, [this] { showDiagnostics(); });
     add ("Collega un tablet", {}, [this] { showTablet(); });
+    add ("Manuale di Ondaria", "F1", [this] { manualPanel.show(); });
     add ("Nuova sessione di riferimento acustica", {}, [this] { createReference (reference::Kind::acoustic); });
     add ("Nuova sessione di riferimento elettrica", {}, [this] { createReference (reference::Kind::electric); });
     add ("Prova di durata: 5 minuti", {}, [this] { startEnduranceTest (300.0); });
@@ -1762,6 +1769,55 @@ void MainComponent::showTablet()
 
     updateTablet();
     tabletPanel.show();
+}
+
+//==============================================================================
+/** Capitolo e titolo del manuale per quello che c'e' sotto il mouse, o per la vista aperta. */
+std::pair<juce::String, juce::String> MainComponent::manualTopicUnderMouse() const
+{
+    auto* under = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
+    auto over = [under] (const juce::Component& c) { return under != nullptr && (under == &c || c.isParentOf (under)); };
+
+    if (over (topBar))          return { "finestra", "La barra in alto" };
+    if (over (statusBar))       return { "finestra", "La barra di stato" };
+    if (over (browser))         return { "libreria", {} };
+    if (over (deviceChain))     return { "catena", {} };
+    if (over (pianoRoll))       return { "pianoroll", {} };
+    if (over (audioEditor))     return { "clipaudio", {} };
+
+    return { view == TopBar::View::session ? "session" : view == TopBar::View::arrangement ? "arrangement" : "chitarra", {} };
+}
+
+void MainComponent::showManual()
+{
+    const auto [chapter, topic] = manualTopicUnderMouse();
+    auto* under = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
+    const bool reading = under != nullptr && (under == &manualPanel || manualPanel.isParentOf (under));
+
+    if (manualPanel.isVisible() && (reading || manualPanel.isAt (chapter, topic)))
+        manualPanel.dismiss();
+    else
+        manualPanel.show (chapter, topic);
+}
+
+/** Mette il manuale a destra e restituisce lo spazio che resta. Se la vista diventerebbe troppo
+    stretta, il manuale le sta sopra invece di stringerla. */
+juce::Rectangle<int> MainComponent::placeManual (juce::Rectangle<int> r)
+{
+    if (! manualPanel.isVisible())
+        return r;
+
+    if (manualPanel.isWide())
+    {
+        manualPanel.setBounds (r);
+        return r;
+    }
+
+    const auto column = r.removeFromRight (ManualPanel::columnWidth);
+    manualPanel.setBounds (column);
+
+    const int least = view == TopBar::View::guitar ? 1000 : browserWidth() + minViewWidth;
+    return r.getWidth() >= least ? r : r.withRight (column.getRight());
 }
 
 void MainComponent::updateTablet()

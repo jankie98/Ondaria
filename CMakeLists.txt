@@ -141,6 +141,8 @@ set (SONORA_SESSION_SOURCES
     src/session/Arrangement.h
     src/session/Chain.cpp
     src/session/Chain.h
+    src/session/Manual.cpp
+    src/session/Manual.h
     src/session/Names.cpp
     src/session/Names.h
     src/session/Notes.cpp
@@ -256,6 +258,16 @@ juce_add_binary_data (TabletPage
         resources/tablet/index.html)
 set_target_properties (TabletPage PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# Il manuale: testo e figure (vedi docs/manuale/LEGGIMI.md)
+file (GLOB ONDARIA_MANUAL_FIGURES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/resources/manuale/*.png")
+juce_add_binary_data (ManualPages
+    HEADER_NAME ManualPages.h
+    NAMESPACE ManualPages
+    SOURCES
+        resources/manuale/manuale.xml
+        ${ONDARIA_MANUAL_FIGURES})
+set_target_properties (ManualPages PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 #==============================================================================
 # Scanner dei plugin: processo separato che carica un solo file di plugin.
 juce_add_console_app (sonora-plugin-scanner PRODUCT_NAME "ondaria-plugin-scanner")
@@ -287,6 +299,8 @@ target_sources (Sonora PRIVATE
     src/app/MainComponent.h
     src/app/AudioClipEditor.cpp
     src/app/AudioClipEditor.h
+    src/app/ManualPanel.cpp
+    src/app/ManualPanel.h
     src/app/NotePreview.h
     src/app/PianoRoll.cpp
     src/app/PianoRoll.h
@@ -365,6 +379,7 @@ target_link_libraries (Sonora PRIVATE
     OndariaIcons
     Tone3000Logos
     TabletPage
+    ManualPages
     tracktion::tracktion_core
     tracktion::tracktion_engine
     tracktion::tracktion_graph

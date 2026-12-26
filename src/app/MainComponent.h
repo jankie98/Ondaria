@@ -20,6 +20,7 @@
 #include "AudioSettingsPanel.h"
 #include "PianoRoll.h"
 #include "PluginBrowserComponent.h"
+#include "ManualPanel.h"
 #include "PluginManagerPanel.h"
 #include "TabletPanel.h"
 #include "SessionView.h"
@@ -117,6 +118,9 @@ private:
     void showPluginManager();
     void updateMidiInputs();
     void showTablet();
+    void showManual();                          ///< sul punto sotto il mouse; se e' gia' li', chiude
+    std::pair<juce::String, juce::String> manualTopicUnderMouse() const;
+    juce::Rectangle<int> placeManual (juce::Rectangle<int>);
     void updateTablet();
     void updateDiagnostics();
 
@@ -169,6 +173,7 @@ private:
     std::unique_ptr<PluginManagerPanel> pluginManager;
     tablet::Server tabletServer;                ///< spento finche' non si apre il suo pannello
     TabletPanel tabletPanel { tabletServer };
+    ManualPanel manualPanel;
 
     IconButton keyboardButton { "Tastiera MIDI su schermo", icons::keyboard() };
     FlatButton collapseButton { "Riduci", 12.0f };
