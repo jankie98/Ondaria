@@ -21,6 +21,7 @@
 #include "PianoRoll.h"
 #include "PluginBrowserComponent.h"
 #include "ManualPanel.h"
+#include "MidiMapView.h"
 #include "PluginManagerPanel.h"
 #include "TabletPanel.h"
 #include "SessionView.h"
@@ -118,9 +119,12 @@ private:
     void showPluginManager();
     void updateMidiInputs();
     void showTablet();
+    void setUpMidiMapping();                    ///< i comandi generali da associare (MidiCommands.cpp)
+    void setMidiMapping (bool);
+    void updateMidiMapping();
     void showManual();                          ///< sul punto sotto il mouse; se e' gia' li', chiude
     std::pair<juce::String, juce::String> manualTopicUnderMouse() const;
-    juce::Rectangle<int> placeManual (juce::Rectangle<int>);
+    juce::Rectangle<int> placeSideColumn (juce::Rectangle<int>);
     void updateTablet();
     void updateDiagnostics();
 
@@ -174,6 +178,9 @@ private:
     tablet::Server tabletServer;                ///< spento finche' non si apre il suo pannello
     TabletPanel tabletPanel { tabletServer };
     ManualPanel manualPanel;
+    midimap::Router midiMap { engine };
+    MidiMapPanel midiMapPanel { midiMap };
+    MidiMapOverlay midiMapOverlay { *this, midiMap };
 
     IconButton keyboardButton { "Tastiera MIDI su schermo", icons::keyboard() };
     FlatButton collapseButton { "Riduci", 12.0f };

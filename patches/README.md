@@ -42,6 +42,17 @@ Su Windows e macOS non cambia niente.
 git -C external/tracktion_engine diff -- modules/tracktion_graph > patches/tracktion-thread-audio.patch
 ```
 
+## tracktion-ingresso-midi.patch
+
+Aggiunge a `EngineBehaviour` la funzione `interceptPhysicalMidiMessage`, chiamata per ogni messaggio
+di una porta MIDI vera prima che arrivi alle tracce. Serve ad "Associa MIDI": un pulsante che
+lancia una scena non deve anche suonare una nota, e gli ascoltatori del motore possono leggere i
+messaggi ma non fermarli.
+
+```
+git -C external/tracktion_engine diff -- modules/tracktion_engine/utilities/tracktion_EngineBehaviour.h modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.cpp > patches/tracktion-ingresso-midi.patch
+```
+
 ## juce-schede-alsa-dirette.patch
 
 Su Linux JUCE elenca solo i dispositivi ALSA virtuali (`default`, `pipewire` e simili). Il

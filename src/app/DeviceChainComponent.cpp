@@ -10,6 +10,7 @@
 #include "DeviceVisualiser.h"
 #include "FreezeUI.h"
 #include "GuitarGear.h"
+#include "MidiMapView.h"
 #include "ParameterControl.h"
 #include "PluginIsolation.h"
 #include "Settings.h"
@@ -120,6 +121,7 @@ public:
         powerButton.setLed (true);
         powerButton.setActiveColour (colour);
         powerButton.setLed (true);
+        midiui::mark (powerButton, midimap::targets::power (*plugin));
         powerButton.onClick = [this]
         {
             undoable (plugin->edit, "Attiva/disattiva device", [this] { plugin->setEnabled (! plugin->isEnabled()); });
@@ -565,6 +567,7 @@ public:
     {
         powerButton.setActiveColour (colour);
         powerButton.setLed (true);
+        midiui::mark (powerButton, midimap::targets::power (*instance));
         powerButton.onClick = [this]
         {
             undoable (instance->edit, "Attiva/disattiva rack", [this] { instance->setEnabled (! instance->isEnabled()); });
@@ -862,6 +865,9 @@ private:
             slider.onPopupMenu = [this] { showMenu(); };
             addAndMakeVisible (slider);
             refresh();
+
+            if (auto m = racks::getMacro (*owner.rack, index))
+                midiui::mark (*this, midimap::targets::parameter (*m));
         }
 
         void refresh()
@@ -945,6 +951,11 @@ private:
                         racks::unmap (*r, i, *mapping.parameter);
                 });
             });
+
+            m.addSeparator();
+
+            if (auto macro = racks::getMacro (*r, i))
+                midiui::addMenuItems (m, midimap::targets::parameter (*macro));
 
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
         }

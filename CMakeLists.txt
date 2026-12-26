@@ -143,6 +143,8 @@ set (SONORA_SESSION_SOURCES
     src/session/Chain.h
     src/session/Manual.cpp
     src/session/Manual.h
+    src/session/MidiMap.cpp
+    src/session/MidiMap.h
     src/session/Names.cpp
     src/session/Names.h
     src/session/Notes.cpp
@@ -305,6 +307,9 @@ target_sources (Sonora PRIVATE
     src/app/AudioClipEditor.h
     src/app/ManualPanel.cpp
     src/app/ManualPanel.h
+    src/app/MidiCommands.cpp
+    src/app/MidiMapView.cpp
+    src/app/MidiMapView.h
     src/app/NotePreview.h
     src/app/PianoRoll.cpp
     src/app/PianoRoll.h

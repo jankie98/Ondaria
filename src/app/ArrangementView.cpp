@@ -2884,6 +2884,33 @@ void ArrangementView::showLaneAreaMenu (juce::Point<int> pos)
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
 }
 
+std::vector<midiui::Zone> ArrangementView::getMidiZones()
+{
+    std::vector<midiui::Zone> zones;
+
+    if (edit == nullptr)
+        return zones;
+
+    namespace targets = midimap::targets;
+    const auto lanes = lanesArea();
+    const auto visible = getLocalBounds().withTop (lanes.getY()).withBottom (lanes.getBottom());
+    int index = 0;
+
+    for (auto t : te::getAudioTracks (*edit))
+    {
+        const auto p = headerParts (index++);
+
+        for (auto& [area, target] : std::initializer_list<std::pair<juce::Rectangle<int>, juce::String>>
+                 { { p.mute, targets::mute (*t) }, { p.solo, targets::solo (*t) }, { session::getReturnBus (*t) ? juce::Rectangle<int>() : p.arm, targets::arm (*t) },
+                   { p.volume, t->getVolumePlugin() != nullptr ? targets::parameter (*t->getVolumePlugin()->volParam) : juce::String() } })
+            if (const auto r = area.getIntersection (visible); ! r.isEmpty() && target.isNotEmpty())
+                zones.push_back ({ r, target });
+    }
+
+    zones.push_back ({ masterParts().volume, targets::command ("master") });
+    return zones;
+}
+
 juce::String ArrangementView::getHintAt (juce::Point<int> pos)
 {
     if (edit == nullptr)

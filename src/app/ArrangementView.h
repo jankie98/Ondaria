@@ -8,6 +8,7 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 
+#include "MidiMapView.h"
 #include "Widgets.h"
 #include "session/Arrangement.h"
 #include "session/Sections.h"
@@ -42,6 +43,7 @@ struct DeviceDrag;
 */
 class ArrangementView final : public juce::Component,
                               public HintProvider,
+                              public midiui::ZoneProvider,
                               public juce::FileDragAndDropTarget,
                               public juce::DragAndDropTarget,
                               private juce::ScrollBar::Listener,
@@ -73,6 +75,7 @@ public:
     static juce::String commandShortcut (Command);
 
     juce::String getHintAt (juce::Point<int>) override;
+    std::vector<midiui::Zone> getMidiZones() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;

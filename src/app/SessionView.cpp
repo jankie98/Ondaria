@@ -11,6 +11,7 @@
 #include "Dots.h"
 #include "FreezeUI.h"
 #include "GuitarGear.h"
+#include "MidiMapView.h"
 #include "NotePreview.h"
 #include "ParameterControl.h"
 #include "RecordingUI.h"
@@ -284,6 +285,7 @@ public:
     SlotComponent (SessionView& v, te::AudioTrack& t, int index)
         : view (v), track (t), sceneIndex (index)
     {
+        midiui::mark (*this, midimap::targets::slot (t, index));
     }
 
     te::ClipSlot* getSlot() const       { return session::getSlot (track, sceneIndex); }
@@ -845,7 +847,23 @@ public:
 
         if (chain::canSend (t))
             for (auto r : chain::getReturnTracks (t.edit))
-                addAndMakeVisible (sends.add (new SendKnob (t, *session::getReturnBus (*r), r->getName())));
+            {
+                const int bus = *session::getReturnBus (*r);
+                auto* knob = sends.add (new SendKnob (t, bus, r->getName()));
+                midiui::mark (*knob, midimap::targets::send (t, bus));
+                addAndMakeVisible (knob);
+            }
+
+        midiui::mark (muteButton, midimap::targets::mute (t));
+        midiui::mark (soloButton, midimap::targets::solo (t));
+        midiui::mark (armButton, midimap::targets::arm (t));
+        midiui::mark (stopButton, midimap::targets::stop (t));
+
+        if (auto vp = t.getVolumePlugin())
+        {
+            midiui::mark (volume, midimap::targets::parameter (*vp->volParam));
+            midiui::mark (pan, midimap::targets::parameter (*vp->panParam));
+        }
 
         if (auto lm = t.getLevelMeterPlugin())
             meter.setMeasurer (&lm->measurer);
@@ -1143,6 +1161,7 @@ private:
 //==============================================================================
 class SessionView::SceneColumn final : public juce::Component,
                                       public HintProvider,
+                                      public midiui::ZoneProvider,
                                       private te::TransportControl::Listener
 {
 public:
@@ -1194,6 +1213,8 @@ public:
             updateLabel();
         };
         addAndMakeVisible (masterVolume);
+        midiui::mark (masterVolume, midimap::targets::command ("master"));
+        midiui::mark (stopAllButton, midimap::targets::command ("stopAll"));
 
         addAndMakeVisible (dbReadout);
         addAndMakeVisible (meter);
@@ -1352,6 +1373,17 @@ public:
 
 private:
     juce::Rectangle<int> listArea() const       { return { 0, view.slotsTop(), getWidth(), view.slotsHeight() }; }
+
+    std::vector<midiui::Zone> getMidiZones() override
+    {
+        std::vector<midiui::Zone> zones;
+
+        if (view.edit != nullptr)
+            for (int i = 0; i < view.edit->getSceneList().getNumScenes(); ++i)
+                zones.push_back ({ sceneArea (i).getIntersection (listArea()), midimap::targets::scene (i) });
+
+        return zones;
+    }
 
     juce::Rectangle<int> sceneArea (int index) const
     {
@@ -1679,6 +1711,26 @@ void SessionView::triggerSlot (te::AudioTrack& track, te::ClipSlot& slot)
         onProblem (res.getErrorMessage());
     else
         status ("Registrazione su " + track.getName() + ": premi di nuovo per fermarla a tempo");
+}
+
+void SessionView::triggerSlot (te::AudioTrack& track, int sceneIndex)
+{
+    if (auto slot = session::getSlot (track, sceneIndex))
+        triggerSlot (track, *slot);
+}
+
+void SessionView::launchSelectedScene (int direction)
+{
+    if (edit == nullptr || edit->getSceneList().getNumScenes() == 0)
+        return;
+
+    const int scene = juce::jlimit (0, edit->getSceneList().getNumScenes() - 1, selectedScene + direction);
+
+    if (scene != selectedScene)
+        selectSlot (getSelectedTrack(), scene);
+
+    session::launchScene (*edit, scene);
+    status ("Lanciata " + sceneName (*edit->getSceneList().getScenes()[scene], scene));
 }
 
 void SessionView::status (const juce::String& s)
