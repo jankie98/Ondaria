@@ -162,7 +162,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 
 ## Scaricare una versione pronta
 
-Ogni build della CI produce un pacchetto per Linux (`Ondaria-linux-x64.tar.gz`) e uno per Windows (`Ondaria-windows-x64.zip`): apri la scheda **Actions**, scegli l'ultima esecuzione riuscita e scarica l'artefatto in fondo alla pagina. Tieni `ondaria-plugin-scanner` nella stessa cartella di Ondaria.
+Ogni modifica unita in `main` che supera i controlli diventa una [release](https://github.com/jankie98/ondaria/releases/latest), con un pacchetto per Linux (`Ondaria-linux-x64.tar.gz`) e uno per Windows (`Ondaria-windows-x64.zip`). Da lì in poi Ondaria si aggiorna da sola: `☰ › Aggiorna Ondaria...` (`src/session/Updater.*`). Una copia compilata a mano non si aggiorna. I pacchetti delle pull request si scaricano dalla scheda **Actions**. Tieni `ondaria-plugin-scanner` nella stessa cartella di Ondaria.
 
 Su Linux, dopo aver estratto il pacchetto, `./installa.sh` aggiunge Ondaria al menu delle applicazioni con la sua icona (solo per il tuo utente, senza sudo). Su Windows l'icona è già dentro `Ondaria.exe`.
 

@@ -15,7 +15,6 @@
 #include "Theme.h"
 #include "SonoraFonts.h"
 #include "TabletPage.h"
-#include "Updater.h"
 #include "session/Arrangement.h"
 #include "session/Chain.h"
 #include "session/ProjectFile.h"
@@ -219,6 +218,17 @@ MainComponent::MainComponent (te::Engine& e)
     diagnosticsPanel.onShowSettings = [this] { diagnosticsPanel.dismiss(); showAudioSettings(); };
     addChildComponent (tabletPanel);
     tabletPanel.onStatus = [this] (const juce::String& text) { status (text); };
+    addChildComponent (updatePanel);
+    updatePanel.onStatus = [this] (const juce::String& text) { status (text); };
+    updatePanel.onProblem = [this] (const juce::String& text) { problem (text); };
+    updatePanel.onRestart = [this]
+    {
+        saveThen ("Riavvia senza salvare", [this]
+        {
+            updater::restartAfterQuit (appUpdater.getPlace().getProgram());
+            juce::JUCEApplication::quit();
+        });
+    };
     addChildComponent (audioSettings);
     audioSettings.onStatus = [this] (const juce::String& text) { status (text); };
     audioSettings.getSuggestedBuffer = [this] { return monitor.getSuggestedBuffer (juce::Time::getCurrentTime()); };
@@ -693,6 +703,7 @@ void MainComponent::resized()
     guitarView.getLiveView().setBounds (r);
     exportPanel.setBounds (r);
     tabletPanel.setBounds (r);
+    updatePanel.setBounds (r);
     diagnosticsPanel.setBounds (r);
     audioSettings.setBounds (r);
 
@@ -1348,19 +1359,15 @@ void MainComponent::showMainMenu()
     m.addSubMenu ("Plugin in un processo separato", isolationMenu());
     m.addSeparator();
 
-    if (const auto entry = updater::find(); entry != juce::File())
-        m.addItem ("Aggiorna Ondaria", [this, entry] { startUpdate (entry); });
-
+    m.addItem ("Aggiorna Ondaria...", [this] { showUpdate(); });
     m.addItem ("Esci", [] { juce::JUCEApplication::getInstance()->systemRequestedQuit(); });
     m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (juce::Rectangle<int> (12, 44, 1, 1))));
 }
 
-void MainComponent::startUpdate (const juce::File& entry)
+void MainComponent::showUpdate()
 {
-    if (updater::start (entry))
-        status ("Aggiornamento avviato: quando la notifica dice che ha finito, salva e riapri Ondaria");
-    else
-        problem ("Non riesco ad avviare l'aggiornamento: prova dal menu delle applicazioni");
+    appUpdater.start();
+    updatePanel.show();
 }
 
 void MainComponent::showCommandPalette()
@@ -1491,9 +1498,7 @@ void MainComponent::showCommandPalette()
     add ("Collega un tablet", {}, [this] { showTablet(); });
     add ("Manuale di Ondaria", "F1", [this] { manualPanel.show(); });
 
-    if (const auto entry = updater::find(); entry != juce::File())
-        add ("Aggiorna Ondaria", {}, [this, entry] { startUpdate (entry); });
-
+    add ("Aggiorna Ondaria", {}, [this] { showUpdate(); });
     add ("Nuova sessione di riferimento acustica", {}, [this] { createReference (reference::Kind::acoustic); });
     add ("Nuova sessione di riferimento elettrica", {}, [this] { createReference (reference::Kind::electric); });
     add ("Prova di durata: 5 minuti", {}, [this] { startEnduranceTest (300.0); });

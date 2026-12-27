@@ -206,8 +206,16 @@ set (SONORA_SESSION_SOURCES
     src/session/Session.cpp
     src/session/Session.h
     src/session/TabletLink.cpp
-    src/session/TabletLink.h)
+    src/session/TabletLink.h
+    src/session/Https.h
+    src/session/Updater.cpp
+    src/session/Updater.h)
 list (TRANSFORM SONORA_SESSION_SOURCES PREPEND "${CMAKE_SOURCE_DIR}/" OUTPUT_VARIABLE SONORA_SESSION_SOURCES_ABS)
+
+# Chi e' questa build, per sapere se ce n'e' una piu' nuova: "<numero>-<commit>", lo da' la CI.
+# Senza, Ondaria e' compilata a mano e non si aggiorna da sola.
+set (ONDARIA_BUILD "" CACHE STRING "Versione pubblicata: <numero della build>-<commit>")
+set (ONDARIA_UPDATE_ADDRESS "" CACHE STRING "Dove cercare gli aggiornamenti, solo per le prove")
 
 # Device di Ondaria: il suono sta in src/dsp, che non dipende da JUCE ne' dal motore.
 set (SONORA_DEVICE_SOURCES
@@ -380,6 +388,8 @@ target_sources (Sonora PRIVATE
     src/app/Tone3000View.h
     src/app/TopBar.cpp
     src/app/TopBar.h
+    src/app/UpdatePanel.cpp
+    src/app/UpdatePanel.h
     src/app/Widgets.cpp
     src/app/Widgets.h
     external/qrcodegen/qrcodegen.cpp
@@ -389,6 +399,10 @@ target_sources (Sonora PRIVATE
     ${SONORA_HOST_SOURCES})
 
 sonora_configure_target (Sonora)
+
+# Solo nel suo file: cambia a ogni build, e il resto non si ricompila
+set_source_files_properties (src/session/Updater.cpp PROPERTIES COMPILE_DEFINITIONS
+    "ONDARIA_BUILD=\"${ONDARIA_BUILD}\";$<$<BOOL:${ONDARIA_UPDATE_ADDRESS}>:ONDARIA_UPDATE_ADDRESS=\"${ONDARIA_UPDATE_ADDRESS}\">")
 
 # JACK (e PipeWire, che ne offre le stesse librerie): si carica all'avvio solo se c'e',
 # quindi per compilare servono gli header ma il programma non dipende dalla libreria.

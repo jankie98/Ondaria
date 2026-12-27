@@ -5,6 +5,7 @@
 */
 
 #include "Tone3000.h"
+#include "Https.h"
 #include "NamLibrary.h"
 #include "dsp/NamModel.h"
 
@@ -93,26 +94,6 @@ namespace
 
         juce::FileOutputStream out (file);
         return out.openedOk() && out.setPosition (0) && out.truncate().wasOk() && out.writeText (content, false, false, nullptr);
-    }
-
-    /** JUCE carica libcurl quando serve, ma se non c'e' si ferma il programma: si guarda prima. */
-    bool canUseHttps()
-    {
-       #if JUCE_LINUX || JUCE_BSD
-        static const bool found = []
-        {
-            juce::DynamicLibrary library;
-
-            for (auto name : { "libcurl.so", "libcurl.so.4", "libcurl.so.3", "libcurl-gnutls.so.4", "libcurl-gnutls.so.3" })
-                if (library.open (name))
-                    return true;
-
-            return false;
-        }();
-        return found;
-       #else
-        return true;
-       #endif
     }
 
     juce::String page (const juce::String& title, const juce::String& message)

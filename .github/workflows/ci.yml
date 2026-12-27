@@ -9,6 +9,9 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    env:
+      # Solo le build di main si pubblicano, e solo loro si aggiornano da sole
+      BUILD_ID: ${{ github.event_name == 'push' && github.run_id || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -34,11 +37,12 @@ jobs:
 
       - name: Configura (Linux)
         if: runner.os == 'Linux'
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DONDARIA_BUILD=${BUILD_ID:+$BUILD_ID-${GITHUB_SHA::7}}"
 
       - name: Configura (Windows)
         if: runner.os == 'Windows'
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+        shell: bash
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DONDARIA_BUILD=${BUILD_ID:+$BUILD_ID-${GITHUB_SHA::7}}"
 
       - name: Compila
         run: cmake --build build --config Release --parallel
@@ -72,3 +76,38 @@ jobs:
           name: Ondaria-${{ runner.os }}
           path: dist/Ondaria-*
           retention-days: 30
+
+  # Ogni build verde di main diventa una release: e' da li' che Ondaria si aggiorna
+  # (src/session/Updater.*), senza bisogno di un accesso a GitHub.
+  publish:
+    name: Pubblica
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: pubblica
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Scarica i pacchetti
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Pubblica la release
+        run: |
+          tag="build-$GITHUB_RUN_ID-${GITHUB_SHA::7}"
+          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag c'e' gia'"; exit 0; fi
+
+          # Una build vecchia finita dopo una nuova non deve diventare l'ultima
+          latest=$(gh release list --exclude-drafts --limit 100 --json tagName \
+                     --jq '[.[].tagName | capture("^build-(?<n>[0-9]+)-").n | tonumber] | max // 0')
+          if [ "$GITHUB_RUN_ID" -gt "$latest" ]; then newest=true; else newest=false; fi
+
+          gh release create "$tag" dist/Ondaria-linux-x64.tar.gz dist/Ondaria-windows-x64.zip \
+            --target "$GITHUB_SHA" --title "Ondaria ${GITHUB_SHA::7}" --latest="$newest" \
+            --notes "Build automatica di main. Per aggiornare: menu di Ondaria, \"Aggiorna Ondaria\"."
