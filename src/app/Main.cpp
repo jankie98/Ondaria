@@ -17,6 +17,7 @@
 #include "host/PluginFormats.h"
 #include "session/AudioCards.h"
 #include "session/Names.h"
+#include "session/Updater.h"
 
 namespace te = tracktion;
 
@@ -56,8 +57,15 @@ public:
     const juce::String getApplicationVersion() override    { return SONORA_VERSION; }
     bool moreThanOneInstanceAllowed() override             { return true; }
 
-    void initialise (const juce::String&) override
+    void initialise (const juce::String& commandLine) override
     {
+        // L'aggiornamento prova cosi' che la versione scaricata parta, prima di installarla
+        if (commandLine.trim() == "--versione")
+        {
+            std::cout << "Ondaria " << updater::getCurrentVersion().toString() << std::endl;
+            return quit();
+        }
+
         juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
 
         // Prima del motore, che da' il nome ai parametri quando crea i device
@@ -98,6 +106,9 @@ public:
         mainWindow = nullptr;
         engine = nullptr;
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+
+        // Solo ora scheda audio, rete e impostazioni sono libere per chi si riapre
+        updater::launchIfAsked();
     }
 
     void systemRequestedQuit() override

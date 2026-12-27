@@ -24,6 +24,7 @@
 #include "MidiMapView.h"
 #include "PluginManagerPanel.h"
 #include "TabletPanel.h"
+#include "UpdatePanel.h"
 #include "SessionView.h"
 #include "StatusBar.h"
 #include "TopBar.h"
@@ -83,7 +84,7 @@ private:
     void insertDevice (const juce::PluginDescription&);
     void showAudioSettings (AudioSettingsPanel::Page = AudioSettingsPanel::Page::card);
     void showMainMenu();
-    void startUpdate (const juce::File& entry);
+    void showUpdate();
     void toggleTheme();
     void togglePerformance();
     int browserWidth() const;               ///< lo spazio che toglie alle viste
@@ -181,6 +182,8 @@ private:
     std::unique_ptr<PluginManagerPanel> pluginManager;
     tablet::Server tabletServer;                ///< spento finche' non si apre il suo pannello
     TabletPanel tabletPanel { tabletServer };
+    updater::Updater appUpdater;
+    UpdatePanel updatePanel { appUpdater };
     ManualPanel manualPanel;
     midimap::Router midiMap { engine };
     MidiMapPanel midiMapPanel { midiMap };

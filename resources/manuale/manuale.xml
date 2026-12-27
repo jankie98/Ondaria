@@ -13,9 +13,10 @@
 <h2>Installare e aggiornare</h2>
 <h3>Linux</h3>
 <ol><li>Estrai il pacchetto <c>Ondaria-linux-x64.tar.gz</c> in una cartella che non sposterai.</li><li>Lancia <c>./installa.sh</c>: aggiunge Ondaria al menu delle applicazioni, solo per il tuo utente e senza permessi di amministratore.</li><li>Lascia <c>ondaria-plugin-scanner</c> nella stessa cartella di Ondaria: serve per cercare i plugin e per isolarli.</li></ol>
-<p>Se sul computer c'è la voce "Aggiorna Ondaria" nel menu delle applicazioni, la trovi anche in <i>☰ › Aggiorna Ondaria</i>. Scarica e installa l'ultima versione pronta: quando la notifica dice che ha finito, salva il progetto, chiudi Ondaria e riaprila.</p>
 <h3>Windows</h3>
 <p>Estrai <c>Ondaria-windows-x64.zip</c> e avvia <c>Ondaria.exe</c>. Anche qui <c>ondaria-plugin-scanner</c> deve restare nella stessa cartella.</p>
+<h3>Aggiornare</h3>
+<p><i>☰ › Aggiorna Ondaria...</i> cerca l'ultima versione, la scarica, la controlla e la installa: serve solo la connessione. Intanto puoi chiudere la finestra e continuare a lavorare. Alla fine <i>Riavvia ora</i> salva il progetto e lo riapre nella versione nuova; con <i>Più tardi</i> la usi dalla prossima apertura. Se qualcosa va storto resta la versione che avevi, e i progetti e le impostazioni non cambiano.</p>
 <h2>I primi cinque minuti</h2>
 <ol><li><b>Scegli la scheda audio.</b> Menu <i>☰ › Impostazioni audio e MIDI...</i>, pagina Scheda. Vedi il capitolo <ref id="audio"/>.</li>
 <li><b>Aggiungi uno strumento.</b> Clicca una traccia, poi nella libreria a sinistra fai doppio clic su "Sintetizzatore 4OSC".</li>
@@ -99,7 +100,7 @@
 <tr><td>Scala interfaccia</td><td>Da 85% a 200%, per schermi piccoli o ad alta densità.</td></tr>
 <tr><td>Modalità performance (F11)</td><td>Capitolo <ref id="session"/>.</td></tr>
 <tr><td>Gestisci e scansiona plugin..., Plugin in un processo separato</td><td>Capitolo <ref id="libreria"/>.</td></tr>
-<tr><td>Aggiorna Ondaria</td><td>Solo su Linux, se l'aggiornamento automatico è installato. Capitolo <ref id="inizio"/>.</td></tr></table>
+<tr><td>Aggiorna Ondaria...</td><td>Scarica e installa l'ultima versione. Capitolo <ref id="inizio"/>.</td></tr></table>
 <p>Tema, scala e misure dei pannelli vengono ricordati al riavvio.</p>
 <fig id="chiaro" cap="La stessa finestra con il tema chiaro." w="62"/>
 <h2>Manopole, cursori e numeri</h2>
