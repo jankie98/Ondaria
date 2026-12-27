@@ -55,7 +55,7 @@ struct RecordingTests final : public juce::UnitTest
 {
     RecordingTests() : UnitTest ("Registrazione", "Sonora") {}
 
-    enum class Take { slot, midi, silent };
+    enum class Take { slot, midi, silent, shortAudio };
 
     void testCloseDuringRecording (te::Engine& engine, HostedPlayer& player, Take take)
     {
@@ -64,6 +64,7 @@ struct RecordingTests final : public juce::UnitTest
         const bool silent = take == Take::silent;
         switch (take)
         {
+            case Take::shortAudio: beginTest ("Una presa audio troppo breve blocca il cambio progetto"); break;
             case Take::slot:   beginTest ("Chiusura durante una presa audio in uno slot"); break;
             case Take::midi:   beginTest ("Chiusura durante una presa MIDI nell'arrangement"); break;
             case Take::silent: beginTest ("Salva con nome durante una presa DI senza ascolto"); break;
@@ -98,6 +99,24 @@ struct RecordingTests final : public juce::UnitTest
             edit->dispatchPendingUpdatesSynchronously();
             player.pump();
             expect (pf::save (*edit).wasOk());
+            if (take == Take::shortAudio)
+            {
+                const auto started = recorder.toggleArrangementRecording();
+                expect (started.wasOk(), started.getErrorMessage());
+                // Il primo blocco avvia il trasporto. I successivi scrivono audio,
+                // ma sotto i 10 ms Tracktion rifiuta la presa con un errore.
+                for (int i = 0; i < 3; ++i)
+                    player.process (0.003, {}, true);
+
+                expect (recorder.isRecording());
+                const auto finished = recorder.finishForProjectChange();
+                expect (finished.failed(), "Errore di finalizzazione non restituito");
+                expect (! recorder.isRecording());
+                expect (track.getClips().isEmpty());
+                expect (recorder.finishForProjectChange().wasOk(), "Lo stop precedente non deve bloccare un nuovo tentativo");
+                return;
+            }
+
             if (silent)
             {
                 recorder.startSilentTake (track, [this] (juce::Result r) { expect (r.wasOk(), r.getErrorMessage()); });
@@ -183,7 +202,18 @@ struct RecordingTests final : public juce::UnitTest
     void runTest() override
     {
         namespace rec = sonora::recording;
-        te::Engine engine ("SonoraRecordingTests", nullptr, nullptr);
+        // Una regressione deve fallire anche senza display, senza aprire finestre.
+        struct TestUI final : te::UIBehaviour
+        {
+            void showWarningAlert (const juce::String&, const juce::String& message) override
+            {
+                warnings.add (message);
+            }
+
+            juce::StringArray warnings;
+        };
+
+        te::Engine engine ("SonoraRecordingTests", std::make_unique<TestUI>(), nullptr);
         HostedPlayer player (engine);
 
         for (auto& m : engine.getDeviceManager().getMidiInDevices())
@@ -197,6 +227,10 @@ struct RecordingTests final : public juce::UnitTest
         testCloseDuringRecording (engine, player, Take::slot);
         testCloseDuringRecording (engine, player, Take::midi);
         testCloseDuringRecording (engine, player, Take::silent);
+        auto& warnings = static_cast<TestUI&> (engine.getUIBehaviour()).warnings;
+        warnings.clear();
+        testCloseDuringRecording (engine, player, Take::shortAudio);
+        expect (warnings.isEmpty(), "Avviso duplicato dal motore: " + warnings.joinIntoString (" "));
 
         auto edit = te::createEmptyEdit (engine, juce::File::createTempFile (".tracktionedit"));
         sonora::session::setUpFilePaths (*edit);

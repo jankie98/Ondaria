@@ -5,6 +5,22 @@ che servono a Ondaria e che loro non hanno ancora stanno qui come patch, e CMake
 ai sottomoduli durante la configurazione, se non sono già applicate: `tracktion-*.patch` a
 Tracktion Engine, `juce-*.patch` a JUCE.
 
+## tracktion-playhead-init.patch
+
+Con Clang e libstdc++ 16 il costruttore predefinito dello stato atomico della
+testina delle clip audio risulta eliminato. Inizializziamo lo stato esplicitamente
+con posizione assente e tempo zero, come prima della prima lettura audio.
+
+## tracktion-recording-result.patch
+
+Quando si cambia progetto, un avviso asincrono arriva troppo tardi per fermare
+la chiusura. `TransportControl::finishRecordingWithResult()` restituisce al chiamante
+l’esito dello stop dell’arrangement sul thread dei messaggi. La modifica del flag
+di registrazione chiama il listener in modo sincrono. Solo per questa chiamata
+l’errore va a Ondaria, che tiene aperto il progetto. Lo stop ordinario continua
+a mostrare l’avviso di Tracktion. Il test in `RecordingTests.cpp` usa una presa
+audio più corta del minimo accettato per generare un errore reale.
+
 ## tracktion-timestretch-allineamento.patch
 
 Le clip con lo stretch (warp) non cadevano sul beat quando la velocità era diversa da 1.
