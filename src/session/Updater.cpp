@@ -83,8 +83,18 @@ namespace
         const auto unpacked = folder.getChildFile ("Ondaria");
 
         for (auto name : programs)
-            if (! unpacked.getChildFile (name).existsAsFile() || ! unpacked.getChildFile (name).setExecutePermission (true))
+        {
+            const auto file = unpacked.getChildFile (name);
+
+            if (! file.existsAsFile())
                 return {};
+
+           #if ! JUCE_WINDOWS
+            // Su Windows non c'e' questo permesso, e JUCE risponde sempre che non e' riuscito
+            if (! file.setExecutePermission (true))
+                return {};
+           #endif
+        }
 
         return unpacked;
     }

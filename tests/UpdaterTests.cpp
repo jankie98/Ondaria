@@ -133,7 +133,8 @@ struct UpdaterTests final : public juce::UnitTest
             expect (updater::install (file, release, place, bad).failed());
             expectEquals (place.getProgram().loadFileAsString(), juce::String ("vecchio"));
 
-            expect (updater::install (file, release, place, good).wasOk());
+            const auto installed = updater::install (file, release, place, good);
+            expect (installed.wasOk(), installed.getErrorMessage());
             expectEquals (place.getProgram().loadFileAsString(), juce::String ("nuovo"));
             expectEquals (folder.getChildFile (scanner).loadFileAsString(), juce::String ("nuovo"));
             expectEquals (folder.getChildFile ("mio.txt").loadFileAsString(), juce::String ("mio"));
