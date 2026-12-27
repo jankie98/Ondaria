@@ -23,28 +23,28 @@ struct ParameterInfo
 };
 
 /** Volume e pan della traccia, poi i parametri dei device nella catena. */
-std::vector<ParameterInfo> getParameters (tracktion::AudioTrack&);
+std::vector<ParameterInfo> getParameters (tracktion::Track&);
 
 juce::String keyFor (tracktion::AutomatableParameter&);
-tracktion::AutomatableParameter::Ptr findParameter (tracktion::AudioTrack&, const juce::String& key);
+tracktion::AutomatableParameter::Ptr findParameter (tracktion::Track&, const juce::String& key);
 juce::String displayName (tracktion::AutomatableParameter&);
 
 /** Corsie di automazione mostrate sotto la traccia (chiavi, nell'ordine in cui sono state aperte). */
-juce::StringArray getShownLanes (const tracktion::AudioTrack&);
-bool isLaneShown (const tracktion::AudioTrack&, const juce::String& key);
-void setLaneShown (tracktion::AudioTrack&, const juce::String& key, bool shown);
+juce::StringArray getShownLanes (const tracktion::Track&);
+bool isLaneShown (const tracktion::Track&, const juce::String& key);
+void setLaneShown (tracktion::Track&, const juce::String& key, bool shown);
 
 /** Il parametro ha dei punti? */
 bool hasAutomation (tracktion::AutomatableParameter&);
 
 /** Almeno un parametro della traccia ha dei punti? */
-bool hasAutomation (tracktion::AudioTrack&);
+bool hasAutomation (tracktion::Track&);
 
 /** Mostra le corsie di tutti i parametri con dei punti. Restituisce quante ne ha aperte. */
-int showAutomatedLanes (tracktion::AudioTrack&);
+int showAutomatedLanes (tracktion::Track&);
 
 /** Nasconde tutte le corsie della traccia. */
-void hideAllLanes (tracktion::AudioTrack&);
+void hideAllLanes (tracktion::Track&);
 
 /** Valore del parametro tra 0 e 1 (come lo si disegna nella corsia). */
 float toNormalised (const tracktion::AutomatableParameter&, float value);

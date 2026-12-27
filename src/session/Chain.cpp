@@ -26,7 +26,7 @@ namespace
     }
 
     /** Posizione nella lista del motore del device numero position. */
-    int listIndex (te::AudioTrack& t, int position)
+    int listIndex (te::Track& t, int position)
     {
         const auto devices = getDevices (t);
 
@@ -57,7 +57,21 @@ bool isMixerPlugin (const te::Plugin* p)
         || dynamic_cast<const devices::LooperDevice*> (p) != nullptr;
 }
 
-te::Plugin::Array getDevices (te::AudioTrack& t)
+te::VolumeAndPanPlugin* getFader (te::Track& t)
+{
+    if (t.isMasterTrack())
+        return t.edit.getMasterVolumePlugin().get();
+
+    if (auto audio = dynamic_cast<te::AudioTrack*> (&t))
+        return audio->getVolumePlugin();
+
+    if (auto folder = dynamic_cast<te::FolderTrack*> (&t))
+        return folder->getVolumePlugin();
+
+    return nullptr;
+}
+
+te::Plugin::Array getDevices (te::Track& t)
 {
     te::Plugin::Array result;
 
@@ -68,7 +82,7 @@ te::Plugin::Array getDevices (te::AudioTrack& t)
     return result;
 }
 
-int endOfDevices (te::AudioTrack& t)
+int endOfDevices (te::Track& t)
 {
     int index = 0;
 
@@ -83,7 +97,7 @@ int endOfDevices (te::AudioTrack& t)
     return index;
 }
 
-bool insert (te::AudioTrack& t, const te::Plugin::Ptr& p, const Place& place)
+bool insert (te::Track& t, const te::Plugin::Ptr& p, const Place& place)
 {
     if (p == nullptr)
         return false;
@@ -105,13 +119,13 @@ Place placeOf (te::Plugin& p)
         return { rack, index, racks::getChainPlugins (*rack, index).indexOf (&p) };
     }
 
-    if (auto t = dynamic_cast<te::AudioTrack*> (p.getOwnerTrack()))
+    if (auto t = p.getOwnerTrack())
         return { nullptr, 0, getDevices (*t).indexOf (&p) };
 
     return {};
 }
 
-bool move (te::AudioTrack& t, te::Plugin& p, const Place& place)
+bool move (te::Track& t, te::Plugin& p, const Place& place)
 {
     te::Plugin::Ptr keepAlive (&p);
     const auto from = placeOf (p);
@@ -186,7 +200,7 @@ te::AudioTrack* addReturn (te::Edit& e, ReturnKind kind)
     // Mandate rimaste da un ritorno che non c'e' piu': il nuovo parte da zero
     removeSends (e, bus);
 
-    auto t = e.insertNewAudioTrack (te::TrackInsertPoint (nullptr, te::getAudioTracks (e).getLast()), nullptr);
+    auto t = e.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (e), nullptr);
 
     if (t == nullptr)
         return nullptr;
@@ -235,12 +249,15 @@ te::AudioTrack* addReturn (te::Edit& e, ReturnKind kind)
     return t.get();
 }
 
-bool canSend (te::AudioTrack& t)
+bool canSend (te::Track& t)
 {
-    return ! session::getReturnBus (t);
+    if (auto audio = dynamic_cast<te::AudioTrack*> (&t))
+        return ! session::getReturnBus (*audio);
+
+    return t.isFolderTrack();
 }
 
-te::AuxSendPlugin* getSend (te::AudioTrack& t, int bus)
+te::AuxSendPlugin* getSend (te::Track& t, int bus)
 {
     for (auto p : t.pluginList)
         if (auto send = dynamic_cast<te::AuxSendPlugin*> (p); send != nullptr && send->getBusNumber() == bus)
@@ -249,13 +266,13 @@ te::AuxSendPlugin* getSend (te::AudioTrack& t, int bus)
     return nullptr;
 }
 
-float getSendDb (te::AudioTrack& t, int bus)
+float getSendDb (te::Track& t, int bus)
 {
     auto send = getSend (t, bus);
     return send != nullptr && send->isEnabled() ? juce::jmax (silentSendDb, send->getGainDb()) : silentSendDb;
 }
 
-void setSendDb (te::AudioTrack& t, int bus, float db)
+void setSendDb (te::Track& t, int bus, float db)
 {
     if (! canSend (t))
         return;
@@ -271,7 +288,7 @@ void setSendDb (te::AudioTrack& t, int bus, float db)
         state.setProperty (te::IDs::busNum, bus, nullptr);
         state.setProperty (te::IDs::auxSendSliderPos, te::decibelsToVolumeFaderPosition (-100.0f), nullptr);
 
-        auto volume = t.getVolumePlugin();
+        auto volume = getFader (t);
         t.pluginList.insertPlugin (state, volume != nullptr ? t.pluginList.indexOf (volume) + 1 : endOfDevices (t));
         send = getSend (t, bus);
 
@@ -287,7 +304,7 @@ void setSendDb (te::AudioTrack& t, int bus, float db)
 
 void removeSends (te::Edit& e, int bus)
 {
-    for (auto t : te::getAudioTracks (e))
+    for (auto t : te::getAllTracks (e))
         while (auto send = getSend (*t, bus))
             send->deleteFromParent();
 }

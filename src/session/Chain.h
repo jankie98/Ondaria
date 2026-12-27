@@ -26,11 +26,15 @@ namespace sonora::chain
     /** Fader, misuratore, punto di congelamento, mandata o ritorno: si comandano dal mixer. */
     bool isMixerPlugin (const tracktion::Plugin*);
 
-    /** I device della traccia, nell'ordine del segnale. */
-    tracktion::Plugin::Array getDevices (tracktion::AudioTrack&);
+    /** Il fader di una traccia, di un gruppo o del Master. */
+    tracktion::VolumeAndPanPlugin* getFader (tracktion::Track&);
 
-    /** Indice, nella lista del motore, del posto in fondo ai device (prima del fader). */
-    int endOfDevices (tracktion::AudioTrack&);
+    /** I device della traccia, del gruppo o del Master, nell'ordine del segnale. */
+    tracktion::Plugin::Array getDevices (tracktion::Track&);
+
+    /** Indice, nella lista del motore, del posto in fondo ai device (prima del fader; quello
+        del Master sta fuori dalla lista). */
+    int endOfDevices (tracktion::Track&);
 
     /** Un punto della catena: prima del device numero position (-1: in fondo), sulla
         traccia oppure in una catena di un rack. */
@@ -42,12 +46,12 @@ namespace sonora::chain
     };
 
     /** Mette nella catena un device nuovo. */
-    bool insert (tracktion::AudioTrack&, const tracktion::Plugin::Ptr&, const Place&);
+    bool insert (tracktion::Track&, const tracktion::Plugin::Ptr&, const Place&);
 
     /** Sposta un device che c'e' gia', anche da un'altra traccia, dentro un rack o fuori.
         Le assegnazioni alle macro cadono quando il device lascia il rack. Restituisce
         false se non c'e' niente da spostare o il punto non va bene. */
-    bool move (tracktion::AudioTrack&, tracktion::Plugin&, const Place&);
+    bool move (tracktion::Track&, tracktion::Plugin&, const Place&);
 
     /** Il punto in cui si trova un device adesso. */
     Place placeOf (tracktion::Plugin&);
@@ -65,16 +69,16 @@ namespace sonora::chain
         anche con un'altra traccia in solo. nullptr se i bus sono finiti. */
     tracktion::AudioTrack* addReturn (tracktion::Edit&, ReturnKind);
 
-    /** Una traccia manda solo se non e' lei stessa un ritorno. */
-    bool canSend (tracktion::AudioTrack&);
+    /** Mandano le tracce e i gruppi; non i ritorni e non il Master. */
+    bool canSend (tracktion::Track&);
 
-    tracktion::AuxSendPlugin* getSend (tracktion::AudioTrack&, int bus);
+    tracktion::AuxSendPlugin* getSend (tracktion::Track&, int bus);
 
     /** Livello della mandata, silentSendDb se e' chiusa o non c'e'. */
-    float getSendDb (tracktion::AudioTrack&, int bus);
+    float getSendDb (tracktion::Track&, int bus);
 
     /** Regola la mandata; la crea, dopo il fader, se serve. */
-    void setSendDb (tracktion::AudioTrack&, int bus, float db);
+    void setSendDb (tracktion::Track&, int bus, float db);
 
     /** Toglie da tutte le tracce le mandate verso un bus. */
     void removeSends (tracktion::Edit&, int bus);

@@ -47,10 +47,12 @@ namespace
         return false;
     }
 
-    bool canFollow (te::AudioTrack& track, te::AudioTrack& source)
+    bool canFollow (te::Track& track, te::AudioTrack& source)
     {
+        // Un gruppo e il Master stanno a valle di ogni traccia: seguirne una non puo' fare un giro
+        auto listener = dynamic_cast<te::AudioTrack*> (&track);
         // Un ritorno riceve le mandate di tutte le tracce, quindi puo' dipendere da ognuna
-        return &track.edit == &source.edit && ! session::getReturnBus (source) && ! dependsOn (source, track);
+        return &track.edit == &source.edit && ! session::getReturnBus (source) && (listener == nullptr || ! dependsOn (source, *listener));
     }
 
     void clear (te::Plugin& p)
@@ -66,7 +68,7 @@ namespace
 bool isSupported (const te::Plugin& p)
 {
     return dynamic_cast<const te::CompressorPlugin*> (&p) != nullptr
-        && dynamic_cast<te::AudioTrack*> (p.getOwnerTrack()) != nullptr
+        && p.getOwnerTrack() != nullptr
         && const_cast<te::Plugin&> (p).canSidechain();
 }
 
@@ -81,7 +83,7 @@ void setSource (te::Plugin& p, te::AudioTrack* source)
         return clear (p);
 
     auto comp = dynamic_cast<te::CompressorPlugin*> (&p);
-    auto track = dynamic_cast<te::AudioTrack*> (p.getOwnerTrack());
+    auto track = p.getOwnerTrack();
 
     if (comp == nullptr || track == nullptr || ! isSupported (p) || ! canFollow (*track, *source))
         return;
@@ -96,7 +98,7 @@ void setSource (te::Plugin& p, te::AudioTrack* source)
 std::vector<te::AudioTrack*> getAvailableSources (const te::Plugin& p)
 {
     std::vector<te::AudioTrack*> result;
-    auto track = dynamic_cast<te::AudioTrack*> (p.getOwnerTrack());
+    auto track = p.getOwnerTrack();
 
     if (track != nullptr && isSupported (p))
         for (auto t : te::getAudioTracks (p.edit))
@@ -106,7 +108,7 @@ std::vector<te::AudioTrack*> getAvailableSources (const te::Plugin& p)
     return result;
 }
 
-void dropIfImpossible (te::Plugin& p, te::AudioTrack& destination)
+void dropIfImpossible (te::Plugin& p, te::Track& destination)
 {
     if (auto source = findSource (p); source != nullptr && ! canFollow (destination, *source))
         clear (p);
@@ -114,13 +116,13 @@ void dropIfImpossible (te::Plugin& p, te::AudioTrack& destination)
 
 void forgetTrack (te::AudioTrack& track)
 {
-    for (auto t : te::getAudioTracks (track.edit))
+    for (auto t : te::getAllTracks (track.edit))
         for (auto p : t->pluginList)
             if (findSource (*p) == &track)
                 clear (*p);
 }
 
-te::AudioTrack* findActiveSource (te::AudioTrack& track)
+te::AudioTrack* findActiveSource (te::Track& track)
 {
     for (auto p : track.pluginList)
         if (p->isEnabled())

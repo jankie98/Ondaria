@@ -178,6 +178,8 @@ set (SONORA_SESSION_SOURCES
     src/session/Racks.h
     src/session/Sampler.cpp
     src/session/Sampler.h
+    src/session/Groups.cpp
+    src/session/Groups.h
     src/session/Sidechain.cpp
     src/session/Sidechain.h
     src/session/Warp.cpp

@@ -47,6 +47,14 @@ public:
 class SonoraEngineBehaviour final : public recording::AudioInputBehaviour
 {
 public:
+    // Il motore si fermerebbe a quattro device sul Master
+    tracktion::EditLimits getEditLimits() override
+    {
+        auto limits = AudioInputBehaviour::getEditLimits();
+        limits.maxNumMasterPlugins = limits.maxPluginsOnTrack;
+        return limits;
+    }
+
     // La scansione fuori processo la fa il nostro IsolatedPluginScanner.
     bool canScanPluginsOutOfProcess() override  { return false; }
 

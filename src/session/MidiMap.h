@@ -111,13 +111,13 @@ namespace targets
 {
     juce::String command (const juce::String& name);
     juce::String parameter (tracktion::AutomatableParameter&);
-    juce::String send (tracktion::AudioTrack&, int bus);
-    juce::String mute (tracktion::AudioTrack&);
-    juce::String solo (tracktion::AudioTrack&);
+    juce::String send (tracktion::Track&, int bus);
+    juce::String mute (tracktion::Track&);
+    juce::String solo (tracktion::Track&);
     juce::String arm (tracktion::AudioTrack&);
-    juce::String stop (tracktion::AudioTrack&);
+    juce::String stop (tracktion::Track&);
     juce::String power (tracktion::Plugin&);
-    juce::String slot (tracktion::AudioTrack&, int scene);
+    juce::String slot (tracktion::Track&, int scene);
     juce::String scene (int index);
 
     bool isGlobal (const juce::String& target);
