@@ -47,10 +47,11 @@ namespace
     // L'ordine dei gruppi e' quello di una catena: prima chi suona, poi come si trasforma
     struct Category { const char* name; Icon (*icon)(); juce::uint32 colour; };
 
-    const Category categories[] { { "Strumenti", icons::keyboard, 0xff7c9cff }, { "Ampli e casse", icons::amp, 0xfff2a93b },
-                                  { "Distorsione", icons::distortion, 0xfff87171 }, { "Dinamica", icons::dynamics, 0xfff472b6 },
-                                  { "Equalizzazione", icons::equaliser, 0xff22d3ee }, { "Modulazione", icons::modulation, 0xffc084fc },
-                                  { "Spazio", icons::space, 0xff4ade80 }, { "Utilit\xc3\xa0", icons::knob, 0xffb4d455 } };
+    // Dove si puo' gli stessi colori dei moduli di Guitar Studio (gear::lookOf)
+    const Category categories[] { { "Strumenti", icons::keyboard, 0xfff472b6 }, { "Ampli e casse", icons::amp, 0xfff2a04a },
+                                  { "Distorsione", icons::distortion, 0xfff87171 }, { "Dinamica", icons::dynamics, 0xff5fa8f5 },
+                                  { "Equalizzazione", icons::equaliser, 0xff9ccf5a }, { "Modulazione", icons::modulation, 0xffb98cf5 },
+                                  { "Spazio", icons::space, 0xff35c4b5 }, { "Utilit\xc3\xa0", icons::knob, 0xffa9b4c2 } };
 
     const char* const otherEffects = "Altri effetti";
 
@@ -784,8 +785,10 @@ void PluginBrowserComponent::paintListBoxItem (int row, juce::Graphics& g, int w
         const bool canClose = item.group.isNotEmpty();
         const bool hot = canClose && row == hoverRow;
 
-        // Ogni categoria ha un colore, per trovarla a colpo d'occhio
+        // Ogni categoria ha un colore, per trovarla a colpo d'occhio, su una piastrella come in Guitar Studio
         const auto tile = juce::Rectangle<float> (24.0f, 24.0f).withCentre ({ 14.0f, (float) height * 0.5f });
+        g.setColour (theme::fill (item.colour).withAlpha (0.18f));
+        g.fillRoundedRectangle (tile, 8.0f);
         icons::draw (g, item.icon, tile.withSizeKeepingCentre (15.0f, 15.0f), theme::readable (item.colour));
         g.setColour (colours::text);
         g.setFont (fonts::ui (12.5f, fonts::Weight::medium));

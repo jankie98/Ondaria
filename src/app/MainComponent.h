@@ -83,6 +83,7 @@ private:
     void insertDevice (const juce::PluginDescription&);
     void showAudioSettings (AudioSettingsPanel::Page = AudioSettingsPanel::Page::card);
     void showMainMenu();
+    void startUpdate (const juce::File& entry);
     void toggleTheme();
     void togglePerformance();
     int browserWidth() const;               ///< lo spazio che toglie alle viste

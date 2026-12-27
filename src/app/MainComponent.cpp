@@ -15,6 +15,7 @@
 #include "Theme.h"
 #include "SonoraFonts.h"
 #include "TabletPage.h"
+#include "Updater.h"
 #include "session/Arrangement.h"
 #include "session/Chain.h"
 #include "session/ProjectFile.h"
@@ -1346,8 +1347,20 @@ void MainComponent::showMainMenu()
     m.addItem ("Gestisci e scansiona plugin...", [this] { showPluginManager(); });
     m.addSubMenu ("Plugin in un processo separato", isolationMenu());
     m.addSeparator();
+
+    if (const auto entry = updater::find(); entry != juce::File())
+        m.addItem ("Aggiorna Ondaria", [this, entry] { startUpdate (entry); });
+
     m.addItem ("Esci", [] { juce::JUCEApplication::getInstance()->systemRequestedQuit(); });
     m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (juce::Rectangle<int> (12, 44, 1, 1))));
+}
+
+void MainComponent::startUpdate (const juce::File& entry)
+{
+    if (updater::start (entry))
+        status ("Aggiornamento avviato: quando la notifica dice che ha finito, salva e riapri Ondaria");
+    else
+        problem ("Non riesco ad avviare l'aggiornamento: prova dal menu delle applicazioni");
 }
 
 void MainComponent::showCommandPalette()
@@ -1477,6 +1490,10 @@ void MainComponent::showCommandPalette()
     add ("Associa MIDI: manopole e pulsanti di un controller", "Ctrl+M", [this] { setMidiMapping (true); });
     add ("Collega un tablet", {}, [this] { showTablet(); });
     add ("Manuale di Ondaria", "F1", [this] { manualPanel.show(); });
+
+    if (const auto entry = updater::find(); entry != juce::File())
+        add ("Aggiorna Ondaria", {}, [this, entry] { startUpdate (entry); });
+
     add ("Nuova sessione di riferimento acustica", {}, [this] { createReference (reference::Kind::acoustic); });
     add ("Nuova sessione di riferimento elettrica", {}, [this] { createReference (reference::Kind::electric); });
     add ("Prova di durata: 5 minuti", {}, [this] { startEnduranceTest (300.0); });
