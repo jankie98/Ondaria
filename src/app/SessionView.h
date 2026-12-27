@@ -106,6 +106,7 @@ private:
     tracktion::Edit* edit = nullptr;
     recording::Recorder* recorder = nullptr;
     void setSelection (tracktion::Track*);
+    void selectFirst();
     groupui::Actions groupActions();
     void toggleGroup (tracktion::FolderTrack&);
 

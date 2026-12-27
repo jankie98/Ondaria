@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Il manuale di Ondaria: lo stesso testo per il pannello dell'app (src/app/ManualPanel) e per il PDF
      (docs/manuale/genera.py). Etichette: docs/manuale/LEGGIMI.md -->
-<manuale data="26 dicembre 2026">
+<manuale data="27 dicembre 2026">
 <chapter id="inizio" t="Per iniziare">
 <p class="lead">Ondaria è una DAW open source per Linux e Windows: serve per registrare, comporre, suonare dal vivo e mixare. Ha tre viste sullo stesso progetto e carica i plugin VST3, CLAP, LV2 e LADSPA.</p>
 <h2>Le tre viste</h2>
@@ -46,9 +46,9 @@
   <pt x="1.94" y="76.14">Menu principale</pt>
   <pt x="9.03" y="76.14">Riproduci e ferma</pt>
   <pt x="15.35" y="76.14">Registra</pt>
-  <pt x="23.75" y="76.14">Posizione</pt>
-  <pt x="31.39" y="76.14">BPM (un clic batte il tempo) e metro</pt>
-  <pt x="51.88" y="76.14">Le tre viste</pt>
+  <pt x="24.17" y="76.14">Posizione</pt>
+  <pt x="33.75" y="76.14">BPM (un clic batte il tempo) e metro</pt>
+  <pt x="57.36" y="76.14">Le tre viste</pt>
   <pt x="79.86" y="76.14">Scrittura delle automazioni</pt>
   <pt x="82.22" y="76.14">Cattura MIDI</pt>
   <pt x="85.42" y="76.14">Metronomo</pt>
@@ -77,7 +77,7 @@
 <fig id="palette" cap="Ctrl+K: scrivi qualche lettera e premi Invio." w="54"/>
 <p><k>Ctrl</k>+<k>K</k> apre un elenco di quasi tutte le azioni. Scrivi parte del nome, scegli con le frecce, premi <k>Invio</k>. Trovi anche ogni device e plugin: "Aggiungi EQ" lo mette sulla traccia selezionata.</p>
 <h2>La libreria</h2>
-<p>È la colonna a sinistra, con Preferiti, Device, Plugin e Campioni. <k>Ctrl</k>+<k>B</k> la apre e la chiude, <k>Ctrl</k>+<k>F</k> porta alla ricerca. Vedi il capitolo <ref id="libreria"/>.</p>
+<p>È la colonna a sinistra, con Preferiti, Device, Plugin e Campioni. <k>Ctrl</k>+<k>B</k> la apre e la chiude, <k>Ctrl</k>+<k>F</k> porta alla ricerca. Chiusa resta una striscia di icone: passaci sopra il mouse e si apre sopra alla vista, poi si richiude da sola quando te ne vai. Il pulsante con la colonna la tiene aperta. L'elenco di Guitar Studio si comporta allo stesso modo. Vedi il capitolo <ref id="libreria"/>.</p>
 <h2>Il pannello in basso</h2>
 <p>Mostra la traccia selezionata, con due schede e una tastiera:</p>
 <ul><li><b>Device</b>: strumenti ed effetti della traccia.</li><li><b>Clip</b>: il piano roll per le clip MIDI, l'editor con il warp per quelle audio.</li><li><b>Tastiera</b>: il pulsante con i tasti apre un pianoforte da suonare con il mouse.</li></ul>
@@ -165,7 +165,8 @@
 <tr><td>Rinominare</td><td>Doppio clic sul nome</td></tr>
 <tr><td>Colore, ingresso, congelamento, eliminazione</td><td>Clic destro sull'intestazione</td></tr>
 <tr><td>Silenziare (M), ascoltare da sola (S)</td><td>I pulsanti nell'intestazione o nel mixer</td></tr>
-<tr><td>Armare</td><td>Il cerchio accanto a M e S</td></tr></table>
+<tr><td>Armare</td><td>Il cerchio accanto a M e S</td></tr>
+<tr><td>Sceglierne più di una</td><td><k>Ctrl</k>+clic sulle intestazioni, o <k>Maiusc</k>+clic per prendere anche quelle in mezzo</td></tr></table>
 <h2>Il mixer</h2>
 <fig id="mixer" cap="Il mixer, nella parte bassa della Session." w="100">
   <pt x="6.04" y="8.2">Ferma la traccia</pt>
@@ -183,7 +184,29 @@
 <li><b>Pan</b>: sinistra e destra. Doppio clic per il centro.</li>
 <li><b>Mandate</b> (A, B...): quanto suono va a ogni ritorno. Doppio clic per chiuderle.</li>
 <li><b>Livelli</b>: il picco resta visibile per un attimo prima di scendere.</li>
-<li><b>Master</b>: volume e livello di tutto il progetto, sempre a destra.</li></ul>
+<li><b>Master</b>: volume e livello di tutto il progetto, sempre a destra. Un clic mostra i suoi effetti.</li></ul>
+<h2>Gli effetti sul Master</h2>
+<p>I device del Master lavorano su tutto il brano: un equalizzatore per ritoccare il suono finale, un compressore per tenere insieme gli strumenti.</p>
+<fig id="master" cap="Il Master scelto, con i suoi effetti nel pannello in basso." w="100"/>
+<ol><li>Clicca il Master nel mixer o in fondo all'Arrangement: il pannello in basso mostra la sua catena.</li><li>Aggiungi gli effetti come su una traccia, o trascinane uno sulla scheda del Master.</li></ol>
+<p>La scheda del Master elenca i suoi effetti, con la spia accesa per quelli attivi. Il volume viene dopo. Gli strumenti non si possono mettere qui, e il Master non ha ancora corsie di automazione.</p>
+<h2>Gruppi di tracce</h2>
+<p>Un gruppo tiene insieme più tracce, per esempio tutte le chitarre: le sue tracce passano dai suoi effetti e dal suo volume, e un solo pulsante le silenzia tutte.</p>
+<fig id="gruppi" cap="Due gruppi nella Session: uno chiuso e uno aperto." w="100">
+  <pt x="1.68" y="2.51">Apre e chiude il gruppo</pt>
+  <pt x="2.85" y="19.00">Le clip del gruppo in quella scena: il triangolo le lancia insieme</pt>
+  <pt x="3.69" y="61.29">Mandate e pan del gruppo</pt>
+  <pt x="3.69" y="97.49">Muto e solo di tutte le sue tracce</pt>
+  <pt x="27.18" y="54.84">La fascia unisce il gruppo aperto e le sue tracce</pt>
+</fig>
+<table class="w1"><tr><th>Azione</th><th>Come</th></tr>
+<tr><td>Creare un gruppo</td><td>Scegli le tracce con <k>Ctrl</k>+clic e premi <k>Ctrl</k>+<k>G</k>. Le tracce lontane si avvicinano alla prima.</td></tr>
+<tr><td>Aprirlo e chiuderlo</td><td>La freccia accanto al nome</td></tr>
+<tr><td>Aggiungere una traccia</td><td>Clic destro sulla traccia › "Sposta nel gruppo"</td></tr>
+<tr><td>Togliere una traccia</td><td>Clic destro sulla traccia › "Togli da ..."</td></tr>
+<tr><td>Separare le tracce</td><td><k>Ctrl</k>+<k>Maiusc</k>+<k>G</k>. Le tracce restano, gli effetti del gruppo si perdono.</td></tr>
+<tr><td>Eliminare tutto</td><td>Clic destro sul gruppo › "Elimina il gruppo e le sue tracce"</td></tr></table>
+<p>In Arrangement il gruppo ha una riga sua, con le clip delle sue tracce in piccolo e le sue corsie di automazione. Un gruppo non ne contiene altri, i ritorni restano fuori, e gli strumenti vanno sulle tracce.</p>
 <h2>Ritorni: un effetto per più tracce</h2>
 <p>Un riverbero o un delay condiviso fa sembrare gli strumenti nello stesso ambiente, e pesa meno di uno per traccia.</p>
 <ol><li>Nel mixer premi "+ Ritorno" e scegli "Riverbero condiviso", "Delay condiviso" o "Ritorno vuoto".</li><li>Compare una traccia di ritorno (A, B...) e su ogni traccia una manopola con la stessa lettera.</li><li>Alza la manopola sulle tracce che vuoi mandare all'effetto.</li></ol>
@@ -210,7 +233,8 @@
 <table class="w1"><tr><th>Azione</th><th>Come</th></tr>
 <tr><td>Lanciare una clip</td><td>Clic sul triangolo, doppio clic sulla clip, oppure <k>Invio</k></td></tr>
 <tr><td>Lanciare una scena intera</td><td>Clic sul nome della scena a destra, o <k>Maiusc</k>+<k>Invio</k></td></tr>
-<tr><td>Fermare una traccia</td><td>Il quadrato sotto gli slot</td></tr>
+<tr><td>Lanciare le clip di un gruppo</td><td>Il triangolo nella colonna del gruppo</td></tr>
+<tr><td>Fermare una traccia o un gruppo</td><td>Il quadrato sotto gli slot</td></tr>
 <tr><td>Fermare tutto</td><td>"Ferma tutte" sotto le scene</td></tr>
 <tr><td>Muoversi</td><td>Le frecce</td></tr>
 <tr><td>Eliminare una clip</td><td><k>Canc</k></td></tr></table>
@@ -370,6 +394,7 @@
 
 <chapter id="libreria" t="Libreria e plugin">
 <fig id="libreria" cap="Le quattro sezioni della libreria." w="72"/>
+<p>Per lasciare più spazio alle tracce chiudila con <k>Ctrl</k>+<k>B</k>: si riapre da sola quando porti il mouse sulla striscia a sinistra, e si richiude quando esci. Trascinando un device fuori dalla libreria le tracce tornano subito visibili.</p>
 <table class="w1"><tr><th>Sezione</th><th>Contenuto</th></tr>
 <tr><td>Preferiti</td><td>I device e i plugin con la stella e gli ultimi cinque usati</td></tr>
 <tr><td>Device</td><td>Strumenti ed effetti di Ondaria, per categoria</td></tr>
@@ -426,7 +451,7 @@
   <pt x="80.87" y="34.78">M1: il parametro segue la macro 1</pt>
 </fig>
 <table class="w1"><tr><th>Azione</th><th>Come</th></tr>
-<tr><td>Creare un rack dai device</td><td>Selezionali e premi <k>Ctrl</k>+<k>G</k>. Senza selezione prende tutti quelli della traccia.</td></tr>
+<tr><td>Creare un rack dai device</td><td>Selezionali e premi <k>Ctrl</k>+<k>G</k>. Senza selezione prende tutti quelli della traccia. Con più tracce scelte, invece, <k>Ctrl</k>+<k>G</k> raggruppa le tracce.</td></tr>
 <tr><td>Aggiungere un rack vuoto</td><td>"Rack" nella libreria, sotto Utilità</td></tr>
 <tr><td>Separarlo</td><td><k>Ctrl</k>+<k>Maiusc</k>+<k>G</k>. Deve avere una sola catena.</td></tr>
 <tr><td>Aggiungere una catena</td><td>"+ Catena". Clic destro su una catena: rinomina, duplica, elimina.</td></tr>
@@ -521,7 +546,7 @@
   <pt x="19.13" y="57.89">Chiude la corsia</pt>
 </fig>
 <h2>Disegnarle</h2>
-<ol><li>In Arrangement clicca la spezzata nell'intestazione della traccia e scegli un parametro. Un pallino segna quelli che hanno già dei punti.</li><li>Compare una corsia sotto la traccia. Un clic aggiunge un punto.</li></ol>
+<ol><li>In Arrangement clicca la spezzata nell'intestazione della traccia, o del gruppo, e scegli un parametro. Un pallino segna quelli che hanno già dei punti.</li><li>Compare una corsia sotto la traccia. Un clic aggiunge un punto.</li></ol>
 <table class="w1"><tr><th>Azione</th><th>Come</th></tr>
 <tr><td>Spostare un punto</td><td>Trascinalo. Con <k>Ctrl</k> non si aggancia alla griglia.</td></tr>
 <tr><td>Togliere un punto</td><td>Doppio clic</td></tr>
@@ -556,6 +581,7 @@
   <pt x="18.61" y="53.07">Catena degli effetti</pt>
   <pt x="18.61" y="83.05">Registrazione, looper e reamping</pt>
 </fig>
+<p>La colonna dei preset si chiude con <k>Ctrl</k>+<k>B</k> e si riapre passandoci sopra, come la libreria.</p>
 <h3>Ingresso e uscita</h3>
 <ul><li><b>Trim</b> (±24 dB): regola il livello prima di tutto, registrazione compresa. Il consiglio sotto l'indicatore dice se alzare o abbassare.</li><li><b>Ascolto</b>: accende il suono dal vivo. Se senti anche la chitarra pulita, abbassa l'ascolto diretto sulla scheda: sulla UMC404HD è la manopola MIX, da girare verso PB.</li><li><b>Ritardo</b>: la stima di scheda e plugin insieme.</li></ul>
 <p>Quando riapri un progetto l'ascolto è spento, a meno che tu abbia scelto le cuffie.</p>
@@ -715,13 +741,14 @@
 <fig id="export" cap="Il pannello di export." w="72"/>
 <p><k>Ctrl</k>+<k>Maiusc</k>+<k>R</k>. L'export usa la linea del tempo dell'Arrangement: quello che hai solo nella Session non viene esportato.</p>
 <table class="w1"><tr><th>Voce</th><th>Scelte</th></tr>
-<tr><td>Cosa</td><td>"Mix": un file solo. "Stem": un file per ogni traccia con clip, numerati e allineati all'inizio.</td></tr>
+<tr><td>Cosa</td><td>"Mix": un file solo. "Stem": un file per ogni traccia con clip, numerati e allineati all'inizio. I gruppi hanno un file in più ciascuno, con le tracce già sommate e i loro effetti.</td></tr>
 <tr><td>Parte</td><td>Tutto il brano o solo il loop</td></tr>
 <tr><td>Formato</td><td>WAV, FLAC, MP3, Ogg Vorbis</td></tr>
 <tr><td>Qualità</td><td>WAV a 16, 24 o 32 bit float; FLAC a 16 o 24; MP3 a 192, 256 o 320 kb/s</td></tr>
 <tr><td>Frequenza</td><td>44,1, 48 o 96 kHz</td></tr>
 <tr><td>Normalizza</td><td>Porta il picco a -0,3 dB</td></tr>
 <tr><td>Lascia finire riverberi e delay</td><td>Aggiunge la coda dopo l'ultima clip</td></tr></table>
+<p>Se sul Master c'è un effetto, gli stem ne fanno a meno, volume del Master compreso: un compressore che lavora sulla somma darebbe un altro suono su una traccia sola.</p>
 <p>Il calcolo gira in sottofondo; "Mostra nella cartella" apre il risultato.</p>
 <h3>Quale formato</h3>
 <ul><li><b>Pubblicare o consegnare</b>: WAV a 24 bit.</li><li><b>Mandare una bozza</b>: MP3 a 320 kb/s.</li><li><b>Passare il brano a un altro programma</b>: Stem in WAV.</li></ul>
@@ -761,7 +788,7 @@
 <h3>Ovunque</h3><table class="ks">
 <tr><td><k>Spazio</k></td><td>Riproduci / ferma</td></tr><tr><td><k>Tab</k></td><td>Vista successiva</td></tr><tr><td><k>F9</k></td><td>Registra</td></tr><tr><td><k>F11</k></td><td>Performance / live</td></tr><tr><td><k>F1</k></td><td>Manuale</td></tr><tr><td><k>Ctrl</k>+<k>M</k></td><td>Associa MIDI</td></tr><tr><td><k>Ctrl</k>+<k>K</k></td><td>Palette comandi</td></tr><tr><td><k>Ctrl</k>+<k>F</k></td><td>Cerca nella libreria</td></tr><tr><td><k>Ctrl</k>+<k>B</k></td><td>Apri / chiudi la libreria</td></tr><tr><td><k>Ctrl</k>+<k>T</k></td><td>Nuova traccia</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>C</k></td><td>Cattura</td></tr><tr><td><k>Ctrl</k>+<k>Z</k></td><td>Annulla</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>Z</k>, <k>Ctrl</k>+<k>Y</k></td><td>Ripeti</td></tr></table>
 <h3>Progetto</h3><table class="ks"><tr><td><k>Ctrl</k>+<k>N</k></td><td>Nuovo</td></tr><tr><td><k>Ctrl</k>+<k>O</k></td><td>Apri</td></tr><tr><td><k>Ctrl</k>+<k>S</k></td><td>Salva</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>S</k></td><td>Salva con nome</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>R</k></td><td>Esporta audio</td></tr></table>
-<h3>Device</h3><table class="ks"><tr><td><k>Ctrl</k>+<k>G</k></td><td>Metti in un rack</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>G</k></td><td>Separa il rack</td></tr></table>
+<h3>Tracce e device</h3><table class="ks"><tr><td><k>Ctrl</k>+clic, <k>Maiusc</k>+clic</td><td>Scegli più tracce</td></tr><tr><td><k>Ctrl</k>+<k>G</k></td><td>Raggruppa le tracce scelte, o i device in un rack</td></tr><tr><td><k>Ctrl</k>+<k>Maiusc</k>+<k>G</k></td><td>Separa il gruppo o il rack</td></tr></table>
 <h3>Session</h3><table class="ks"><tr><td><k>Invio</k></td><td>Lancia la clip</td></tr><tr><td><k>Maiusc</k>+<k>Invio</k></td><td>Lancia la scena</td></tr><tr><td>Frecce</td><td>Muovi la selezione</td></tr><tr><td><k>Canc</k></td><td>Elimina la clip</td></tr></table>
 <h3>Arrangement</h3><table class="ks"><tr><td><k>Ctrl</k>+<k>C</k>, <k>X</k>, <k>V</k></td><td>Copia, taglia, incolla</td></tr><tr><td><k>Ctrl</k>+<k>D</k></td><td>Duplica</td></tr><tr><td><k>Ctrl</k>+<k>E</k></td><td>Dividi alla testina</td></tr><tr><td><k>Ctrl</k>+<k>J</k></td><td>Unisci</td></tr><tr><td><k>Ctrl</k>+<k>A</k></td><td>Seleziona tutto</td></tr><tr><td><k>0</k></td><td>Silenzia le clip</td></tr><tr><td><k>Canc</k></td><td>Elimina</td></tr><tr><td><k>Esc</k></td><td>Deseleziona</td></tr></table>
 <h3>Piano roll</h3><table class="ks"><tr><td><k>Ctrl</k>+<k>C</k>, <k>X</k>, <k>V</k>, <k>D</k></td><td>Copia, taglia, incolla, duplica</td></tr><tr><td><k>Ctrl</k>+<k>A</k></td><td>Seleziona tutte le note</td></tr><tr><td>Frecce su / giù</td><td>Un semitono</td></tr><tr><td><k>Maiusc</k>+su / giù</td><td>Un'ottava</td></tr><tr><td>Frecce sinistra / destra</td><td>Un passo di griglia</td></tr><tr><td><k>Canc</k></td><td>Elimina le note</td></tr><tr><td><k>Esc</k></td><td>Deseleziona</td></tr></table>
@@ -783,7 +810,7 @@
 <p>Per spostare un progetto su un altro computer il file da solo non basta: copia anche l'audio. Registrazioni e catture stanno accanto al progetto, mentre i campioni importati restano nella cartella da cui li hai presi.</p>
 <h2>Cosa manca ancora</h2>
 <p>Queste funzioni, comuni in altre DAW, oggi non ci sono:</p>
-<ul><li>cambi di tempo e di metro nel corso del brano (tempo e metro sono unici);</li><li>effetti sul Master e gruppi di tracce;</li><li>luci dei pulsanti dei controller MIDI, accese da Ondaria;</li><li>registrazione della Session dentro l'Arrangement;</li><li>automazione del Phaser;</li><li>misura LUFS e spettro dal vivo.</li></ul>
+<ul><li>cambi di tempo e di metro nel corso del brano (tempo e metro sono unici);</li><li>automazione del Master e gruppi dentro altri gruppi;</li><li>luci dei pulsanti dei controller MIDI, accese da Ondaria;</li><li>registrazione della Session dentro l'Arrangement;</li><li>automazione del Phaser;</li><li>misura LUFS e spettro dal vivo.</li></ul>
 <p>Guitar Studio è stato provato finora con una chitarra simulata: il giudizio sul timbro spetta a chi suona.</p>
 <h2>Licenza</h2>
 <p>Ondaria è software libero, con licenza AGPL-3.0 o successiva. Usa Tracktion Engine, JUCE, NeuralAmpModelerCore e qrcodegen. I caratteri sono Inter e JetBrains Mono, con licenza SIL Open Font. I marchi citati appartengono ai rispettivi proprietari.</p>

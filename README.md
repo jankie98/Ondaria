@@ -28,6 +28,8 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
   - Triangolo della clip: la lancia. Doppio clic su uno slot vuoto: nuova clip MIDI. Trascina un file audio o MIDI su uno slot per importarlo.
   - Invio lancia, Canc elimina, frecce per muoversi; clic destro per rinominare, cambiare colore, inserire o eliminare.
   - Nomi, mixer, scene e Master restano sempre in vista: la rotella scorre gli slot con le scene, Shift+rotella le tracce.
+- **Gruppi di tracce:** Ctrl+clic sulle intestazioni e Ctrl+G. Il gruppo ha device, volume, pan, mandate, muto, solo e automazioni suoi; nella session lancia insieme le clip di una scena, nell'arrangement mostra in piccolo le clip delle sue tracce. Si apre e si chiude con la freccia. Un gruppo non ne contiene altri.
+- **Effetti sul Master:** un clic sul Master, in session o in arrangement, mostra la sua catena nel pannello in basso; i device ci si trascinano sopra.
 - **Arrangement:** la linea del tempo con una corsia per traccia, separata dalla session view come in un flusso a due viste.
   - Doppio clic su una corsia vuota: nuova clip MIDI di una battuta. Trascina una clip per spostarla (anche su un'altra traccia), trascina un bordo per accorciarla o allungarla; tutto segue la griglia scelta. Ctrl+trascina ne sposta una copia. La griglia si vede in ogni corsia e sotto le clip, con segni diversi per battute, beat e suddivisioni.
   - Più clip insieme: trascina un riquadro nel vuoto, oppure Shift+clic o Ctrl+clic. Poi si spostano, copiano, dividono, uniscono e silenziano tutte insieme, dai tasti, dalla barra in alto, dal menu o dalla palette.
@@ -62,7 +64,7 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 - **Effetti condivisi:** "+ Ritorno" nel mixer della Session crea un riverbero, un delay o un ritorno vuoto (A, B, ...), e ogni traccia prende una mandata per ciascuno. Le mandate partono dopo il fader, quindi seguono il volume della traccia.
 - **Barra superiore:** a sinistra trasporto e display, al centro le viste, a destra i comandi della vista aperta, metronomo, loop, annulla e il menu "..." con quello che non si vede. Un clic sulla posizione passa da battute a minuti e secondi, un clic a ritmo su BPM batte il tempo, trascinandolo o con un doppio clic lo cambi.
 - **Palette comandi (Ctrl+K):** cerca e avvia qualsiasi azione o aggiungi un device scrivendone il nome.
-- **Menu laterale** con una ricerca e quattro sezioni: Preferiti (quelli con la stella e gli ultimi cinque usati), Device per categoria, Plugin per tipo o per marca, Campioni divisi per cartella. I gruppi si aprono e si chiudono, e la ricerca guarda in tutte le sezioni. I campioni si trascinano sugli slot, i device su una traccia, in un punto della catena o accanto alle tracce per farne una nuova.
+- **Menu laterale** con una ricerca e quattro sezioni: Preferiti (quelli con la stella e gli ultimi cinque usati), Device per categoria, Plugin per tipo o per marca, Campioni divisi per cartella. I gruppi si aprono e si chiudono, e la ricerca guarda in tutte le sezioni. Chiuso (Ctrl+B) resta una striscia che si apre al passaggio del mouse, anche in Guitar Studio. I campioni si trascinano sugli slot, i device su una traccia, in un punto della catena o accanto alle tracce per farne una nuova.
 - **Catena di device** per traccia con le manopole dei primi parametri; ogni device si apre, si disattiva o si rimuove. Trascinando una scheda il device cambia posto, anche dentro o fuori da un rack o su un'altra traccia; in alternativa, "Sposta a sinistra/destra" dal clic destro.
 - **Device per la chitarra:** device nativi di Ondaria. Solo Overdrive e Ampli aggiungono latenza, 6 campioni l'uno a 48 kHz.
   - Gain: guadagno, scelta dei canali (una chitarra collegata al solo ingresso sinistro si sente al centro con "Sinistro"), fase, muto, meter di ingresso e uscita con spia CLIP.
@@ -143,7 +145,8 @@ Il progetto è un'implementazione originale (codice, nome e grafica) e non conti
 | Ctrl+Z, Ctrl+Shift+Z | Annulla, ripeti |
 | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S | Nuovo, apri, salva, salva con nome |
 | Ctrl+F | Cerca nel browser |
-| Ctrl+G, Ctrl+Shift+G | Metti i device in un rack, separa il rack |
+| Ctrl+G, Ctrl+Shift+G | Raggruppa le tracce scelte (o metti i device in un rack), separa il gruppo o il rack |
+| Ctrl+clic, Shift+clic su un'intestazione | Scegli più tracce |
 | F9 | Registra nell'arrangement |
 | F11 | Modalità performance (Esc per uscire) |
 | Ctrl+Shift+C | Cattura quello che hai appena suonato |

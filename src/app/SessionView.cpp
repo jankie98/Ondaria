@@ -1903,7 +1903,7 @@ void SessionView::setEdit (te::Edit* e)
     rebuildIfNeeded (true);
 
     if (edit != nullptr)
-        selectTrack (te::getAudioTracks (*edit).getFirst());
+        selectFirst();
 }
 
 void SessionView::setRecorder (recording::Recorder* r)
@@ -1911,6 +1911,13 @@ void SessionView::setRecorder (recording::Recorder* r)
     recorder = r;
     content->refresh();
     scenes->refresh();
+}
+
+/** La prima che si vede: quelle di un gruppo chiuso no. */
+void SessionView::selectFirst()
+{
+    const auto visible = groups::getVisibleTracks (*edit);
+    selectTrack (visible.empty() ? nullptr : visible.front());
 }
 
 te::Track* SessionView::getSelection() const
@@ -2154,7 +2161,7 @@ void SessionView::rebuildIfNeeded (bool force)
         updateSceneScroll();
 
         if (edit != nullptr && getSelection() == nullptr)
-            selectTrack (te::getAudioTracks (*edit).getFirst());
+            selectFirst();
 
         std::erase_if (chosen, [this] (auto id) { return edit == nullptr || te::findTrackForID (*edit, id) == nullptr; });
 
