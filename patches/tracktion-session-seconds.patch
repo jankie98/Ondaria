@@ -4,7 +4,7 @@ diff --git a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.c
 @@ -522,7 +522,7 @@
          auto warpMap = getWarpMap (clip);
          std::optional<tempo::Sequence::Position> editTempoPosition (speedFadeDesc.isEmpty() ? std::optional<tempo::Sequence::Position>() : createPosition (clip.edit.tempoSequence));
-
+ 
 -        if (clip.getAutoTempo() || clip.getAutoPitch() || role == ClipRole::launcher)
 +        if (clip.getAutoTempo() || clip.getAutoPitch())
          {
@@ -21,11 +21,11 @@ diff --git a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.c
 @@ -666,10 +665,18 @@
          return createNodeForAudioClip (clip, clip.itemID, clip.getEditTimeRange(), includeARA, params, role);
      }
-
+ 
 -    if (clip.getAutoTempo() || clip.getAutoPitch() || role == ClipRole::launcher)
 +    if (clip.getAutoTempo() || clip.getAutoPitch())
          return createNodeForAudioClip (clip, clip.itemID, clip.getEditBeatRange(), includeARA, params, role);
-
+ 
 -    assert (role == ClipRole::arranger);
 +    // Without tempo or pitch sync WaveNodeRealTime reads seconds. A beat-only
 +    // config would leave both its time range and its loop empty.
@@ -38,7 +38,7 @@ diff --git a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.c
 +
      return createNodeForAudioClip (clip, clip.itemID, clip.getEditTimeRange(), includeARA, params, role);
  }
-
+ 
 diff --git a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
 --- a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
 +++ b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
@@ -48,10 +48,10 @@ diff --git a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp b/mo
      const auto sectionEditBeats = getEditBeatRange();
 -    const auto sectionEditTime = getEditTimeRange();
 +    auto sectionEditTime = getEditTimeRange();
-
+ 
      // Check that the number of channels requested matches the destination buffer num channels
      assert (destChannels.getNumChannels() == (int) pc.buffers.audio.getNumChannels());
-
+ 
      if (editReader == nullptr)
          return;
 +
@@ -60,6 +60,6 @@ diff --git a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp b/mo
 +    if (editReader->isTimeBased() && *dynamicOffsetBeats != 0_bd)
 +        if (auto* tempo = getProcessState().getTempoSequence())
 +            sectionEditTime = sectionEditTime - toDuration (tempo->toTime (toPosition (*dynamicOffsetBeats)));
-
+ 
      if (editReader->isTimeBased()
          && (sectionEditTime.getEnd() <= editPositionTime.getStart()
