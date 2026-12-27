@@ -88,6 +88,8 @@ private:
     int browserWidth() const;               ///< lo spazio che toglie alle viste
     int openBrowserWidth() const;
     void setBrowserCollapsed (bool);
+    void groupSelection();
+    void ungroupSelection();
     juce::PopupMenu scaleMenu();
     juce::PopupMenu isolationMenu();
     void setIsolationPolicy (sandbox::Policy);

@@ -20,6 +20,13 @@ namespace sonora::freeze
 
 bool isFrozen (const tracktion::AudioTrack&);
 
+/** Gruppi e Master non si congelano. */
+inline bool isFrozen (const tracktion::Track& t)
+{
+    auto audio = dynamic_cast<const tracktion::AudioTrack*> (&t);
+    return audio != nullptr && isFrozen (*audio);
+}
+
 /** Si puo' congelare? Se no, why riceve il motivo. */
 bool canFreeze (tracktion::AudioTrack&, juce::String* why = nullptr);
 

@@ -13,7 +13,7 @@
 namespace sonora::freezeui
 {
 
-inline juce::String frozenNotice (const tracktion::AudioTrack& t)
+inline juce::String frozenNotice (const tracktion::Track& t)
 {
     return juce::String::fromUTF8 ("\"") + t.getName()
          + juce::String::fromUTF8 ("\" \xc3\xa8 congelata: scongelala per modificarla");

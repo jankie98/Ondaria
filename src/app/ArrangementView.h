@@ -8,6 +8,7 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 
+#include "GroupUI.h"
 #include "MidiMapView.h"
 #include "Widgets.h"
 #include "session/Arrangement.h"
@@ -58,8 +59,13 @@ public:
     /** Armamento delle tracce e registrazione in corso (puo' essere nullptr). */
     void setRecorder (recording::Recorder* r)      { recorder = r; repaint(); }
 
-    std::function<tracktion::AudioTrack*()> getSelectedTrack;
-    std::function<void (tracktion::AudioTrack*)> onTrackSelected;
+    std::function<tracktion::Track*()> getSelection;                ///< traccia, gruppo o Master
+    std::function<void (tracktion::Track*)> onTrackSelected;
+
+    /** Clic su un'intestazione, coi tasti: se ne possono scegliere piu' di una. */
+    std::function<void (tracktion::Track&, const juce::ModifierKeys&)> onTrackClicked;
+    std::function<bool (const tracktion::Track&)> isTrackChosen;
+    std::function<std::vector<tracktion::AudioTrack*>()> getChosenTracks;
     std::function<void (tracktion::Clip*)> onClipSelected;
     std::function<void()> onClipOpened;         ///< doppio clic sulla clip scelta
     std::function<void (const juce::String&)> onStatus;
@@ -100,7 +106,7 @@ private:
     /** Una corsia di automazione visibile sotto una traccia. */
     struct AutomationLane
     {
-        tracktion::AudioTrack* track = nullptr;
+        tracktion::Track* track = nullptr;
         juce::String key;
         tracktion::AutomatableParameter::Ptr param;   ///< nullptr se il device non c'e' piu'
         juce::Rectangle<int> header, lane;
@@ -151,7 +157,9 @@ private:
     void itemDragExit (const SourceDetails&) override;
     void paintOverChildren (juce::Graphics&) override;
     int trackIndexAtY (int y) const;            ///< comprese le corsie di automazione, -1 se nessuna
-    int deviceDropTrack = -1;                   ///< traccia su cui sta per cadere un device
+    static constexpr int masterDrop = -2;
+    int deviceDropTrack = -1;                   ///< riga su cui sta per cadere un device, o masterDrop
+    bool isOnMaster (juce::Point<int> p) const  { return masterRow().contains (p); }
     void selectClip (tracktion::Clip*);
     void fitToContent();
 
@@ -187,7 +195,17 @@ private:
     juce::Rectangle<int> lanesArea() const;
     int xForBeat (double beat) const;
     double beatForX (int x) const;
-    tracktion::AudioTrack* trackAtY (int y) const;
+    /** Tracce e gruppi, dall'alto in basso; quelle di un gruppo chiuso non ci sono. */
+    std::vector<tracktion::Track*> getRows() const;
+    juce::Array<tracktion::AudioTrack*> visibleTracks() const;
+    int rowOf (const tracktion::Track*) const;       ///< -1 se non si vede
+    tracktion::Track* rowAtY (int y) const;
+    tracktion::AudioTrack* trackAtY (int y) const;   ///< nullptr anche su un gruppo
+    tracktion::AudioTrack* selectedTrack() const;
+    void toggleGroup (tracktion::FolderTrack&);
+    void drawBands (juce::Graphics&);
+    void drawGroupLane (juce::Graphics&, tracktion::FolderTrack&, juce::Rectangle<int> lane);
+    groupui::Actions groupActions();
     int laneTop (int index) const;
     juce::Rectangle<int> clipRect (tracktion::Clip&) const;
     tracktion::Clip* clipAt (juce::Point<int>) const;
@@ -196,8 +214,8 @@ private:
     tracktion::SmartThumbnail* getThumbnail (tracktion::WaveAudioClip&);
 
     // Automazioni
-    int trackBlockHeight (const tracktion::AudioTrack&) const;
-    std::vector<AutomationLane> automationLanes (tracktion::AudioTrack&, int trackIndex) const;
+    int trackBlockHeight (const tracktion::Track&) const;
+    std::vector<AutomationLane> automationLanes (tracktion::Track&, int trackIndex) const;
     std::optional<AutomationLane> automationLaneAt (juce::Point<int>) const;
     int automationPointAt (const AutomationLane&, juce::Point<int>) const;
     int xForTime (tracktion::TimePosition) const;
@@ -206,7 +224,7 @@ private:
     float valueForY (juce::Rectangle<int> lane, int y) const;
     juce::Rectangle<int> hideButtonArea (const AutomationLane&) const;
     void drawAutomationLane (juce::Graphics&, const AutomationLane&, juce::Colour, bool selected);
-    juce::PopupMenu automationMenu (tracktion::AudioTrack&);
+    juce::PopupMenu automationMenu (tracktion::Track&);
     void showLaneMenu (const AutomationLane&, int pointIndex);
 
     tracktion::Edit* edit = nullptr;
@@ -218,20 +236,20 @@ private:
     /** Le parti di un'intestazione: nome in alto, controlli in basso. */
     struct HeaderParts
     {
-        juce::Rectangle<int> all, tile, name, automation, mute, solo, arm, volume, meter, db;
+        juce::Rectangle<int> all, fold, tile, name, automation, mute, solo, arm, volume, meter, db;
     };
 
     HeaderParts headerParts (int laneIndex) const;
     HeaderParts masterParts() const;
     juce::Rectangle<int> masterRow() const;
-    void drawHeader (juce::Graphics&, tracktion::AudioTrack&, int laneIndex, bool selected);
+    void drawHeader (juce::Graphics&, tracktion::Track&, int laneIndex, bool selected);
     void drawMaster (juce::Graphics&);
     void drawVolume (juce::Graphics&, const HeaderParts&, tracktion::VolumeAndPanPlugin*, juce::Colour);
     void setVolumeFromMouse (int x);
-    void renameTrack (tracktion::AudioTrack&);
+    void renameTrack (tracktion::Track&);
     tracktion::VolumeAndPanPlugin::Ptr dragVolume;
     juce::Rectangle<int> dragVolumeArea;
-    void showHeaderMenu (tracktion::AudioTrack&);
+    void showHeaderMenu (tracktion::Track&);
 
     recording::Recorder* recorder = nullptr;
     std::unique_ptr<anim::PlayheadOverlay> playhead;

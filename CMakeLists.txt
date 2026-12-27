@@ -360,6 +360,7 @@ target_sources (Sonora PRIVATE
     src/app/PluginBrowserComponent.cpp
     src/app/PluginBrowserComponent.h
     src/app/SidePeek.h
+    src/app/GroupUI.h
     src/app/PluginWindow.cpp
     src/app/PluginWindow.h
     src/app/SessionView.cpp

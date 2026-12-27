@@ -84,6 +84,7 @@ namespace icons
     Icon session();                     ///< griglia di clip
     Icon arrangement();                 ///< clip sfalsate sulla linea del tempo
     Icon guitar();
+    Icon layers();                      ///< fogli uno sull'altro: un gruppo di tracce
 
     // Menu laterale: sezioni e categorie
     Icon star();

@@ -6,6 +6,7 @@
 
 #include "MainComponent.h"
 #include "session/GuitarRig.h"
+#include "session/Chain.h"
 #include "session/Session.h"
 
 namespace te = tracktion;
@@ -84,13 +85,13 @@ void MainComponent::setUpMidiMapping()
     });
     parameter ("trackVolume", "Volume della traccia scelta", [this]() -> te::AutomatableParameter::Ptr
     {
-        auto t = sessionView.getSelectedTrack();
-        auto vp = t != nullptr ? t->getVolumePlugin() : nullptr;
+        auto t = sessionView.getSelection();
+        auto vp = t != nullptr ? chain::getFader (*t) : nullptr;
         return vp != nullptr ? vp->volParam : nullptr;
     });
     onOff ("trackMute", "Muto della traccia scelta",
-           [this] { auto t = sessionView.getSelectedTrack(); return t != nullptr && t->isMuted (false); },
-           [this] (bool on) { if (auto t = sessionView.getSelectedTrack()) t->setMute (on); });
+           [this] { auto t = sessionView.getSelection(); return t != nullptr && t->isMuted (false); },
+           [this] (bool on) { if (auto t = sessionView.getSelection()) t->setMute (on); });
     onOff ("trackArm", "Arma la traccia scelta",
            [this] { auto t = sessionView.getSelectedTrack(); return t != nullptr && recording::isExplicitlyArmed (*t); },
            [this] (bool on) { if (auto t = sessionView.getSelectedTrack(); t != nullptr && recorder != nullptr) recorder->setArmed (*t, on); });

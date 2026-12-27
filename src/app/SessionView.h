@@ -8,6 +8,8 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 
+#include "GroupUI.h"
+
 namespace sonora::recording { class Recorder; }
 
 namespace sonora
@@ -40,11 +42,28 @@ public:
     /** Registrazione negli slot e armamento delle tracce (puo' essere nullptr). */
     void setRecorder (recording::Recorder*);
 
+    /** Quello che si e' scelto: una traccia, un gruppo o il Master. */
+    tracktion::Track* getSelection() const;
+
+    /** La traccia scelta; nullptr quando e' scelto un gruppo o il Master. */
     tracktion::AudioTrack* getSelectedTrack() const;
-    void selectTrack (tracktion::AudioTrack*);
+    void selectTrack (tracktion::Track*);
+
+    /** Clic su un'intestazione, qui o nell'arrangement: Ctrl ne aggiunge una, Maiusc tutte quelle in mezzo. */
+    void clickTrack (tracktion::Track&, const juce::ModifierKeys&);
+    bool isChosen (const tracktion::Track&) const;
+
+    /** Le tracce scelte insieme, nell'ordine del progetto. */
+    std::vector<tracktion::AudioTrack*> getChosenTracks() const;
+
+    /** Mette in un gruppo le tracce scelte. False se non ne sono scelte almeno due. */
+    bool groupChosenTracks();
+
+    /** Separa il gruppo scelto. False se non e' scelto un gruppo. */
+    bool ungroupSelection();
 
     /** Seleziona lo slot (e la sua clip) della traccia alla scena data. */
-    void selectSlot (tracktion::AudioTrack*, int sceneIndex);
+    void selectSlot (tracktion::Track*, int sceneIndex);
 
     /** Come premere il pulsante dello slot: lancia la clip, registra o ferma la traccia. */
     void triggerSlot (tracktion::AudioTrack&, int sceneIndex);
@@ -53,7 +72,7 @@ public:
     void launchSelectedScene (int direction);
 
     /** Chiamata quando cambia la traccia selezionata. */
-    std::function<void (tracktion::AudioTrack*)> onTrackSelected;
+    std::function<void (tracktion::Track*)> onTrackSelected;
 
     /** Chiamata quando si seleziona uno slot (clip nullptr se e' vuoto). */
     std::function<void (tracktion::Clip*)> onClipSelected;
@@ -68,7 +87,9 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
 
 private:
+    class Slot;
     class SlotComponent;
+    class GroupSlot;
     class TrackColumn;
     class SceneColumn;
     class Content;
@@ -84,7 +105,12 @@ private:
 
     tracktion::Edit* edit = nullptr;
     recording::Recorder* recorder = nullptr;
+    void setSelection (tracktion::Track*);
+    groupui::Actions groupActions();
+    void toggleGroup (tracktion::FolderTrack&);
+
     tracktion::EditItemID selectedTrackID;
+    std::vector<tracktion::EditItemID> chosen;      ///< selectedTrackID compreso
     int selectedScene = 0;
     juce::String gridSignature;
 

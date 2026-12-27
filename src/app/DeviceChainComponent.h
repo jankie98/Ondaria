@@ -38,7 +38,10 @@ public:
     DeviceChainComponent();
     ~DeviceChainComponent() override;
 
-    void setTrack (tracktion::AudioTrack*);
+    void setTrack (tracktion::Track*);
+
+    /** C'e' un device o un rack scelto: Ctrl+G parla di loro e non delle tracce. */
+    bool hasSelection() const       { return ! selection.isEmpty() || targetRack != nullptr; }
 
     /** Se e' scelta una catena di un rack, ci mette il device e restituisce true
         (va chiamata dentro una transazione dell'undo). */
@@ -117,7 +120,7 @@ private:
     void clearTarget();
     tracktion::Plugin* targetRackInstance() const;
 
-    tracktion::AudioTrack::Ptr track;
+    tracktion::Track::Ptr track;
     std::vector<Item> items;
     juce::String shownSignature;
     juce::Array<tracktion::EditItemID> selection;

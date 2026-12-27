@@ -35,17 +35,23 @@ struct DeviceDrag final : public juce::ReferenceCountedObject
                                        && description.fileOrIdentifier == PluginBrowserComponent::rackType;
     }
 
+    bool isInstrument() const       { return plugin != nullptr ? plugin->isSynth() : description.isInstrument; }
+
     juce::String getName() const    { return plugin != nullptr ? names::of (*plugin) : description.name; }
 
     /** Mette il device nel punto indicato, con una sola voce di annulla (aperta da qui se
         openTransaction). Il testo per la barra di stato dice com'e' andata. */
-    juce::String dropOn (tracktion::AudioTrack& track, const chain::Place& place, bool openTransaction = true) const
+    juce::String dropOn (tracktion::Track& track, const chain::Place& place, bool openTransaction = true) const
     {
         if (freeze::isFrozen (track))
             return freezeui::frozenNotice (track);
 
         if (place.rack != nullptr && isRack())
             return "Un rack non entra in un altro rack";
+
+        // Uno strumento suona le note di una traccia: su un gruppo o sul Master resterebbe muto
+        if (isInstrument() && dynamic_cast<tracktion::AudioTrack*> (&track) == nullptr)
+            return getName() + " suona le note di una traccia: qui vanno solo gli effetti";
 
         auto& edit = track.edit;
         const auto name = getName();
@@ -55,7 +61,7 @@ struct DeviceDrag final : public juce::ReferenceCountedObject
             if (&plugin->edit != &edit)
                 return {};
 
-            if (auto from = dynamic_cast<tracktion::AudioTrack*> (plugin->getOwnerTrack()); from != nullptr && freeze::isFrozen (*from))
+            if (auto from = plugin->getOwnerTrack(); from != nullptr && freeze::isFrozen (*from))
                 return freezeui::frozenNotice (*from);
 
             if (openTransaction)
@@ -93,10 +99,9 @@ struct DeviceDrag final : public juce::ReferenceCountedObject
     }
 
     /** Rilasciato su una traccia intera: gli strumenti in testa, gli effetti in fondo. */
-    juce::String dropOn (tracktion::AudioTrack& track, bool openTransaction = true) const
+    juce::String dropOn (tracktion::Track& track, bool openTransaction = true) const
     {
-        const bool instrument = plugin != nullptr ? plugin->isSynth() : description.isInstrument;
-        return dropOn (track, chain::Place { nullptr, 0, instrument ? 0 : -1 }, openTransaction);
+        return dropOn (track, chain::Place { nullptr, 0, isInstrument() ? 0 : -1 }, openTransaction);
     }
 
     juce::PluginDescription description;

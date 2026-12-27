@@ -192,6 +192,14 @@ namespace icons
         return { p, false };
     }
 
+    Icon layers()
+    {
+        juce::Path p;
+        p.startNewSubPath (0.5f, 0.12f); p.lineTo (0.92f, 0.36f); p.lineTo (0.5f, 0.60f); p.lineTo (0.08f, 0.36f); p.closeSubPath();
+        p.startNewSubPath (0.08f, 0.62f); p.lineTo (0.5f, 0.86f); p.lineTo (0.92f, 0.62f);
+        return { p, false };
+    }
+
     Icon chevronUp()
     {
         juce::Path p;
