@@ -21,6 +21,18 @@ l’errore va a Ondaria, che tiene aperto il progetto. Lo stop ordinario continu
 a mostrare l’avviso di Tracktion. Il test in `RecordingTests.cpp` usa una presa
 audio più corta del minimo accettato per generare un errore reale.
 
+## tracktion-session-seconds.patch
+
+Nella Session una clip senza sincronizzazione di tempo o intonazione viene letta
+in secondi. Passandole solo intervalli in battiti il lettore trovava una durata
+nulla. Ora il nodo riceve durata, offset e loop in secondi. Per le clip in loop
+l’intervallo di ascolto si estende oltre il primo giro. Per quelle a riproduzione
+singola termina alla fine della clip. Il punto di lancio fornito dallo slot viene
+convertito in secondi per partire dal punto giusto anche a trasporto già avviato.
+
+Il gruppo «Audio Session» in `tests/WarpTests.cpp` misura l’uscita su tre giri
+di quattro battute dopo un cambio di tempo, con Warp spento e acceso.
+
 ## tracktion-timestretch-allineamento.patch
 
 Le clip con lo stretch (warp) non cadevano sul beat quando la velocità era diversa da 1.

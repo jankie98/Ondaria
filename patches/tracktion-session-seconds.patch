@@ -1,0 +1,65 @@
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+--- a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+@@ -522,7 +522,7 @@
+         auto warpMap = getWarpMap (clip);
+         std::optional<tempo::Sequence::Position> editTempoPosition (speedFadeDesc.isEmpty() ? std::optional<tempo::Sequence::Position>() : createPosition (clip.edit.tempoSequence));
+
+-        if (clip.getAutoTempo() || clip.getAutoPitch() || role == ClipRole::launcher)
++        if (clip.getAutoTempo() || clip.getAutoPitch())
+         {
+             assert (clipTimeRangeToUse.isBeats());
+             std::vector<tempo::TempoChange> tempos;
+@@ -613,7 +613,6 @@
+         }
+         else
+         {
+-            assert (role != ClipRole::launcher);
+             assert (! clipTimeRangeToUse.isBeats());
+             node = makeNode<WaveNodeRealTime> (playFile,
+                                                toTime (clipTimeRangeToUse, clip.edit.tempoSequence),
+@@ -666,10 +665,18 @@
+         return createNodeForAudioClip (clip, clip.itemID, clip.getEditTimeRange(), includeARA, params, role);
+     }
+
+-    if (clip.getAutoTempo() || clip.getAutoPitch() || role == ClipRole::launcher)
++    if (clip.getAutoTempo() || clip.getAutoPitch())
+         return createNodeForAudioClip (clip, clip.itemID, clip.getEditBeatRange(), includeARA, params, role);
+
+-    assert (role == ClipRole::arranger);
++    // Without tempo or pitch sync WaveNodeRealTime reads seconds. A beat-only
++    // config would leave both its time range and its loop empty.
++    if (role == ClipRole::launcher)
++    {
++        const auto range = clip.isLooping() ? Edit::getMaximumEditTimeRange()
++                                            : TimeRange (0_tp, clip.getPosition().getLength());
++        return createNodeForAudioClip (clip, clip.itemID, range, includeARA, params, role);
++    }
++
+     return createNodeForAudioClip (clip, clip.itemID, clip.getEditTimeRange(), includeARA, params, role);
+ }
+
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+--- a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+@@ -2353,13 +2353,19 @@
+ void WaveNodeRealTime::processSection (ProcessContext& pc)
+ {
+     const auto sectionEditBeats = getEditBeatRange();
+-    const auto sectionEditTime = getEditTimeRange();
++    auto sectionEditTime = getEditTimeRange();
+
+     // Check that the number of channels requested matches the destination buffer num channels
+     assert (destChannels.getNumChannels() == (int) pc.buffers.audio.getNumChannels());
+
+     if (editReader == nullptr)
+         return;
++
++    // SlotControlNode supplies the launch point in beats, including transport
++    // loop wraps. Shift the origin only: the source still runs in seconds.
++    if (editReader->isTimeBased() && *dynamicOffsetBeats != 0_bd)
++        if (auto* tempo = getProcessState().getTempoSequence())
++            sectionEditTime = sectionEditTime - toDuration (tempo->toTime (toPosition (*dynamicOffsetBeats)));
+
+     if (editReader->isTimeBased()
+         && (sectionEditTime.getEnd() <= editPositionTime.getStart()
