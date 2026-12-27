@@ -5,9 +5,9 @@ index 45733ad..e2b7692 100644
 @@ -52,7 +52,7 @@ private:
          uint32_t lastUpdateMs = 0;
      };
- 
+
 -    std::atomic<State> state;
 +    std::atomic<State> state { State { std::nullopt, 0 } };
  };
- 
+
  //==============================================================================

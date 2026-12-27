@@ -5,15 +5,15 @@ index 879e3a6..ae97ce3 100644
 @@ -248,6 +248,7 @@ struct TransportControl::TransportState : private juce::ValueTree::Listener
      juce::CachedValue<TimePosition> videoPosition;
      juce::CachedValue<int> reallocationInhibitors, playbackContextAllocation, nudgeLeftCount, nudgeRightCount;
- 
+
 +    juce::Result* pendingStopResult = nullptr;
      juce::ValueTree state, transientState { IDs::TRANSPORT };
      TransportControl& transport;
- 
+
 @@ -925,6 +926,19 @@ void TransportControl::stopRecording (bool discardRecordings)
      transportState->recording = false;
  }
- 
+
 +juce::Result TransportControl::finishRecordingWithResult()
 +{
 +    TRACKTION_ASSERT_MESSAGE_THREAD
@@ -31,7 +31,7 @@ index 879e3a6..ae97ce3 100644
  {
      if (static_cast<int> (engine.getPropertyStorage().getProperty (SettingID::retrospectiveRecord, 30)) == 0)
 @@ -1639,9 +1653,16 @@ std::optional<SyncPoint> TransportControl::performStopRecording()
- 
+
          const bool discardRecordings = transportState->discardRecordings;
          const auto syncPoint = playbackContext->getSyncPoint();
 -        assert (syncPoint);
@@ -47,7 +47,7 @@ index 879e3a6..ae97ce3 100644
 +            *result = stopped ? juce::Result::ok() : juce::Result::fail (stopped.error());
 +        else if (! stopped)
 +            engine.getUIBehaviour().showWarningAlert (TRANS("Recording"), stopped.error());
- 
+
          sendChangeMessage();
          listeners.call (&TransportControl::Listener::recordingStopped, *syncPoint, discardRecordings);
 diff --git a/modules/tracktion_engine/playback/tracktion_TransportControl.h b/modules/tracktion_engine/playback/tracktion_TransportControl.h
@@ -57,7 +57,7 @@ index 40ebde6..b63da02 100644
 @@ -106,6 +106,10 @@ public:
      /** Stops recording without stopping playback. */
      void stopRecording (bool discardRecordings = false);
- 
+
 +    /** Finalises recording synchronously without stopping playback.
 +        The caller handles any error instead of showing the default warning. */
 +    juce::Result finishRecordingWithResult();
