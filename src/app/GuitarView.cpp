@@ -1703,6 +1703,8 @@ GuitarView::GuitarView (te::Engine& e)
     compareBar.onChooseSounds = [this] { soundPicker.show(); };
     soundPicker.onChosen = [this] (const std::vector<guitar::Sound>& s) { compareBar.playThrough (s); };
 
+    browser.onOpenChanged = [this] (bool open) { if (onBrowserCollapsed) onBrowserCollapsed (! open); };
+    browser.onPeek = [this] { sidePeek.peek(); };
     browser.onSoundChosen = [this] (const guitar::Sound& s) { chooseSound (s); };
     browser.onSoundMenu = [this] (const guitar::Sound& s, juce::Point<int> p) { showSoundMenu (s, p); };
     browser.onAddModule = [this] (const juce::String& type) { addModule (type); };
@@ -1761,6 +1763,7 @@ GuitarView::GuitarView (te::Engine& e)
         addAndMakeVisible (c);
 
     addChildComponent (toneList);
+    browser.toFront (false);
     addChildComponent (setup);
     addChildComponent (toneWelcome);
     addChildComponent (looperOptions);
@@ -2463,7 +2466,7 @@ void GuitarView::showPedalMenu (juce::Component& target)
         m.addItem (pedal.name, [this, type = juce::String (pedal.type)] { addModule (type); });
 
     m.addSeparator();
-    m.addItem ("Pedali NAM...", [this] { browser.showPedals(); });
+    m.addItem ("Pedali NAM...", [this] { sidePeek.peek(); browser.showPedals(); });
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target).withDeletionCheck (*this));
 }
 
@@ -2710,10 +2713,13 @@ void GuitarView::resized()
 {
     auto r = getLocalBounds();
     setup.setBounds (r);
-    toneWelcome.setBounds (r.withTrimmedLeft (metrics::browserWidth));
     looperOptions.setBounds (r);
     soundPicker.setBounds (r);
-    browser.setBounds (r.removeFromLeft (metrics::browserWidth));
+
+    // Aperto al passaggio del mouse sta sopra al resto, che non si sposta
+    const auto column = r.removeFromLeft (sidePeek.isCollapsed() ? SidePeek::stripWidth : metrics::browserWidth);
+    browser.setBounds (sidePeek.getState() == SidePanel::strip ? column : column.withWidth (metrics::browserWidth));
+    toneWelcome.setBounds (r);
 
     r.reduce (13, 11);
     auto header = r.removeFromTop (headerHeight);

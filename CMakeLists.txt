@@ -178,6 +178,8 @@ set (SONORA_SESSION_SOURCES
     src/session/Racks.h
     src/session/Sampler.cpp
     src/session/Sampler.h
+    src/session/Groups.cpp
+    src/session/Groups.h
     src/session/Sidechain.cpp
     src/session/Sidechain.h
     src/session/Warp.cpp
@@ -357,6 +359,8 @@ target_sources (Sonora PRIVATE
     src/app/ParameterControl.h
     src/app/PluginBrowserComponent.cpp
     src/app/PluginBrowserComponent.h
+    src/app/SidePeek.h
+    src/app/GroupUI.h
     src/app/PluginWindow.cpp
     src/app/PluginWindow.h
     src/app/SessionView.cpp

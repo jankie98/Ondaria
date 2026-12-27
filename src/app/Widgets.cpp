@@ -192,6 +192,14 @@ namespace icons
         return { p, false };
     }
 
+    Icon layers()
+    {
+        juce::Path p;
+        p.startNewSubPath (0.5f, 0.12f); p.lineTo (0.92f, 0.36f); p.lineTo (0.5f, 0.60f); p.lineTo (0.08f, 0.36f); p.closeSubPath();
+        p.startNewSubPath (0.08f, 0.62f); p.lineTo (0.5f, 0.86f); p.lineTo (0.92f, 0.62f);
+        return { p, false };
+    }
+
     Icon chevronUp()
     {
         juce::Path p;
@@ -558,38 +566,6 @@ void icons::draw (juce::Graphics& g, const Icon& icon, juce::Rectangle<float> ar
         g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
-void drawLogo (juce::Graphics& g, juce::Rectangle<float> area)
-{
-    // Coordinate dell'icona, su un quadrato di 512. La piastrella segue il tema, e con lei l'onda:
-    // chiara sul nero, piu' carica sul bianco
-    const bool light = theme::current() == theme::Kind::light;
-    const auto place = juce::AffineTransform::scale (area.getWidth() / 512.0f, area.getHeight() / 512.0f)
-                                             .translated (area.getX(), area.getY());
-    const float scale = area.getWidth() / 512.0f;
-    // Piccolo com'e' nella barra, il tratto dell'icona sarebbe troppo sottile
-    const float weight = area.getWidth() < 48.0f ? 1.3f : 1.0f;
-
-    g.setGradientFill ({ juce::Colour (light ? 0xfffafafb : 0xff25262b), area.getTopLeft(), juce::Colour (light ? 0xffe4e5e7 : 0xff131417), area.getBottomRight(), false });
-    g.fillRoundedRectangle (area, 112.0f * scale);
-
-    g.setColour (juce::Colour (light ? 0xff3557d6 : 0xff7c9cff).withAlpha (0.18f * weight));
-    g.drawEllipse (juce::Rectangle<float> (106.0f, 106.0f, 300.0f, 300.0f).transformedBy (place), 10.0f * scale * weight);
-
-    juce::Path wave;
-    wave.startNewSubPath (96.0f, 256.0f);
-    wave.cubicTo (136.0f, 256.0f, 146.0f, 156.0f, 186.0f, 156.0f);
-    wave.cubicTo (226.0f, 156.0f, 236.0f, 356.0f, 276.0f, 356.0f);
-    wave.cubicTo (316.0f, 356.0f, 326.0f, 196.0f, 356.0f, 196.0f);
-    wave.cubicTo (386.0f, 196.0f, 396.0f, 256.0f, 416.0f, 256.0f);
-    wave.applyTransform (place);
-
-    auto gradient = juce::ColourGradient::horizontal (juce::Colour (light ? 0xff0c9c8a : 0xff5ee6d0), area.getX() + 96.0f * scale,
-                                                      juce::Colour (light ? 0xff8a45d6 : 0xffc08cff), area.getX() + 416.0f * scale);
-    gradient.addColour (0.5, juce::Colour (light ? 0xff3557d6 : 0xff7c9cff));
-    g.setGradientFill (gradient);
-    g.strokePath (wave, juce::PathStrokeType (34.0f * scale * weight, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-}
-
 //==============================================================================
 ResizeHandle::ResizeHandle (Edge e) : edge (e)
 {
@@ -655,6 +631,12 @@ IconButton::IconButton (const juce::String& name, Icon i)
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
 
+/** Il fondo di un pulsante acceso: una tinta del suo colore. */
+static juce::Colour litTint (juce::Colour active)
+{
+    return colours::background.interpolatedWith (theme::fill (active), 0.24f);
+}
+
 void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     const auto r = getLocalBounds().toFloat();
@@ -668,7 +650,7 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
         // Acceso prende una tinta del suo colore, spento e' grigio, disabilitato e' solo un contorno
         if (isEnabled())
         {
-            surface::raised (g, r, radius, highlighted, down, on ? colours::background.interpolatedWith (theme::fill (active), 0.24f) : juce::Colour());
+            surface::raised (g, r, radius, highlighted, down, on ? litTint (active) : juce::Colour());
         }
         else
         {
@@ -678,7 +660,7 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     }
     else if ((highlighted || down || on) && isEnabled())
     {
-        g.setColour (on ? colours::background.interpolatedWith (theme::fill (active), 0.24f) : down ? colours::hover.brighter (0.08f) : colours::hover);
+        g.setColour (on ? litTint (active) : down ? colours::hover.brighter (0.08f) : colours::hover);
         g.fillRoundedRectangle (r, radius);
     }
 
@@ -704,7 +686,8 @@ FlatButton::FlatButton (const juce::String& buttonText, float initialFontSize)
 void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     auto r = getLocalBounds().toFloat();
-    const auto bg = getToggleState() ? theme::follow (onBackground) : theme::follow (baseColour);
+    const bool tinted = getToggleState() && ! onTint.isTransparent();
+    const auto bg = tinted ? litTint (theme::follow (onTint)) : theme::follow (getToggleState() ? onBackground : baseColour);
 
     // I grigi sono materiale, i colori dicono uno stato: acceso, in registrazione...
     if (! bg.isTransparent())
@@ -727,7 +710,7 @@ void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     }
 
     // Il testo scuro sta bene sui colori chiari del tema scuro; altrove diventa bianco
-    const auto active = onText == colours::ink ? theme::textOn (bg) : theme::follow (onText);
+    const auto active = tinted ? theme::readable (theme::follow (onTint)) : onText == colours::ink ? theme::textOn (bg) : theme::follow (onText);
     const bool coloured = ! bg.isTransparent() && ! theme::isNeutral (bg);
     const auto colour = ! isEnabled() ? (coloured ? theme::textOn (bg) : colours::textDim).withMultipliedAlpha (0.6f)
                       : getToggleState() ? active : coloured ? theme::textOn (bg)
@@ -778,6 +761,16 @@ void DragNumber::setValue (double v, juce::NotificationType n)
         onChange (value);
 }
 
+juce::String DragNumber::getDisplayText() const
+{
+    if (toText != nullptr)
+        return toText (value);
+
+    // Le cifre dopo la virgola compaiono solo se contano
+    const juce::String number (value, decimals);
+    return decimals > 0 ? number.trimCharactersAtEnd ("0").trimCharactersAtEnd (".") : number;
+}
+
 void DragNumber::paint (juce::Graphics& g)
 {
     if (! onDisplay)
@@ -791,9 +784,7 @@ void DragNumber::paint (juce::Graphics& g)
 
     if (onDisplay)
     {
-        // Le cifre dopo la virgola compaiono solo se contano
-        if (decimals > 0)
-            number = number.trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
+        number = getDisplayText();
 
         if (isMouseOverOrDragging())
         {
@@ -801,9 +792,8 @@ void DragNumber::paint (juce::Graphics& g)
             g.fillRoundedRectangle (getLocalBounds().toFloat(), 4.0f);
         }
 
-        const float width = (float) getWidth();
-        dots::text (g, number, getLocalBounds().toFloat(), dots::textWidth (number, 3.0f) <= width ? 2.6f : 2.0f,
-                    colours::displayWarm, juce::Justification::centredRight);
+        dots::text (g, number, getLocalBounds().toFloat(), displayPitch,
+                    colours::displayWarm, juce::Justification::centredRight, juce::Colour());
         return;
     }
 

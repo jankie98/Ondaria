@@ -5,6 +5,7 @@
 */
 
 #include "MidiMap.h"
+#include "Groups.h"
 
 #include "Chain.h"
 #include "GuitarRig.h"
@@ -282,11 +283,11 @@ namespace targets
         return (module.isNotEmpty() ? module : "param/" + plugin->itemID.toString()) + "/" + p.paramID;
     }
 
-    juce::String send (te::AudioTrack& t, int bus)      { return "send/" + t.itemID.toString() + "/" + juce::String (bus); }
-    juce::String mute (te::AudioTrack& t)               { return "mute/" + t.itemID.toString(); }
-    juce::String solo (te::AudioTrack& t)               { return "solo/" + t.itemID.toString(); }
+    juce::String send (te::Track& t, int bus)      { return "send/" + t.itemID.toString() + "/" + juce::String (bus); }
+    juce::String mute (te::Track& t)               { return "mute/" + t.itemID.toString(); }
+    juce::String solo (te::Track& t)               { return "solo/" + t.itemID.toString(); }
     juce::String arm (te::AudioTrack& t)                { return "arm/" + t.itemID.toString(); }
-    juce::String stop (te::AudioTrack& t)               { return "stop/" + t.itemID.toString(); }
+    juce::String stop (te::Track& t)               { return "stop/" + t.itemID.toString(); }
 
     juce::String power (te::Plugin& p)
     {
@@ -294,7 +295,7 @@ namespace targets
         return module.isNotEmpty() ? module + "/#power" : "power/" + p.itemID.toString();
     }
 
-    juce::String slot (te::AudioTrack& t, int scene)    { return "slot/" + t.itemID.toString() + "/" + juce::String (scene); }
+    juce::String slot (te::Track& t, int scene)    { return "slot/" + t.itemID.toString() + "/" + juce::String (scene); }
     juce::String scene (int index)                      { return "scene/" + juce::String (index); }
 
     bool isGlobal (const juce::String& target)          { return target.startsWith ("cmd/") || target.startsWith ("guitar/"); }
@@ -530,9 +531,9 @@ std::optional<Target> Router::find (const juce::String& id) const
         return findInPlugin (plugin, kind == "power" ? juce::String() : detail);
     }
 
-    te::AudioTrack::Ptr track = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, itemID));
+    te::Track::Ptr track = te::findTrackForID (*edit, itemID);
 
-    if (track == nullptr)
+    if (track == nullptr || ! (track->isAudioTrack() || track->isFolderTrack()))
         return {};
 
     if (kind == "send")
@@ -582,38 +583,59 @@ std::optional<Target> Router::find (const juce::String& id) const
         return t;
     }
 
-    if (kind == "arm" && onArm != nullptr && isArmed != nullptr && ! session::getReturnBus (*track))
+    if (te::FolderTrack::Ptr group = dynamic_cast<te::FolderTrack*> (track.get()))
+    {
+        if (kind == "stop")
+        {
+            t.name = join (group->getName(), "Ferma le clip");
+            t.fire = [group] { groups::stop (*group); };
+            return t;
+        }
+
+        if (const int index = detail.getIntValue(); kind == "slot" && index < edit->getSceneList().getNumScenes())
+        {
+            t.name = join (group->getName(), "Scena " + juce::String (index + 1));
+            t.fire = [group, index] { groups::launchScene (*group, index); };
+            return t;
+        }
+
+        return {};
+    }
+
+    te::AudioTrack::Ptr audioTrack = dynamic_cast<te::AudioTrack*> (track.get());
+
+    if (kind == "arm" && onArm != nullptr && isArmed != nullptr && ! session::getReturnBus (*audioTrack))
     {
         t.kind = Kind::onOff;
         t.name = join (track->getName(), "Arma");
-        t.isOn = [this, track] { return isArmed (*track); };
-        t.setOn = [this, track] (bool on) { onArm (*track, on); };
+        t.isOn = [this, audioTrack] { return isArmed (*audioTrack); };
+        t.setOn = [this, audioTrack] (bool on) { onArm (*audioTrack, on); };
         return t;
     }
 
     if (kind == "stop")
     {
         t.name = join (track->getName(), "Ferma le clip");
-        t.fire = [track] { session::stopTrack (*track); };
+        t.fire = [audioTrack] { session::stopTrack (*audioTrack); };
         return t;
     }
 
     if (kind == "slot")
     {
         const int index = detail.getIntValue();
-        auto slot = session::getSlot (*track, index);
+        auto slot = session::getSlot (*audioTrack, index);
 
         if (slot == nullptr)
             return {};
 
         auto clip = slot->getClip();
         t.name = join (track->getName(), clip != nullptr ? clip->getName() : "Slot " + juce::String (index + 1));
-        t.fire = [this, track, index]
+        t.fire = [this, audioTrack, index]
         {
             if (onSlot != nullptr)
-                return onSlot (*track, index);
+                return onSlot (*audioTrack, index);
 
-            if (auto s = session::getSlot (*track, index); s != nullptr && s->getClip() != nullptr)
+            if (auto s = session::getSlot (*audioTrack, index); s != nullptr && s->getClip() != nullptr)
                 session::launchClip (*s->getClip());
         };
         return t;

@@ -101,7 +101,7 @@ namespace
 
         if (place.rack != nullptr)
             last = racks::getChainPlugins (*place.rack, place.chain).size() - 1;
-        else if (auto t = dynamic_cast<te::AudioTrack*> (p.getOwnerTrack()))
+        else if (auto t = p.getOwnerTrack())
             last = chain::getDevices (*t).size() - 1;
 
         m.addItem ("Sposta a sinistra", place.position > 0, false, [shift] { shift (-1); });
@@ -1105,7 +1105,8 @@ DeviceChainComponent::DeviceChainComponent() : content (std::make_unique<Content
     unfreezeButton.onClick = [this]
     {
         if (track != nullptr)
-            freeze::unfreeze (*track);
+            if (auto audio = dynamic_cast<te::AudioTrack*> (track.get()))
+                freeze::unfreeze (*audio);
 
         rebuild();
     };
@@ -1119,7 +1120,7 @@ DeviceChainComponent::~DeviceChainComponent()
     items.clear();
 }
 
-void DeviceChainComponent::setTrack (te::AudioTrack* t)
+void DeviceChainComponent::setTrack (te::Track* t)
 {
     if (t != track.get())
     {

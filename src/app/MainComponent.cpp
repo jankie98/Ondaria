@@ -15,6 +15,7 @@
 #include "Theme.h"
 #include "SonoraFonts.h"
 #include "TabletPage.h"
+#include "Updater.h"
 #include "session/Arrangement.h"
 #include "session/Chain.h"
 #include "session/ProjectFile.h"
@@ -40,8 +41,11 @@ static constexpr int smallWindowHeight = 800;   // sotto, il pannello in basso p
 MainComponent::MainComponent (te::Engine& e)
     : engine (e), topBar (e), browser (e), guitarView (e)
 {
-    arrangement.getSelectedTrack = [this] { return sessionView.getSelectedTrack(); };
-    arrangement.onTrackSelected = [this] (te::AudioTrack* t) { sessionView.selectTrack (t); };
+    arrangement.getSelection = [this] { return sessionView.getSelection(); };
+    arrangement.onTrackSelected = [this] (te::Track* t) { sessionView.selectTrack (t); };
+    arrangement.onTrackClicked = [this] (te::Track& t, const juce::ModifierKeys& mods) { sessionView.clickTrack (t, mods); };
+    arrangement.isTrackChosen = [this] (const te::Track& t) { return sessionView.isChosen (t); };
+    arrangement.getChosenTracks = [this] { return sessionView.getChosenTracks(); };
     arrangement.onStatus = [this] (const juce::String& s) { status (s); };
 
     guitarView.onStatus = [this] (const juce::String& s) { status (s); };
@@ -111,14 +115,16 @@ MainComponent::MainComponent (te::Engine& e)
     browser.getEdit = [this] { return edit.get(); };
     browser.onManagePlugins = [this] { showPluginManager(); };
     browser.onProblem = [this] (const juce::String& s) { problem (s); };
+    browser.onPeek = [this] { sidePeek.peek(); };
+    guitarView.onBrowserCollapsed = [this] (bool b) { setBrowserCollapsed (b); };
     browser.onOpenChanged = [this] (bool open) { setBrowserCollapsed (! open); };
     browser.onPluginChosen = [this] (const juce::PluginDescription& d) { insertDevice (d); };
 
-    sessionView.onTrackSelected = [this] (te::AudioTrack* t)
+    sessionView.onTrackSelected = [this] (te::Track* t)
     {
         deviceChain.setTrack (t);
         if (recorder != nullptr)
-            recorder->setSelectedTrack (t);
+            recorder->setSelectedTrack (dynamic_cast<te::AudioTrack*> (t));
         repaint (0, getHeight() - getDetailHeight() - statusBarHeight, getWidth(), detailHeaderHeight);
     };
     sessionView.onStatus = [this] (const juce::String& s) { status (s); };
@@ -190,6 +196,8 @@ MainComponent::MainComponent (te::Engine& e)
     addChildComponent (audioEditor);
     addAndMakeVisible (browserHandle);
     addAndMakeVisible (detailHandle);
+    browser.toFront (false);        // chiusa, si apre sopra alle viste
+    browserHandle.toFront (false);
     audioEditor.onStatus = [this] (const juce::String& m) { status (m); };
     deviceChain.onStatus = [this] (const juce::String& m) { status (m); };
     setDetail (Detail::devices);
@@ -661,9 +669,9 @@ void MainComponent::paint (juce::Graphics& g)
 
         auto header = detailRect.removeFromTop (detailHeaderHeight).reduced (14, 0);
 
-        if (auto t = sessionView.getSelectedTrack())
+        if (auto t = sessionView.getSelection())
         {
-            g.setColour (t->getColour());
+            g.setColour (trackui::colourOf (*t));
             g.fillRoundedRectangle (header.removeFromLeft (10).withSizeKeepingCentre (10, 10).toFloat(), 3.0f);
             header.removeFromLeft (10);
             g.setColour (colours::text);
@@ -696,7 +704,10 @@ void MainComponent::resized()
     r = placeSideColumn (r);
     midiMapOverlay.setBounds (getLocalBounds());
     guitarView.setBounds (r);
-    browser.setBounds (r.removeFromLeft (browserWidth()));
+
+    // Aperta al passaggio del mouse sta sopra alle viste, che non si spostano
+    const auto side = r.removeFromLeft (browserWidth());
+    browser.setBounds (sidePeek.getState() == SidePanel::peeking && ! side.isEmpty() ? side.withWidth (openBrowserWidth()) : side);
 
     auto detailArea = r.removeFromBottom (getDetailHeight());
     const auto detailTop = detailArea.getY();
@@ -769,8 +780,13 @@ int MainComponent::browserWidth() const
         return 0;
 
     if (browserCollapsed)
-        return PluginBrowserComponent::collapsedWidth;
+        return SidePeek::stripWidth;
 
+    return openBrowserWidth();
+}
+
+int MainComponent::openBrowserWidth() const
+{
     // La larghezza scelta resta quella: se la finestra e' piccola si stringe solo per ora
     const int most = juce::jlimit (minBrowserWidth, maxBrowserWidth, getWidth() - minViewWidth);
     return juce::jlimit (minBrowserWidth, most, chosenBrowserWidth > 0 ? chosenBrowserWidth : metrics::browserWidth);
@@ -805,7 +821,8 @@ void MainComponent::loadPanelSizes()
         browserCollapsed = settings->getBoolValue ("libreriaChiusa");
     }
 
-    browser.setCollapsed (browserCollapsed);
+    sidePeek.setCollapsed (browserCollapsed);
+    guitarView.setBrowserCollapsed (browserCollapsed);
     updateCollapseButton();
 }
 
@@ -815,7 +832,8 @@ void MainComponent::setBrowserCollapsed (bool shouldCollapse)
         return;
 
     browserCollapsed = shouldCollapse;
-    browser.setCollapsed (browserCollapsed);
+    sidePeek.setCollapsed (browserCollapsed);
+    guitarView.setBrowserCollapsed (browserCollapsed);
     savePanelSizes();
     resized();
     repaint();
@@ -1092,7 +1110,7 @@ void MainComponent::focusSearch()
     if (view == TopBar::View::guitar)
         return guitarView.focusSearch();
 
-    setBrowserCollapsed (false);
+    sidePeek.peek();
     browser.focusSearch();
 }
 
@@ -1110,7 +1128,7 @@ void MainComponent::timerCallback()
     updateMidiMapping();
 
     // Nome e colore della traccia nell'intestazione del pannello, anche se cambiano altrove
-    if (auto t = edit != nullptr ? sessionView.getSelectedTrack() : nullptr)
+    if (auto t = edit != nullptr ? sessionView.getSelection() : nullptr)
         if (const auto shown = t->getName() + t->getColour().toString(); shown != detailTitleShown)
         {
             detailTitleShown = shown;
@@ -1188,9 +1206,9 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     if (is ('k'))                          { showCommandPalette(); return true; }
     if (is ('m'))                          { setMidiMapping (! midiMapPanel.isVisible()); return true; }
     if (is ('f'))                          { focusSearch(); return true; }
-    if (is ('b') && browser.isVisible())   { setBrowserCollapsed (! browserCollapsed); return true; }
-    if (is ('g') && mods.isShiftDown())   { setDetail (Detail::devices); deviceChain.ungroupSelection(); return true; }
-    if (is ('g'))                          { setDetail (Detail::devices); deviceChain.groupSelection(); return true; }
+    if (is ('b') && ! performance::enabled)   { setBrowserCollapsed (! browserCollapsed); return true; }
+    if (is ('g') && mods.isShiftDown())   { ungroupSelection(); return true; }
+    if (is ('g'))                          { groupSelection(); return true; }
 
     if (is ('t'))
     {
@@ -1329,8 +1347,20 @@ void MainComponent::showMainMenu()
     m.addItem ("Gestisci e scansiona plugin...", [this] { showPluginManager(); });
     m.addSubMenu ("Plugin in un processo separato", isolationMenu());
     m.addSeparator();
+
+    if (const auto entry = updater::find(); entry != juce::File())
+        m.addItem ("Aggiorna Ondaria", [this, entry] { startUpdate (entry); });
+
     m.addItem ("Esci", [] { juce::JUCEApplication::getInstance()->systemRequestedQuit(); });
     m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (juce::Rectangle<int> (12, 44, 1, 1))));
+}
+
+void MainComponent::startUpdate (const juce::File& entry)
+{
+    if (updater::start (entry))
+        status ("Aggiornamento avviato: quando la notifica dice che ha finito, salva e riapri Ondaria");
+    else
+        problem ("Non riesco ad avviare l'aggiornamento: prova dal menu delle applicazioni");
 }
 
 void MainComponent::showCommandPalette()
@@ -1365,12 +1395,15 @@ void MainComponent::showCommandPalette()
     });
     add ("Mostra le corsie di automazione della traccia", {}, [this]
     {
-        if (auto t = sessionView.getSelectedTrack())
+        if (auto t = sessionView.getSelection())
         {
+            if (t->isMasterTrack())
+                return status ("Il Master non ha ancora corsie di automazione");
+
             setView (TopBar::View::arrangement);
 
             if (automation::showAutomatedLanes (*t) == 0 && automation::getShownLanes (*t).isEmpty())
-                if (auto vol = t->getVolumePlugin())
+                if (auto vol = chain::getFader (*t))
                     automation::setLaneShown (*t, automation::keyFor (*vol->volParam), true);
 
             arrangement.repaint();
@@ -1394,7 +1427,7 @@ void MainComponent::showCommandPalette()
         auto t = sessionView.getSelectedTrack();
 
         if (t == nullptr)
-            return status ("Seleziona prima una traccia");
+            return status (sessionView.getSelection() == nullptr ? "Seleziona prima una traccia" : "Si congelano le tracce, non i gruppi o il Master");
 
         if (freeze::isFrozen (*t))
         {
@@ -1414,7 +1447,7 @@ void MainComponent::showCommandPalette()
         auto t = sessionView.getSelectedTrack();
 
         if (t == nullptr)
-            return status ("Seleziona prima una traccia");
+            return status (sessionView.getSelection() == nullptr ? "Seleziona prima una traccia" : "Si congelano le tracce, non i gruppi o il Master");
 
         t->edit.getUndoManager().beginNewTransaction ("Appiattisci " + t->getName());
         auto r = freeze::flatten (*t);
@@ -1457,17 +1490,22 @@ void MainComponent::showCommandPalette()
     add ("Associa MIDI: manopole e pulsanti di un controller", "Ctrl+M", [this] { setMidiMapping (true); });
     add ("Collega un tablet", {}, [this] { showTablet(); });
     add ("Manuale di Ondaria", "F1", [this] { manualPanel.show(); });
+
+    if (const auto entry = updater::find(); entry != juce::File())
+        add ("Aggiorna Ondaria", {}, [this, entry] { startUpdate (entry); });
+
     add ("Nuova sessione di riferimento acustica", {}, [this] { createReference (reference::Kind::acoustic); });
     add ("Nuova sessione di riferimento elettrica", {}, [this] { createReference (reference::Kind::electric); });
     add ("Prova di durata: 5 minuti", {}, [this] { startEnduranceTest (300.0); });
     add ("Prova di durata: un'ora", {}, [this] { startEnduranceTest (endurance::targetSeconds); });
-    if (browser.isVisible())
+    if (! performance::enabled)
         add (browserCollapsed ? "Apri la libreria" : "Chiudi la libreria", "Ctrl+B", [this] { setBrowserCollapsed (! browserCollapsed); });
 
     add ("Gestisci e scansiona plugin", {}, [this] { showPluginManager(); });
     add ("Cerca nella libreria, o tra i preset in Guitar Studio", "Ctrl+F", [this] { focusSearch(); });
-    add ("Raggruppa i device in un rack", "Ctrl+G", [this] { setDetail (Detail::devices); deviceChain.groupSelection(); });
-    add ("Separa il rack", "Ctrl+Maiusc+G", [this] { setDetail (Detail::devices); deviceChain.ungroupSelection(); });
+    add ("Raggruppa le tracce scelte, o i device in un rack", "Ctrl+G", [this] { groupSelection(); });
+    add ("Separa il gruppo o il rack", "Ctrl+Maiusc+G", [this] { ungroupSelection(); });
+    add ("Seleziona il Master", {}, [this] { sessionView.selectTrack (edit->getMasterTrack()); });
 
     for (auto& d : browser.getAllDevices())
         c.push_back ({ "Aggiungi " + d.name, d.pluginFormatName, {}, [this, d] { insertDevice (d); } });
@@ -1476,9 +1514,29 @@ void MainComponent::showCommandPalette()
 }
 
 //==============================================================================
+/** Con piu' tracce scelte le mette in un gruppo; se no, i device della catena in un rack. */
+void MainComponent::groupSelection()
+{
+    if (! deviceChain.hasSelection() && sessionView.groupChosenTracks())
+        return;
+
+    setDetail (Detail::devices);
+    deviceChain.groupSelection();
+}
+
+void MainComponent::ungroupSelection()
+{
+    if (! deviceChain.hasSelection() && sessionView.ungroupSelection())
+        return;
+
+    setDetail (Detail::devices);
+    deviceChain.ungroupSelection();
+}
+
+//==============================================================================
 void MainComponent::insertDevice (const juce::PluginDescription& desc)
 {
-    auto track = sessionView.getSelectedTrack();
+    auto track = sessionView.getSelection();
 
     if (track == nullptr || edit == nullptr)
     {
@@ -1489,6 +1547,12 @@ void MainComponent::insertDevice (const juce::PluginDescription& desc)
     if (freeze::isFrozen (*track))
     {
         status (freezeui::frozenNotice (*track));
+        return;
+    }
+
+    if (desc.isInstrument && sessionView.getSelectedTrack() == nullptr)
+    {
+        status (desc.name + " suona le note di una traccia: scegline una");
         return;
     }
 

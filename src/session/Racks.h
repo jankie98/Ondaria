@@ -40,11 +40,11 @@ namespace sonora::racks
 
     //==============================================================================
     /** Nuovo rack con una catena vuota, nella posizione index della catena della traccia. */
-    tracktion::Plugin::Ptr createRack (tracktion::AudioTrack&, int index, const juce::String& name = {});
+    tracktion::Plugin::Ptr createRack (tracktion::Track&, int index, const juce::String& name = {});
 
     /** Mette questi device della traccia in un nuovo rack con una catena, al posto del
         primo. I device restano nell'ordine che hanno sulla traccia. */
-    tracktion::Plugin::Ptr group (tracktion::AudioTrack&, const tracktion::Plugin::Array&);
+    tracktion::Plugin::Ptr group (tracktion::Track&, const tracktion::Plugin::Array&);
 
     /** Si puo' separare: il rack ha una sola catena. */
     bool canUngroup (const tracktion::Plugin& rack);

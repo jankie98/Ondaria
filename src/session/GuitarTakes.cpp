@@ -5,6 +5,7 @@
 */
 
 #include "GuitarTakes.h"
+#include "Groups.h"
 #include "dsp/Loudness.h"
 
 namespace te = tracktion;
@@ -131,6 +132,7 @@ namespace
 
             te::Track::Array only;
             only.add (&guitar);
+            const groups::ScopedUnmute groupHeard (guitar);
             const te::FreezePointPlugin::ScopedTrackSoloIsolator isolator (edit, only);
             const te::Renderer::ScopedClipSlotDisabler noSlots (edit, only);
             te::Renderer::renderToFile (title, p);

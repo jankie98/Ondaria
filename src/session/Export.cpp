@@ -6,6 +6,8 @@
 
 #include "Export.h"
 #include "Arrangement.h"
+#include "Chain.h"
+#include "Groups.h"
 
 namespace te = tracktion;
 
@@ -207,15 +209,27 @@ juce::Result planJobs (te::Edit& edit, const Settings& s, std::vector<te::Planne
 
         int index = 0;
 
-        for (auto t : te::getAudioTracks (edit))
+        // Compressori e limitatori del Master lavorano sulla somma: su una traccia sola darebbero un altro suono
+        const bool useMaster = edit.getMasterTrack() == nullptr || chain::getDevices (*edit.getMasterTrack()).isEmpty();
+
+        for (auto t : te::getAllTracks (edit))
         {
+            auto group = dynamic_cast<te::FolderTrack*> (t);
+
+            if (group == nullptr && ! t->isAudioTrack())
+                continue;
+
             ++index;
 
             // Una traccia senza clip nell'arrangement darebbe solo silenzio
-            if (t->getClips().isEmpty())
+            const auto isEmpty = [] (te::AudioTrack* a) { return a->getClips().isEmpty(); };
+            const auto tracks = group != nullptr ? groups::getTracks (*group) : std::vector<te::AudioTrack*> { dynamic_cast<te::AudioTrack*> (t) };
+
+            if (std::all_of (tracks.begin(), tracks.end(), isEmpty))
                 continue;
 
             auto spec = baseSpec (edit, s, *format);
+            spec.useMasterPlugins = useMaster;
             spec.tracks.add (t->itemID);
             spec.includeSourceTracks = true;
             spec.includeTails = s.includeTails;

@@ -10,7 +10,7 @@
 
 /**
     Il sidechain del compressore: un'altra traccia, per esempio la cassa, decide quando
-    abbassare il suono di questa.
+    abbassare il suono di questa. Il compressore puo' stare anche su un gruppo o sul Master.
 
     Le funzioni che modificano qualcosa vanno chiamate dentro una transazione dell'undo.
 */
@@ -31,11 +31,11 @@ namespace sonora::sidechain
     std::vector<tracktion::AudioTrack*> getAvailableSources (const tracktion::Plugin&);
 
     /** Prima di mettere il device su quella traccia: toglie la sorgente se li' non puo' valere. */
-    void dropIfImpossible (tracktion::Plugin&, tracktion::AudioTrack& destination);
+    void dropIfImpossible (tracktion::Plugin&, tracktion::Track& destination);
 
     /** Prima di eliminare una traccia: i compressori che la seguivano tornano alla loro. */
     void forgetTrack (tracktion::AudioTrack&);
 
     /** La traccia seguita da un compressore acceso di questa traccia, nullptr se nessuna. */
-    tracktion::AudioTrack* findActiveSource (tracktion::AudioTrack&);
+    tracktion::AudioTrack* findActiveSource (tracktion::Track&);
 }

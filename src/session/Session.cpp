@@ -9,6 +9,7 @@
 
 #include "Session.h"
 #include "Chain.h"
+#include "Groups.h"
 #include "Recording.h"
 #include "Racks.h"
 #include "Sidechain.h"
@@ -129,6 +130,12 @@ namespace
             lh->stop (launchPosition (c.edit, quantisationFor (c)));
     }
 
+    std::vector<te::AudioTrack*> allTracks (te::Edit& e)
+    {
+        const auto tracks = te::getAudioTracks (e);
+        return { tracks.begin(), tracks.end() };
+    }
+
     void startTransport (te::Edit& e)
     {
         if (! e.getTransport().isPlaying())
@@ -218,8 +225,8 @@ te::AudioTrack* addTrack (te::Edit& e)
     // I ritorni restano in fondo: la traccia nuova va dopo l'ultima normale (in cima se non ce n'e')
     te::Track* previous = nullptr;
 
-    for (auto t : te::getAudioTracks (e))
-        if (! getReturnBus (*t))
+    for (auto t : te::getTopLevelTracks (e))
+        if (auto audio = dynamic_cast<te::AudioTrack*> (t); t->isFolderTrack() || (audio != nullptr && ! getReturnBus (*audio)))
             previous = t;
 
     auto track = e.insertNewAudioTrack (te::TrackInsertPoint (nullptr, previous), nullptr);
@@ -253,7 +260,12 @@ void deleteTrack (te::AudioTrack& track)
     // Un compressore che la seguiva torna ad ascoltare la sua traccia, invece del silenzio
     sidechain::forgetTrack (track);
 
+    // Un gruppo senza piu' tracce non serve a niente
+    te::FolderTrack::Ptr group = groups::getGroupOf (track);
     e.deleteTrack (&track);
+
+    if (group != nullptr && groups::getTracks (*group).empty())
+        e.deleteTrack (group.get());
 }
 
 te::ClipSlot* getSlot (te::AudioTrack& track, int sceneIndex)
@@ -362,9 +374,14 @@ void launchClip (te::Clip& clip)
 
 void launchScene (te::Edit& e, int sceneIndex)
 {
+    launchScene (e, allTracks (e), sceneIndex);
+}
+
+void launchScene (te::Edit& e, const std::vector<te::AudioTrack*>& tracks, int sceneIndex)
+{
     startTransportIfStopped (e);
 
-    for (auto at : te::getAudioTracks (e))
+    for (auto at : tracks)
     {
         auto slots = at->getClipSlotList().getClipSlots();
         auto target = slots[sceneIndex] != nullptr ? slots[sceneIndex]->getClip() : nullptr;
@@ -453,12 +470,17 @@ std::optional<double> getBeatsToLaunch (te::Clip& clip)
 
 SceneState getSceneState (te::Edit& e, int sceneIndex)
 {
+    return getSceneState (e, allTracks (e), sceneIndex);
+}
+
+SceneState getSceneState (te::Edit& e, const std::vector<te::AudioTrack*>& tracks, int sceneIndex)
+{
     SceneState result;
     int numClips = 0, numPlaying = 0, numQueued = 0;
     double longest = 0.0;
     te::Clip* leader = nullptr;
 
-    for (auto t : te::getAudioTracks (e))
+    for (auto t : tracks)
     {
         auto slot = getSlot (*t, sceneIndex);
         auto clip = slot != nullptr ? slot->getClip() : nullptr;

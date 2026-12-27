@@ -65,6 +65,9 @@ void launchClip (tracktion::Clip&);
 /** Lancia tutte le clip di una scena. Le tracce con lo slot vuoto continuano a suonare. */
 void launchScene (tracktion::Edit&, int sceneIndex);
 
+/** Lo stesso, solo per queste tracce. */
+void launchScene (tracktion::Edit&, const std::vector<tracktion::AudioTrack*>&, int sceneIndex);
+
 /** Ferma le clip di una traccia. */
 void stopTrack (tracktion::AudioTrack&);
 
@@ -99,6 +102,7 @@ struct SceneState
 };
 
 SceneState getSceneState (tracktion::Edit&, int sceneIndex);
+SceneState getSceneState (tracktion::Edit&, const std::vector<tracktion::AudioTrack*>&, int sceneIndex);
 
 /** Il prossimo punto di quantizzazione del lancio, sia come beat monotono (per le
     clip) sia come tempo del progetto senza loop (per le registrazioni).

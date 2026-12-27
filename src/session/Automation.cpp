@@ -5,6 +5,7 @@
 */
 
 #include "Automation.h"
+#include "Chain.h"
 #include "Names.h"
 
 namespace te = tracktion;
@@ -41,7 +42,7 @@ juce::String displayName (te::AutomatableParameter& p)
     return owner.isNotEmpty() ? owner + ": " + p.getParameterName() : p.getParameterName();
 }
 
-std::vector<ParameterInfo> getParameters (te::AudioTrack& t)
+std::vector<ParameterInfo> getParameters (te::Track& t)
 {
     std::vector<ParameterInfo> result;
 
@@ -51,7 +52,7 @@ std::vector<ParameterInfo> getParameters (te::AudioTrack& t)
             result.push_back ({ p, keyFor (*p), displayName (*p) });
     };
 
-    if (auto vp = t.getVolumePlugin())
+    if (auto vp = chain::getFader (t))
     {
         add (vp->volParam.get());
         add (vp->panParam.get());
@@ -69,7 +70,7 @@ std::vector<ParameterInfo> getParameters (te::AudioTrack& t)
     return result;
 }
 
-te::AutomatableParameter::Ptr findParameter (te::AudioTrack& t, const juce::String& key)
+te::AutomatableParameter::Ptr findParameter (te::Track& t, const juce::String& key)
 {
     for (auto& info : getParameters (t))
         if (info.key == key)
@@ -79,17 +80,17 @@ te::AutomatableParameter::Ptr findParameter (te::AudioTrack& t, const juce::Stri
 }
 
 //==============================================================================
-juce::StringArray getShownLanes (const te::AudioTrack& t)
+juce::StringArray getShownLanes (const te::Track& t)
 {
     return juce::StringArray::fromTokens (t.state.getProperty (lanesProperty).toString(), "|", {});
 }
 
-bool isLaneShown (const te::AudioTrack& t, const juce::String& key)
+bool isLaneShown (const te::Track& t, const juce::String& key)
 {
     return getShownLanes (t).contains (key);
 }
 
-void setLaneShown (te::AudioTrack& t, const juce::String& key, bool shown)
+void setLaneShown (te::Track& t, const juce::String& key, bool shown)
 {
     auto lanes = getShownLanes (t);
 
@@ -110,7 +111,7 @@ bool hasAutomation (te::AutomatableParameter& p)
     return p.getCurve().getNumPoints() > 0;
 }
 
-bool hasAutomation (te::AudioTrack& t)
+bool hasAutomation (te::Track& t)
 {
     for (auto& info : getParameters (t))
         if (hasAutomation (*info.param))
@@ -119,7 +120,7 @@ bool hasAutomation (te::AudioTrack& t)
     return false;
 }
 
-int showAutomatedLanes (te::AudioTrack& t)
+int showAutomatedLanes (te::Track& t)
 {
     int opened = 0;
 
@@ -135,7 +136,7 @@ int showAutomatedLanes (te::AudioTrack& t)
     return opened;
 }
 
-void hideAllLanes (te::AudioTrack& t)
+void hideAllLanes (te::Track& t)
 {
     t.state.removeProperty (lanesProperty, nullptr);
 }
@@ -210,8 +211,8 @@ void setWriting (te::Edit& e, bool shouldWrite)
 
     // Si scrive finche' si tiene la manopola (il motore di serie non scriverebbe nulla)
     if (shouldWrite)
-        for (auto t : te::getAudioTracks (e))
-            if (t->automationMode.get() == te::AutomationMode::read)
+        for (auto t : te::getAllTracks (e))
+            if (! t->isMasterTrack() && t->automationMode.get() == te::AutomationMode::read)
                 t->automationMode.setValue (te::AutomationMode::touch, nullptr);
 
     rm.setWritingAutomation (shouldWrite);
@@ -233,7 +234,7 @@ bool showLanesBeingWritten (te::Edit& e)
 
     bool opened = false;
 
-    for (auto t : te::getAudioTracks (e))
+    for (auto t : te::getAllTracks (e))
     {
         for (auto& info : getParameters (*t))
         {

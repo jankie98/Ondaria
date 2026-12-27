@@ -16,6 +16,7 @@
 #include "TrackUI.h"
 #include "session/GuitarRig.h"
 #include "session/Automation.h"
+#include "session/Chain.h"
 #include "session/Names.h"
 #include "session/Session.h"
 
@@ -32,6 +33,7 @@ namespace
     constexpr int rulerHeight = 24;
     constexpr int headerWidth = 228;
     constexpr int masterHeight = 40;
+    constexpr int groupIndent = 14;
     constexpr int laneGap = 6;
     constexpr int resizeEdge = 6;
     constexpr int clipTitleHeight = 20;
@@ -280,12 +282,60 @@ void ArrangementView::fitToContent()
 }
 
 //==============================================================================
+std::vector<te::Track*> ArrangementView::getRows() const
+{
+    return edit != nullptr ? groups::getVisibleTracks (*edit) : std::vector<te::Track*>();
+}
+
+juce::Array<te::AudioTrack*> ArrangementView::visibleTracks() const
+{
+    juce::Array<te::AudioTrack*> tracks;
+
+    for (auto row : getRows())
+        if (auto t = dynamic_cast<te::AudioTrack*> (row))
+            tracks.add (t);
+
+    return tracks;
+}
+
+int ArrangementView::rowOf (const te::Track* t) const
+{
+    const auto rows = getRows();
+    const auto found = std::find (rows.begin(), rows.end(), t);
+    return t != nullptr && found != rows.end() ? (int) std::distance (rows.begin(), found) : -1;
+}
+
+te::AudioTrack* ArrangementView::selectedTrack() const
+{
+    return getSelection != nullptr ? dynamic_cast<te::AudioTrack*> (getSelection()) : nullptr;
+}
+
+groupui::Actions ArrangementView::groupActions()
+{
+    juce::Component::SafePointer<ArrangementView> safe (this);
+    return { [safe] (const juce::String& s) { if (safe != nullptr) safe->say (s); },
+             [safe] (te::Track* t) { if (safe != nullptr && safe->onTrackSelected) safe->onTrackSelected (t); } };
+}
+
+void ArrangementView::toggleGroup (te::FolderTrack& group)
+{
+    groupui::toggleOpen (group);
+
+    // Chiudendolo, la traccia scelta dentro non si vedrebbe piu'
+    if (auto t = getSelection ? getSelection() : nullptr; t != nullptr && ! groups::isOpen (group) && groups::getGroupOf (*t) == &group && onTrackSelected)
+        onTrackSelected (&group);
+
+    updateScrollBars();
+    updateMeters();
+    repaint();
+}
+
 int ArrangementView::tracksHeight() const
 {
     int total = 0;
 
     if (edit != nullptr)
-        for (auto t : te::getAudioTracks (*edit))
+        for (auto t : getRows())
             total += trackBlockHeight (*t);
 
     return total;
@@ -350,7 +400,7 @@ juce::Rectangle<int> ArrangementView::lanesArea() const
 int ArrangementView::xForBeat (double beat) const      { return lanesArea().getX() + (int) std::round ((beat - viewStart) * pixelsPerBeat); }
 double ArrangementView::beatForX (int x) const         { return viewStart + (x - lanesArea().getX()) / pixelsPerBeat; }
 
-int ArrangementView::trackBlockHeight (const te::AudioTrack& t) const
+int ArrangementView::trackBlockHeight (const te::Track& t) const
 {
     return laneHeight + laneGap + au::getShownLanes (t).size() * (automationHeight + laneGap);
 }
@@ -359,35 +409,37 @@ int ArrangementView::laneTop (int index) const
 {
     int y = lanesArea().getY() - scrollY;
 
-    if (edit != nullptr)
-    {
-        auto tracks = te::getAudioTracks (*edit);
+    const auto rows = getRows();
 
-        for (int i = 0; i < index && i < tracks.size(); ++i)
-            y += trackBlockHeight (*tracks[i]);
-    }
+    for (int i = 0; i < index && i < (int) rows.size(); ++i)
+        y += trackBlockHeight (*rows[(size_t) i]);
 
     return y;
 }
 
-te::AudioTrack* ArrangementView::trackAtY (int y) const
+te::Track* ArrangementView::rowAtY (int y) const
 {
     if (edit == nullptr || y < lanesArea().getY() || y >= lanesArea().getBottom())
         return nullptr;
 
-    auto tracks = te::getAudioTracks (*edit);
+    int top = laneTop (0);
 
-    for (int i = 0; i < tracks.size(); ++i)
-        if (y >= laneTop (i) && y < laneTop (i) + laneHeight)
-            return tracks[i];
+    for (auto t : getRows())
+    {
+        if (y >= top && y < top + laneHeight)
+            return t;
+
+        top += trackBlockHeight (*t);
+    }
 
     return nullptr;
 }
 
+te::AudioTrack* ArrangementView::trackAtY (int y) const     { return dynamic_cast<te::AudioTrack*> (rowAtY (y)); }
+
 juce::Rectangle<int> ArrangementView::clipRect (te::Clip& c) const
 {
-    auto tracks = te::getAudioTracks (*edit);
-    const int index = tracks.indexOf (dynamic_cast<te::AudioTrack*> (c.getTrack()));
+    const int index = rowOf (c.getTrack());
 
     if (index < 0)
         return {};
@@ -415,7 +467,7 @@ te::Clip* ArrangementView::clipAt (juce::Point<int> p) const
 }
 
 //==============================================================================
-std::vector<ArrangementView::AutomationLane> ArrangementView::automationLanes (te::AudioTrack& t, int trackIndex) const
+std::vector<ArrangementView::AutomationLane> ArrangementView::automationLanes (te::Track& t, int trackIndex) const
 {
     std::vector<AutomationLane> result;
     int y = laneTop (trackIndex) + laneHeight + laneGap;
@@ -441,15 +493,16 @@ std::optional<ArrangementView::AutomationLane> ArrangementView::automationLaneAt
     if (edit == nullptr || p.y < lanesArea().getY())
         return std::nullopt;
 
-    auto tracks = te::getAudioTracks (*edit);
+    const auto rows = getRows();
     int top = lanesArea().getY() - scrollY;
 
-    for (int i = 0; i < tracks.size(); ++i)
+    for (int i = 0; i < (int) rows.size(); ++i)
     {
-        const int height = trackBlockHeight (*tracks[i]);
+        auto& row = *rows[(size_t) i];
+        const int height = trackBlockHeight (row);
 
         if (p.y >= top + laneHeight && p.y < top + height)
-            for (auto& l : automationLanes (*tracks[i], i))
+            for (auto& l : automationLanes (row, i))
                 if (p.y >= l.lane.getY() && p.y < l.lane.getBottom())
                     return l;
 
@@ -521,8 +574,24 @@ ArrangementView::HeaderParts ArrangementView::headerParts (int laneIndex) const
 {
     HeaderParts p;
     p.all = { padding, laneTop (laneIndex), headerWidth, laneHeight };
+
+    const auto rows = getRows();
+    auto row = juce::isPositiveAndBelow (laneIndex, (int) rows.size()) ? rows[(size_t) laneIndex] : nullptr;
+    const bool isGroup = row != nullptr && row->isFolderTrack();
+
+    // Le tracce di un gruppo rientrano, volume e valori restano incolonnati
+    if (row != nullptr && groups::getGroupOf (*row) != nullptr)
+        p.all = p.all.withTrimmedLeft (groupIndent);
+
     auto r = p.all.withTrimmedLeft (12).withTrimmedRight (8);
     auto top = r.removeFromTop (r.getHeight() / 2).withTrimmedTop (4);
+
+    if (isGroup)
+    {
+        top.setLeft (p.all.getX() + 4);
+        p.fold = top.removeFromLeft (groupui::foldWidth);
+    }
+
     p.automation = top.removeFromRight (22).withSizeKeepingCentre (22, 22);
     p.tile = top.removeFromLeft (20).withSizeKeepingCentre (20, 20);
     p.name = top.withTrimmedLeft (8);
@@ -532,8 +601,8 @@ ArrangementView::HeaderParts ArrangementView::headerParts (int laneIndex) const
     controls.removeFromLeft (4);
     p.solo = controls.removeFromLeft (22);
     controls.removeFromLeft (4);
-    p.arm = controls.removeFromLeft (22);
-    controls.removeFromLeft (10);
+    p.arm = isGroup ? juce::Rectangle<int>() : controls.removeFromLeft (22);
+    controls.setLeft (juce::jmin (controls.getRight(), padding + 12 + 3 * 22 + 2 * 4 + 10 + (row != nullptr && groups::getGroupOf (*row) != nullptr ? groupIndent : 0)));
     p.db = controls.removeFromRight (40);
     p.volume = controls.withTrimmedRight (6);
     p.meter = p.volume.withY (p.volume.getBottom() + 1).withHeight (4);
@@ -545,7 +614,7 @@ ArrangementView::HeaderParts ArrangementView::masterParts() const
     // Il fader del master sta sotto quelli delle tracce, incolonnato
     HeaderParts p;
     p.all = masterRow().withWidth (headerWidth);
-    const auto track = headerParts (0);
+    const auto track = headerParts (-1);        // una riga qualunque fuori dai gruppi
     p.name = p.all.withLeft (p.all.getX() + 12).withRight (track.volume.getX() - 8);
     p.volume = track.volume.withY (p.all.getCentreY() - 12);
     p.meter = p.volume.withY (p.volume.getBottom() + 1).withHeight (4);
@@ -579,7 +648,7 @@ void ArrangementView::setVolumeFromMouse (int x)
         dragVolume->setVolumeDb ((float) trackui::dbForPosition ((x - dragVolumeArea.getX()) / (double) dragVolumeArea.getWidth()));
 }
 
-void ArrangementView::drawHeader (juce::Graphics& g, te::AudioTrack& t, int laneIndex, bool selected)
+void ArrangementView::drawHeader (juce::Graphics& g, te::Track& t, int laneIndex, bool selected)
 {
     const auto p = headerParts (laneIndex);
     const auto header = p.all;
@@ -590,23 +659,29 @@ void ArrangementView::drawHeader (juce::Graphics& g, te::AudioTrack& t, int lane
     trackui::drawHeader (g, header.toFloat(), colour, selected);
     trackui::drawTile (g, p.tile.toFloat(), t);
 
+    auto audio = dynamic_cast<te::AudioTrack*> (&t);
+
+    if (auto group = dynamic_cast<te::FolderTrack*> (&t))
+        groupui::drawFold (g, p.fold.toFloat(), *group, over (p.fold));
+
     // Il nome ha la precedenza: ingresso o tipo prendono lo spazio che resta
     auto name = p.name;
 
     if (freeze::isFrozen (t))
         freezeui::drawSnowflake (g, name.removeFromRight (22).withSizeKeepingCentre (13, 13).toFloat(), freezeui::iceColour());
 
-    if (guitar::isHeard (t))
+    if (audio != nullptr && guitar::isHeard (*audio))
         recordingui::drawMonitoring (g, name.removeFromRight (20).toFloat());
 
     const auto nameFont = fonts::ui (12.5f, fonts::Weight::medium), kindFont = fonts::ui (11.0f);
-    const auto kind = t.playSlotClips.get() ? juce::String ("session") : trackui::describe (t);
+    const bool playsSession = audio != nullptr && audio->playSlotClips.get();
+    const auto kind = playsSession ? juce::String ("session") : trackui::describe (t);
     const int nameWidth = juce::GlyphArrangement::getStringWidthInt (nameFont, t.getName()) + 4;
     const int kindWidth = juce::GlyphArrangement::getStringWidthInt (kindFont, kind) + 4;
 
     if (nameWidth + 8 + juce::jmin (kindWidth, 44) <= name.getWidth())
     {
-        g.setColour (t.playSlotClips.get() ? theme::readable (colours::warning) : colours::textMid);
+        g.setColour (playsSession ? theme::readable (colours::warning) : colours::textMid);
         g.setFont (kindFont);
         g.drawText (kind, name.withTrimmedLeft (nameWidth + 8).withTrimmedRight (6), juce::Justification::centredRight, true);
     }
@@ -627,12 +702,12 @@ void ArrangementView::drawHeader (juce::Graphics& g, te::AudioTrack& t, int lane
     toggle (p.solo, "S", t.isSolo (false), colours::accent);
 
     // Un ritorno non si registra
-    if (recorder != nullptr && ! session::getReturnBus (t))
+    if (recorder != nullptr && audio != nullptr && ! session::getReturnBus (*audio))
     {
-        recordingui::drawArmButton (g, p.arm.toFloat(), recordingui::armStateOf (*recorder, t), over (p.arm));
+        recordingui::drawArmButton (g, p.arm.toFloat(), recordingui::armStateOf (*recorder, *audio), over (p.arm));
     }
 
-    drawVolume (g, p, t.getVolumePlugin(), colour);
+    drawVolume (g, p, chain::getFader (t), colour);
 
     // Pulsante delle corsie di automazione: acceso se la traccia ne mostra o ne ha
     const auto area = p.automation.toFloat();
@@ -653,6 +728,13 @@ void ArrangementView::drawMaster (juce::Graphics& g)
 {
     const auto p = masterParts();
     surface::panel (g, p.all.toFloat());
+
+    if (auto t = getSelection ? getSelection() : nullptr; t != nullptr && t->isMasterTrack())
+    {
+        g.setColour (trackui::masterColour());
+        g.drawRoundedRectangle (p.all.toFloat().reduced (1.0f), metrics::radius + 2.0f, 1.5f);
+    }
+
     g.setColour (colours::text);
     g.setFont (fonts::ui (12.5f, fonts::Weight::medium));
     g.drawText ("Master", p.name, juce::Justification::centredLeft, true);
@@ -1105,10 +1187,10 @@ void ArrangementView::drawAutomationLane (juce::Graphics& g, const AutomationLan
     }
 }
 
-juce::PopupMenu ArrangementView::automationMenu (te::AudioTrack& track)
+juce::PopupMenu ArrangementView::automationMenu (te::Track& track)
 {
     juce::PopupMenu m;
-    te::AudioTrack::Ptr t (&track);
+    te::Track::Ptr t (&track);
     juce::Component::SafePointer<ArrangementView> safe (this);
     auto refresh = [safe] { if (safe != nullptr) safe->repaint(); };
 
@@ -1170,7 +1252,7 @@ juce::PopupMenu ArrangementView::automationMenu (te::AudioTrack& track)
 void ArrangementView::showLaneMenu (const AutomationLane& l, int pointIndex)
 {
     juce::PopupMenu m;
-    te::AudioTrack::Ptr t (l.track);
+    te::Track::Ptr t (l.track);
     auto param = l.param;
     const auto key = l.key;
     juce::Component::SafePointer<ArrangementView> safe (this);
@@ -1251,7 +1333,7 @@ void ArrangementView::paint (juce::Graphics& g)
     auto& ts = edit->tempoSequence;
     const auto lanes = lanesArea();
     const auto ruler = rulerArea();
-    auto tracks = te::getAudioTracks (*edit);
+    const auto rows = getRows();
 
     drawSections (g);
 
@@ -1277,16 +1359,19 @@ void ArrangementView::paint (juce::Graphics& g)
 
     // Sotto l'ultima traccia la griglia continua sullo sfondo
     {
-        const int end = tracks.isEmpty() ? lanes.getY() : laneTop (tracks.size() - 1) + trackBlockHeight (*tracks.getLast()) + 1;
+        const int end = rows.empty() ? lanes.getY() : laneTop ((int) rows.size()) + 1;
 
         if (end < lanes.getBottom())
             drawGrid (g, lanes.withTop (juce::jmax (lanes.getY(), end)));
     }
 
+    drawBands (g);
+
     // Corsie e intestazioni
-    for (int i = 0; i < tracks.size(); ++i)
+    for (int i = 0; i < (int) rows.size(); ++i)
     {
-        auto t = tracks[i];
+        auto t = rows[(size_t) i];
+        auto audio = dynamic_cast<te::AudioTrack*> (t);
         const int y = laneTop (i);
 
         if (y + trackBlockHeight (*t) < lanes.getY() || y > lanes.getBottom())
@@ -1295,7 +1380,7 @@ void ArrangementView::paint (juce::Graphics& g)
         g.saveState();
         g.reduceClipRegion (getLocalBounds().withTop (lanes.getY()).withBottom (lanes.getBottom()));
 
-        const bool selected = getSelectedTrack && getSelectedTrack() == t;
+        const bool selected = isTrackChosen && isTrackChosen (*t);
         const auto colour = trackui::colourOf (*t);
         drawHeader (g, *t, i, selected);
 
@@ -1311,7 +1396,10 @@ void ArrangementView::paint (juce::Graphics& g)
         g.reduceClipRegion (lanes);
         drawGrid (g, lane.withTrimmedBottom (1));
 
-        for (auto c : arrangement::getClips (*t))
+        if (auto group = dynamic_cast<te::FolderTrack*> (t))
+            drawGroupLane (g, *group, lane);
+
+        for (auto c : audio != nullptr ? arrangement::getClips (*audio) : juce::Array<te::Clip*>())
         {
             auto r = clipRect (*c);
 
@@ -1327,9 +1415,9 @@ void ArrangementView::paint (juce::Graphics& g)
         }
 
         // Registrazione in corso: dall'inizio alla testina
-        if (recorder != nullptr && transport.isPlaying())
+        if (recorder != nullptr && audio != nullptr && transport.isPlaying())
         {
-            if (auto punchIn = recorder->getPunchInTime (*t))
+            if (auto punchIn = recorder->getPunchInTime (*audio))
             {
                 const int x1 = xForBeat (ts.toBeats (*punchIn).inBeats());
                 const int x2 = xForBeat (ts.toBeats (transport.getPosition()).inBeats());
@@ -1347,7 +1435,7 @@ void ArrangementView::paint (juce::Graphics& g)
                                 juce::Justification::centredLeft, true);
 
                     // Quello che sta arrivando: forma d'onda o note, mentre lo suoni
-                    if (auto take = recorder->getLiveTake (*t))
+                    if (auto take = recorder->getLiveTake (*audio))
                         recordingui::drawLiveTake (g, *take, rec.reduced (2.0f, 3.0f), transport.getPosition(),
                                                    [this, &ts] (te::TimePosition time)
                                                    { return (float) xForBeat (ts.toBeats (time).inBeats()); },
@@ -1381,11 +1469,62 @@ void ArrangementView::paint (juce::Graphics& g)
         g.drawRect (marquee, 1);
     }
 
-    if (tracks.isEmpty())
+    if (rows.empty())
     {
         g.setColour (colours::textDim);
         g.setFont (fonts::ui (13.0f));
         g.drawText ("Aggiungi una traccia con Ctrl+T", lanes, juce::Justification::centred);
+    }
+}
+
+/** Dietro alle intestazioni di un gruppo aperto: si vede quali tracce tiene insieme. */
+void ArrangementView::drawBands (juce::Graphics& g)
+{
+    const auto lanes = lanesArea();
+    const auto rows = getRows();
+    juce::Graphics::ScopedSaveState s (g);
+    g.reduceClipRegion (getLocalBounds().withTop (lanes.getY() - 3).withBottom (lanes.getBottom()));
+
+    for (int i = 0; i < (int) rows.size(); ++i)
+        if (auto group = dynamic_cast<te::FolderTrack*> (rows[(size_t) i]); group != nullptr && groups::isOpen (*group))
+        {
+            const int end = laneTop (i + 1 + (int) groups::getTracks (*group).size()) - laneGap;
+            groupui::drawBand (g, juce::Rectangle<int>::leftTopRightBottom (padding - 4, laneTop (i) - 3, lanes.getX() - 2, end + 2).toFloat(), trackui::colourOf (*group));
+        }
+}
+
+/** Le clip delle tracce di un gruppo in piccolo, una fila per traccia. */
+void ArrangementView::drawGroupLane (juce::Graphics& g, te::FolderTrack& group, juce::Rectangle<int> lane)
+{
+    std::vector<te::AudioTrack*> tracks;
+
+    for (auto t : groups::getTracks (group))
+        if (! arrangement::getClips (*t).isEmpty())
+            tracks.push_back (t);
+
+    if (tracks.empty())
+        return;
+
+    const auto area = lane.toFloat().reduced (0.0f, 4.0f);
+    const float gap = tracks.size() > 6 ? 1.0f : 3.0f;
+    const float height = juce::jmin (26.0f, (area.getHeight() - gap * (float) (tracks.size() - 1)) / (float) tracks.size());
+    float y = area.getY();
+
+    for (auto t : tracks)
+    {
+        for (auto c : arrangement::getClips (*t))
+        {
+            const float x1 = (float) xForBeat (c->getStartBeat().inBeats()), x2 = (float) xForBeat (c->getEndBeat().inBeats());
+
+            if (x2 < area.getX() || x1 > area.getRight())
+                continue;
+
+            const auto colour = c->state.hasProperty (te::IDs::colour) ? c->getColour() : trackui::colourOf (*t);
+            g.setColour (colours::background.interpolatedWith (colour, theme::current() == theme::Kind::dark ? 0.55f : 0.70f).withMultipliedAlpha (c->isMuted() || t->isMuted (false) ? 0.4f : 1.0f));
+            g.fillRoundedRectangle (x1, y, juce::jmax (2.0f, x2 - x1 - 1.0f), juce::jmax (1.0f, height), juce::jmin (4.0f, height * 0.3f));
+        }
+
+        y += height + gap;
     }
 }
 
@@ -1654,7 +1793,7 @@ juce::Array<te::Clip*> ArrangementView::clipsAtPlayhead()
 {
     juce::Array<te::Clip*> clips;
 
-    if (auto t = edit != nullptr && getSelectedTrack ? getSelectedTrack() : nullptr; t != nullptr && ! freeze::isFrozen (*t))
+    if (auto t = edit != nullptr ? selectedTrack() : nullptr; t != nullptr && ! freeze::isFrozen (*t))
     {
         const auto at = edit->tempoSequence.toBeats (edit->getTransport().getPosition());
 
@@ -1762,16 +1901,17 @@ void ArrangementView::updateMeters()
 
     const auto lanes = lanesArea();
     meterArea.setBounds (0, lanes.getY(), lanes.getX(), juce::jmax (0, getHeight() - lanes.getY()));
-    const auto tracks = te::getAudioTracks (*edit);
+    const auto rows = getRows();
 
     std::erase_if (meters, [&] (auto& entry)
     {
-        return std::none_of (tracks.begin(), tracks.end(), [&] (auto t) { return t->itemID == entry.first; });
+        return std::none_of (rows.begin(), rows.end(), [&] (auto t) { return t->itemID == entry.first; });
     });
 
-    for (int i = 0; i < tracks.size(); ++i)
+    for (int i = 0; i < (int) rows.size(); ++i)
     {
-        auto& m = meters[tracks[i]->itemID];
+        auto& row = *rows[(size_t) i];
+        auto& m = meters[row.itemID];
 
         if (m == nullptr)
         {
@@ -1781,7 +1921,7 @@ void ArrangementView::updateMeters()
             meterArea.addAndMakeVisible (m->meter);
         }
 
-        if (auto* plugin = tracks[i]->getLevelMeterPlugin(); plugin != m->plugin.get())
+        if (auto* plugin = trackui::meterOf (row); plugin != m->plugin.get())
         {
             m->meter.setMeasurer (plugin != nullptr ? &plugin->measurer : nullptr);
             m->plugin = plugin;
@@ -1987,7 +2127,7 @@ void ArrangementView::perform (Command command)
         if (clipboard.isEmpty())
             return say ("Non hai ancora copiato niente: seleziona delle clip e premi Ctrl+C");
 
-        auto track = getSelectedTrack ? getSelectedTrack() : nullptr;
+        auto track = selectedTrack();
 
         if (track == nullptr)
             track = te::getAudioTracks (*edit).getFirst();
@@ -2096,7 +2236,7 @@ void ArrangementView::perform (Command command)
 void ArrangementView::beginMove()
 {
     dragged.clear();
-    const auto tracks = te::getAudioTracks (*edit);
+    const auto tracks = visibleTracks();
     auto clips = editableClips();
 
     if (dragCopies)
@@ -2120,7 +2260,7 @@ void ArrangementView::moveSelection (double beat, int y)
     if (dragged.empty())
         return;
 
-    const auto tracks = te::getAudioTracks (*edit);
+    const auto tracks = visibleTracks();
 
     // La clip presa col mouse segue la griglia, le altre mantengono le distanze
     double delta = snap (dragClipStart.inBeats() + beat - dragStartBeat).inBeats() - dragClipStart.inBeats();
@@ -2135,7 +2275,7 @@ void ArrangementView::moveSelection (double beat, int y)
     // Si cambia traccia solo se ci stanno tutte, e nessuna finisce su una congelata
     const bool fits = std::all_of (dragged.begin(), dragged.end(), [&] (auto& d)
     {
-        auto t = tracks[d.track + down];
+        auto t = d.track >= 0 ? tracks[d.track + down] : nullptr;
         return t != nullptr && ! freeze::isFrozen (*t);
     });
 
@@ -2156,35 +2296,51 @@ void ArrangementView::finishMarquee (bool add)
     setSelection (clips);
 }
 
-void ArrangementView::renameTrack (te::AudioTrack& t)
+void ArrangementView::renameTrack (te::Track& t)
 {
     if (onTrackSelected)
         onTrackSelected (&t);
 
-    const auto p = headerParts (te::getAudioTracks (*edit).indexOf (&t));
-    showRenameBox (*this, p.name.withSizeKeepingCentre (p.name.getWidth(), 24), t.getName(), [track = te::AudioTrack::Ptr (&t)] (const juce::String& n)
+    const auto p = headerParts (rowOf (&t));
+    showRenameBox (*this, p.name.withSizeKeepingCentre (p.name.getWidth(), 24), t.getName(), [track = te::Track::Ptr (&t)] (const juce::String& n)
     {
-        track->edit.getUndoManager().beginNewTransaction ("Rinomina traccia");
+        track->edit.getUndoManager().beginNewTransaction (track->isAudioTrack() ? "Rinomina traccia" : "Rinomina gruppo");
         track->setName (n);
     });
 }
 
-void ArrangementView::showHeaderMenu (te::AudioTrack& track)
+void ArrangementView::showHeaderMenu (te::Track& row)
 {
     juce::PopupMenu m;
-    te::AudioTrack::Ptr t (&track);
+    te::Track::Ptr rowPtr (&row);
 
-    m.addItem ("Rinomina", [t, safe = juce::Component::SafePointer<ArrangementView> (this)]
+    m.addItem ("Rinomina", [rowPtr, safe = juce::Component::SafePointer<ArrangementView> (this)]
     {
         if (safe != nullptr && safe->edit != nullptr)
-            safe->renameTrack (*t);
+            safe->renameTrack (*rowPtr);
     });
-    m.addSubMenu ("Colore", trackui::colourMenu ([t] (juce::Colour c)
+    m.addSubMenu ("Colore", trackui::colourMenu ([rowPtr] (juce::Colour c)
     {
-        t->edit.getUndoManager().beginNewTransaction ("Colore traccia");
-        t->setColour (c);
+        rowPtr->edit.getUndoManager().beginNewTransaction (rowPtr->isAudioTrack() ? "Colore traccia" : "Colore gruppo");
+        rowPtr->setColour (c);
     }));
     m.addSeparator();
+
+    if (auto group = dynamic_cast<te::FolderTrack*> (&row))
+    {
+        m.addSubMenu ("Automazione", automationMenu (row));
+        m.addSeparator();
+        groupui::addGroupItems (m, *group, groupActions());
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+        return;
+    }
+
+    te::AudioTrack::Ptr t (dynamic_cast<te::AudioTrack*> (&row));
+
+    if (t == nullptr)
+        return;
+
+    auto& track = *t;
 
     if (recorder != nullptr)
     {
@@ -2199,6 +2355,8 @@ void ArrangementView::showHeaderMenu (te::AudioTrack& track)
     }
 
     m.addSubMenu ("Automazione", automationMenu (track));
+    m.addSeparator();
+    groupui::addTrackItems (m, track, getChosenTracks ? getChosenTracks() : std::vector<te::AudioTrack*> { t.get() }, groupActions());
     m.addSeparator();
     freezeui::addMenuItems (m, track, [safe = juce::Component::SafePointer<ArrangementView> (this)] (const juce::String& s)
     {
@@ -2328,6 +2486,11 @@ void ArrangementView::mouseDown (const juce::MouseEvent& e)
             dragVolumeArea = parts.volume;
             drag = Drag::volume;
         }
+        else if (onTrackSelected && ! overviewArea().contains (pos))
+        {
+            onTrackSelected (edit->getMasterTrack());
+            repaint();
+        }
 
         return;
     }
@@ -2335,13 +2498,18 @@ void ArrangementView::mouseDown (const juce::MouseEvent& e)
     // Intestazioni: selezionano la traccia, i pulsanti fanno il loro
     if (pos.x < lanesArea().getX())
     {
-        if (auto t = trackAtY (pos.y))
+        if (auto t = rowAtY (pos.y))
         {
-            const auto parts = headerParts (te::getAudioTracks (*edit).indexOf (t));
+            const auto parts = headerParts (rowOf (t));
+            auto audio = dynamic_cast<te::AudioTrack*> (t);
 
-            if (recorder != nullptr && ! session::getReturnBus (*t) && parts.arm.expanded (2).contains (pos) && ! e.mods.isPopupMenu())
+            if (auto group = dynamic_cast<te::FolderTrack*> (t); group != nullptr && parts.fold.expanded (2).contains (pos) && ! e.mods.isPopupMenu())
             {
-                recorder->setArmed (*t, ! recording::isExplicitlyArmed (*t));
+                toggleGroup (*group);
+            }
+            else if (recorder != nullptr && audio != nullptr && ! session::getReturnBus (*audio) && parts.arm.expanded (2).contains (pos) && ! e.mods.isPopupMenu())
+            {
+                recorder->setArmed (*audio, ! recording::isExplicitlyArmed (*audio));
             }
             else if (parts.mute.expanded (2).contains (pos) && ! e.mods.isPopupMenu())
             {
@@ -2357,7 +2525,7 @@ void ArrangementView::mouseDown (const juce::MouseEvent& e)
                     onTrackSelected (t);
 
                 edit->getUndoManager().beginNewTransaction ("Volume");
-                dragVolume = t->getVolumePlugin();
+                dragVolume = chain::getFader (*t);
                 dragVolumeArea = parts.volume;
                 drag = Drag::volume;
             }
@@ -2371,8 +2539,8 @@ void ArrangementView::mouseDown (const juce::MouseEvent& e)
             }
             else
             {
-                if (onTrackSelected)
-                    onTrackSelected (t);
+                if (onTrackClicked)
+                    onTrackClicked (*t, e.mods);
 
                 if (e.mods.isPopupMenu())
                     showHeaderMenu (*t);
@@ -2394,7 +2562,7 @@ void ArrangementView::mouseDown (const juce::MouseEvent& e)
         if (! adding)
             selectClip (nullptr);
 
-        if (auto t = trackAtY (pos.y); t != nullptr && onTrackSelected)
+        if (auto t = rowAtY (pos.y); t != nullptr && onTrackSelected)
             onTrackSelected (t);
 
         if (e.mods.isPopupMenu())
@@ -2449,7 +2617,7 @@ void ArrangementView::mouseDown (const juce::MouseEvent& e)
     dragClipStart = c->getStartBeat();
     dragClipLength = c->getEndBeat() - c->getStartBeat();
     dragStartBeat = beatForX (pos.x);
-    dragTrack = te::getAudioTracks (*edit).indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack()));
+    dragTrack = visibleTracks().indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack()));
 
     switch (e.mods.isCommandDown() ? Zone::body : zoneAt (*c, pos))
     {
@@ -2646,12 +2814,12 @@ void ArrangementView::mouseDoubleClick (const juce::MouseEvent& e)
 
         if (masterParts().volume.expanded (3, 2).contains (e.getPosition()))
             reset (edit->getMasterVolumePlugin(), "Volume master");
-        else if (auto t = lanesArea().getBottom() > e.y ? trackAtY (e.y) : nullptr)
+        else if (auto t = lanesArea().getBottom() > e.y ? rowAtY (e.y) : nullptr)
         {
-            const auto parts = headerParts (te::getAudioTracks (*edit).indexOf (t));
+            const auto parts = headerParts (rowOf (t));
 
             if (parts.volume.expanded (3, 2).contains (e.getPosition()))
-                reset (t->getVolumePlugin(), "Volume");
+                reset (chain::getFader (*t), "Volume");
             else if (parts.name.contains (e.getPosition()))
                 renameTrack (*t);
         }
@@ -2683,6 +2851,9 @@ void ArrangementView::mouseDoubleClick (const juce::MouseEvent& e)
 
         return;
     }
+
+    if (auto group = dynamic_cast<te::FolderTrack*> (rowAtY (e.y)))
+        return toggleGroup (*group);
 
     if (auto t = trackAtY (e.y))
     {
@@ -2896,13 +3067,15 @@ std::vector<midiui::Zone> ArrangementView::getMidiZones()
     const auto visible = getLocalBounds().withTop (lanes.getY()).withBottom (lanes.getBottom());
     int index = 0;
 
-    for (auto t : te::getAudioTracks (*edit))
+    for (auto t : getRows())
     {
         const auto p = headerParts (index++);
+        auto audio = dynamic_cast<te::AudioTrack*> (t);
+        auto fader = chain::getFader (*t);
 
         for (auto& [area, target] : std::initializer_list<std::pair<juce::Rectangle<int>, juce::String>>
-                 { { p.mute, targets::mute (*t) }, { p.solo, targets::solo (*t) }, { session::getReturnBus (*t) ? juce::Rectangle<int>() : p.arm, targets::arm (*t) },
-                   { p.volume, t->getVolumePlugin() != nullptr ? targets::parameter (*t->getVolumePlugin()->volParam) : juce::String() } })
+                 { { p.mute, targets::mute (*t) }, { p.solo, targets::solo (*t) }, { p.arm, audio != nullptr && ! session::getReturnBus (*audio) ? targets::arm (*audio) : juce::String() },
+                   { p.volume, fader != nullptr ? targets::parameter (*fader->volParam) : juce::String() } })
             if (const auto r = area.getIntersection (visible); ! r.isEmpty() && target.isNotEmpty())
                 zones.push_back ({ r, target });
     }
@@ -2935,26 +3108,37 @@ juce::String ArrangementView::getHintAt (juce::Point<int> pos)
 
     if (pos.x < lanesArea().getX())
     {
-        if (auto t = trackAtY (pos.y))
-        {
-            const auto parts = headerParts (te::getAudioTracks (*edit).indexOf (t));
+        if (masterParts().all.contains (pos))
+            return "Master: clic per vedere i suoi effetti, che valgono per tutto il brano";
 
-            if (recorder != nullptr && ! session::getReturnBus (*t) && parts.arm.expanded (2).contains (pos))
-                return recordingui::armTooltip (*recorder, *t);
+        if (auto t = rowAtY (pos.y))
+        {
+            const auto parts = headerParts (rowOf (t));
+            auto audio = dynamic_cast<te::AudioTrack*> (t);
+            auto group = dynamic_cast<te::FolderTrack*> (t);
+
+            if (group != nullptr && parts.fold.expanded (2).contains (pos))
+                return groups::isOpen (*group) ? "Chiudi il gruppo: resta solo la sua riga" : "Apri il gruppo per vedere le sue tracce";
+
+            if (recorder != nullptr && audio != nullptr && ! session::getReturnBus (*audio) && parts.arm.expanded (2).contains (pos))
+                return recordingui::armTooltip (*recorder, *audio);
 
             if (parts.automation.expanded (2).contains (pos))
-                return "Corsie di automazione della traccia";
+                return group != nullptr ? "Corsie di automazione del gruppo" : "Corsie di automazione della traccia";
 
             if (parts.mute.contains (pos))
-                return "Silenzia la traccia";
+                return group != nullptr ? "Silenzia il gruppo" : "Silenzia la traccia";
 
             if (parts.solo.contains (pos))
-                return "Ascolta solo questa traccia";
+                return group != nullptr ? "Ascolta solo questo gruppo" : "Ascolta solo questa traccia";
 
             if (parts.volume.contains (pos))
                 return juce::String::fromUTF8 ("Volume: trascina \xc2\xb7 doppio clic per 0 dB");
 
-            return t->getName() + juce::String::fromUTF8 (": doppio clic per rinominarla \xc2\xb7 clic destro per colore, ingresso, automazioni, congela");
+            if (group != nullptr)
+                return t->getName() + juce::String::fromUTF8 (": doppio clic per rinominarlo \xc2\xb7 clic destro per colore, automazioni, separare le tracce");
+
+            return t->getName() + juce::String::fromUTF8 (": doppio clic per rinominarla \xc2\xb7 clic destro per colore, ingresso, automazioni, congela \xc2\xb7 Ctrl+clic ne sceglie altre");
         }
 
         return {};
@@ -2977,6 +3161,9 @@ juce::String ArrangementView::getHintAt (juce::Point<int> pos)
 
         return juce::String::fromUTF8 ("Clip: trascina per spostarla, Ctrl+trascina per copiarla \xc2\xb7 Shift+clic ne aggiunge altre \xc2\xb7 clic destro per il menu");
     }
+
+    if (dynamic_cast<te::FolderTrack*> (rowAtY (pos.y)) != nullptr)
+        return juce::String::fromUTF8 ("Le clip delle tracce del gruppo \xc2\xb7 doppio clic apre o chiude il gruppo") + zoomHint;
 
     if (auto t = trackAtY (pos.y))
     {
@@ -3058,7 +3245,7 @@ int ArrangementView::trackIndexAtY (int y) const
     if (edit == nullptr || y < lanesArea().getY() || y >= lanesArea().getBottom())
         return -1;
 
-    const int count = te::getAudioTracks (*edit).size();
+    const int count = (int) getRows().size();
 
     for (int i = 0; i < count; ++i)
         if (y >= laneTop (i) && y < laneTop (i + 1))
@@ -3069,7 +3256,7 @@ int ArrangementView::trackIndexAtY (int y) const
 
 void ArrangementView::itemDragMove (const SourceDetails& d)
 {
-    const int index = DeviceDrag::from (d) != nullptr ? trackIndexAtY (d.localPosition.y) : -1;
+    const int index = DeviceDrag::from (d) == nullptr ? -1 : isOnMaster (d.localPosition) ? masterDrop : trackIndexAtY (d.localPosition.y);
 
     if (index != deviceDropTrack)
     {
@@ -3086,12 +3273,15 @@ void ArrangementView::itemDragExit (const SourceDetails&)
 
 void ArrangementView::paintOverChildren (juce::Graphics& g)
 {
-    if (deviceDropTrack < 0)
+    if (deviceDropTrack == -1)
         return;
 
     juce::Graphics::ScopedSaveState s (g);
-    g.reduceClipRegion (lanesArea().withLeft (0));
-    auto r = getLocalBounds().reduced (padding - 2, 0).withTop (laneTop (deviceDropTrack)).withBottom (laneTop (deviceDropTrack + 1)).toFloat().reduced (1.0f);
+
+    if (deviceDropTrack != masterDrop)
+        g.reduceClipRegion (lanesArea().withLeft (0));
+
+    const auto r = deviceDropTrack == masterDrop ? masterRow().toFloat() : getLocalBounds().reduced (padding - 2, 0).withTop (laneTop (deviceDropTrack)).withBottom (laneTop (deviceDropTrack + 1)).toFloat().reduced (1.0f);
     g.setColour (colours::accent.withAlpha (0.10f));
     g.fillRoundedRectangle (r, metrics::radius);
     g.setColour (colours::accent);
@@ -3100,7 +3290,9 @@ void ArrangementView::paintOverChildren (juce::Graphics& g)
 
 void ArrangementView::dropDevice (const DeviceDrag& device, juce::Point<int> pos)
 {
-    te::AudioTrack::Ptr t = te::getAudioTracks (*edit)[trackIndexAtY (pos.y)];
+    const auto rows = getRows();
+    const int index = trackIndexAtY (pos.y);
+    te::Track::Ptr t = isOnMaster (pos) ? static_cast<te::Track*> (edit->getMasterTrack()) : index >= 0 ? rows[(size_t) index] : nullptr;
     const bool isNew = t == nullptr;
 
     // Sotto le tracce ne nasce una nuova, nella stessa voce di annulla

@@ -14,7 +14,7 @@ namespace sonora
 /** Disegni a puntini, come su un display a matrice.
 
     La regola in tutta l'app: a puntini sono i display simulati (posizione e BPM, accordatore,
-    ampli, effetti) e i livelli. Le tracce, le loro onde e le note sono piene, e
+    ampli, effetti, volumi del mixer) e i livelli. Le tracce, le loro onde e le note sono piene, e
     quello che si legge per capire o si preme resta testo normale.
 
     I puntini stanno su una griglia allineata ai pixel dello schermo: sono tutti uguali e

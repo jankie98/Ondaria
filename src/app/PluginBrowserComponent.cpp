@@ -47,10 +47,11 @@ namespace
     // L'ordine dei gruppi e' quello di una catena: prima chi suona, poi come si trasforma
     struct Category { const char* name; Icon (*icon)(); juce::uint32 colour; };
 
-    const Category categories[] { { "Strumenti", icons::keyboard, 0xff7c9cff }, { "Ampli e casse", icons::amp, 0xfff2a93b },
-                                  { "Distorsione", icons::distortion, 0xfffb7a4a }, { "Dinamica", icons::dynamics, 0xfff87171 },
-                                  { "Equalizzazione", icons::equaliser, 0xff22d3ee }, { "Modulazione", icons::modulation, 0xffc084fc },
-                                  { "Spazio", icons::space, 0xff4ade80 }, { "Utilit\xc3\xa0", icons::knob, 0xffa8adb6 } };
+    // Dove si puo' gli stessi colori dei moduli di Guitar Studio (gear::lookOf)
+    const Category categories[] { { "Strumenti", icons::keyboard, 0xfff472b6 }, { "Ampli e casse", icons::amp, 0xfff2a04a },
+                                  { "Distorsione", icons::distortion, 0xfff87171 }, { "Dinamica", icons::dynamics, 0xff5fa8f5 },
+                                  { "Equalizzazione", icons::equaliser, 0xff9ccf5a }, { "Modulazione", icons::modulation, 0xffb98cf5 },
+                                  { "Spazio", icons::space, 0xff35c4b5 }, { "Utilit\xc3\xa0", icons::knob, 0xffa9b4c2 } };
 
     const char* const otherEffects = "Altri effetti";
 
@@ -174,14 +175,14 @@ PluginBrowserComponent::PluginBrowserComponent (te::Engine& e) : engine (e)
         {
             setSection (s);
 
-            if (collapsed && onOpenChanged != nullptr)
-                onOpenChanged (true);
+            if (isStrip() && onPeek != nullptr)
+                onPeek();
         };
         addAndMakeVisible (b);
     }
 
     openButton.setDrawsBackground (true);
-    openButton.onClick = [this] { if (onOpenChanged) onOpenChanged (collapsed); };
+    openButton.onClick = [this] { if (onOpenChanged) onOpenChanged (state != SidePanel::open); };
     addAndMakeVisible (openButton);
 
     preview.getEdit = [this] { return getEdit != nullptr ? getEdit() : nullptr; };
@@ -241,13 +242,13 @@ void PluginBrowserComponent::paint (juce::Graphics& g)
     g.setColour (colours::divider);
     g.fillRect (getLocalBounds().removeFromRight (1));
 
-    if (! collapsed)
+    if (! isStrip())
         surface::well (g, tabArea.toFloat(), 9.0f);
 }
 
 void PluginBrowserComponent::paintOverChildren (juce::Graphics& g)
 {
-    if (collapsed)
+    if (isStrip())
         return;
 
     icons::draw (g, icons::search(), search.getBounds().removeFromLeft (30).withSizeKeepingCentre (13, 13).toFloat(),
@@ -268,25 +269,26 @@ void PluginBrowserComponent::paintOverChildren (juce::Graphics& g)
     }
 }
 
-void PluginBrowserComponent::setCollapsed (bool shouldCollapse)
+void PluginBrowserComponent::setState (SidePanel s)
 {
-    collapsed = shouldCollapse;
-    openButton.setTooltip (collapsed ? "Apri la libreria (Ctrl+B)" : "Chiudi la libreria (Ctrl+B)");
+    state = s;
+    openButton.setTooltip (state == SidePanel::open ? "Chiudi la libreria (Ctrl+B)" : "Tieni aperta la libreria (Ctrl+B)");
 
-    if (collapsed)
+    if (isStrip())
         preview.stop();
 
-    setSection (section);
+    updateSection();
+    rebuildRows();
 }
 
 void PluginBrowserComponent::resized()
 {
     for (auto* c : std::initializer_list<juce::Component*> { &search, &list })
-        c->setVisible (! collapsed);
+        c->setVisible (! isStrip());
 
-    if (collapsed)
+    if (isStrip())
     {
-        // Una striscia con le quattro sezioni: un clic riapre quella
+        // Una striscia con le quattro sezioni: il mouse sopra la apre
         auto r = getLocalBounds().reduced (6, 14);
         openButton.setBounds (r.removeFromTop (32));
         r.removeFromTop (10);
@@ -404,13 +406,19 @@ void PluginBrowserComponent::setSection (Section next)
         search.setText ({}, false);
     }
 
-    manageButton.setVisible (! collapsed && section == Section::plugins);
-    groupingButton.setVisible (! collapsed && section == Section::plugins);
+    updateSection();
+    rebuildRows();
+}
+
+void PluginBrowserComponent::updateSection()
+{
+    manageButton.setVisible (! isStrip() && section == Section::plugins);
+    groupingButton.setVisible (! isStrip() && section == Section::plugins);
     groupingButton.setButtonText (pluginsByMaker ? "Per marca" : "Per tipo");
-    folderButton.setVisible (! collapsed && section == Section::samples);
+    folderButton.setVisible (! isStrip() && section == Section::samples);
     folderButton.setTooltip (sampleFolder.getFullPathName());
     resized();
-    rebuildRows();
+    repaint();
 }
 
 void PluginBrowserComponent::showPluginGrouping()
@@ -459,7 +467,7 @@ PluginBrowserComponent::Row PluginBrowserComponent::rowFor (const juce::PluginDe
 //==============================================================================
 void PluginBrowserComponent::addHeader (const juce::String& name, const juce::String& group, Icon icon, int count)
 {
-    auto colour = juce::Colour (0xff9db4ff);
+    auto colour = name == "Preferiti" ? colours::warning : juce::Colour (0xff9db4ff);
 
     for (auto& c : categories)
         if (name == juce::String::fromUTF8 (c.name))
@@ -654,7 +662,7 @@ void PluginBrowserComponent::rebuildRows()
     else                                            addSampleRows();
 
     // L'ascolto serve dove ci sono campioni
-    const bool hasSamples = ! collapsed && std::any_of (rows.begin(), rows.end(), [] (auto& row) { return row.file != juce::File(); });
+    const bool hasSamples = ! isStrip() && std::any_of (rows.begin(), rows.end(), [] (auto& row) { return row.file != juce::File(); });
 
     if (hasSamples != preview.isVisible())
     {
@@ -777,9 +785,11 @@ void PluginBrowserComponent::paintListBoxItem (int row, juce::Graphics& g, int w
         const bool canClose = item.group.isNotEmpty();
         const bool hot = canClose && row == hoverRow;
 
-        // L'icona sta su un tassello del colore della categoria, come le tracce e gli effetti
+        // Ogni categoria ha un colore, per trovarla a colpo d'occhio, su una piastrella come in Guitar Studio
         const auto tile = juce::Rectangle<float> (24.0f, 24.0f).withCentre ({ 14.0f, (float) height * 0.5f });
-        icons::draw (g, item.icon, tile.withSizeKeepingCentre (15.0f, 15.0f), colours::textMid);
+        g.setColour (theme::fill (item.colour).withAlpha (0.18f));
+        g.fillRoundedRectangle (tile, 8.0f);
+        icons::draw (g, item.icon, tile.withSizeKeepingCentre (15.0f, 15.0f), theme::readable (item.colour));
         g.setColour (colours::text);
         g.setFont (fonts::ui (12.5f, fonts::Weight::medium));
         auto right = r.removeFromRight (canClose ? 48 : starWidth);

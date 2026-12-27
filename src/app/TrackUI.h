@@ -8,6 +8,7 @@
 
 #include "Surface.h"
 #include "Widgets.h"
+#include "session/Groups.h"
 #include "session/GuitarRig.h"
 #include "session/Recording.h"
 #include "session/Session.h"
@@ -16,8 +17,14 @@
 namespace sonora::trackui
 {
 
+/** Il Master non ha un colore: e' grigio chiaro ovunque. */
+inline juce::Colour masterColour()      { return theme::readable (juce::Colour (0xffc9ccd2)); }
+
 inline juce::Colour colourOf (tracktion::Track& t)
 {
+    if (t.isMasterTrack())
+        return masterColour();
+
     auto c = t.getColour();
     return c.isTransparent() ? colours::accent : c.withMultipliedSaturation (0.80f);
 }
@@ -58,6 +65,26 @@ inline juce::String describe (tracktion::AudioTrack& t)
     return recording::getInputName (t);
 }
 
+/** Per un gruppo dice quante tracce ha dentro. */
+inline juce::String describe (tracktion::Track& t)
+{
+    if (auto audio = dynamic_cast<tracktion::AudioTrack*> (&t))
+        return describe (*audio);
+
+    if (auto group = dynamic_cast<tracktion::FolderTrack*> (&t))
+    {
+        const auto count = groups::getTracks (*group).size();
+        return juce::String (count) + (count == 1 ? " traccia" : " tracce");
+    }
+
+    return {};
+}
+
+inline tracktion::LevelMeterPlugin* meterOf (tracktion::Track& t)
+{
+    return t.pluginList.findFirstPluginOfType<tracktion::LevelMeterPlugin>();
+}
+
 /** Il disegno che la fa riconoscere: chitarra se c'e' un ampli, poi ritorno, note, ingresso o file audio. */
 inline Icon iconOf (tracktion::AudioTrack& t)
 {
@@ -90,12 +117,13 @@ inline void drawHeader (juce::Graphics& g, juce::Rectangle<float> r, juce::Colou
 }
 
 /** Tassello del colore della traccia con la sua icona. */
-inline void drawTile (juce::Graphics& g, juce::Rectangle<float> r, tracktion::AudioTrack& t)
+inline void drawTile (juce::Graphics& g, juce::Rectangle<float> r, tracktion::Track& t)
 {
+    auto audio = dynamic_cast<tracktion::AudioTrack*> (&t);
     const auto colour = colourOf (t);
     g.setColour (colour.withAlpha (0.20f));
     g.fillRoundedRectangle (r, 7.0f);
-    icons::draw (g, iconOf (t), r.withSizeKeepingCentre (r.getWidth() * 0.6f, r.getHeight() * 0.6f), theme::readable (colour));
+    icons::draw (g, audio != nullptr ? iconOf (*audio) : icons::layers(), r.withSizeKeepingCentre (r.getWidth() * 0.6f, r.getHeight() * 0.6f), theme::readable (colour));
 }
 
 /** Da -60 a +6 dB lungo una corsa: a meta' circa -12 dB, come i fader del mixer. */

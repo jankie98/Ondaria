@@ -188,7 +188,7 @@ te::Plugin* findRackInstance (te::Track& track, const te::RackType& rack)
 }
 
 //==============================================================================
-te::Plugin::Ptr createRack (te::AudioTrack& track, int index, const juce::String& name)
+te::Plugin::Ptr createRack (te::Track& track, int index, const juce::String& name)
 {
     auto& edit = track.edit;
     auto rack = edit.getRackList().addNewRack();
@@ -204,7 +204,7 @@ te::Plugin::Ptr createRack (te::AudioTrack& track, int index, const juce::String
     return track.pluginList.insertPlugin (te::RackInstance::create (*rack), index);
 }
 
-te::Plugin::Ptr group (te::AudioTrack& track, const te::Plugin::Array& plugins)
+te::Plugin::Ptr group (te::Track& track, const te::Plugin::Array& plugins)
 {
     // Nell'ordine della traccia, solo quelli che ci sono davvero
     te::Plugin::Array ordered;
@@ -247,7 +247,7 @@ bool ungroup (te::Plugin& instance)
     if (! canUngroup (instance))
         return false;
 
-    auto track = dynamic_cast<te::AudioTrack*> (instance.getOwnerTrack());
+    auto track = instance.getOwnerTrack();
 
     if (track == nullptr)
         return false;

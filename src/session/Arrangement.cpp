@@ -8,6 +8,7 @@
 #include "Warp.h"
 #include "Session.h"
 #include "Freeze.h"
+#include "Groups.h"
 
 namespace te = tracktion;
 using namespace tracktion::literals;
@@ -238,6 +239,7 @@ namespace
             // La traccia si sente anche se e' muta o se un'altra e' in solo
             te::Track::Array only;
             only.add (&track);
+            const groups::ScopedUnmute groupHeard (track);
             const te::FreezePointPlugin::ScopedTrackSoloIsolator isolator (e, only);
             const te::Renderer::ScopedClipSlotDisabler noSlots (e, only);
             te::Renderer::renderToFile ("Unisci le clip", p);

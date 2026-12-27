@@ -9,6 +9,7 @@
 #include "Arrangement.h"
 #include "Automation.h"
 #include "Freeze.h"
+#include "Groups.h"
 
 namespace te = tracktion;
 using namespace tracktion::literals;
@@ -178,6 +179,10 @@ namespace
             for (auto& info : automation::getParameters (*t))
                 rearrangeAutomation (*info.param, blocks);
         }
+
+        for (auto g : groups::getGroups (e))
+            for (auto& info : automation::getParameters (*g))
+                rearrangeAutomation (*info.param, blocks);
 
         // Le etichette seguono; una sezione tagliata a meta' non capita, si sposta solo ai bordi
         std::vector<std::pair<juce::ValueTree, te::BeatPosition>> labels;

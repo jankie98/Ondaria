@@ -6,6 +6,7 @@
 
 #include "Freeze.h"
 #include "Chain.h"
+#include "Groups.h"
 #include "Sidechain.h"
 
 namespace te = tracktion;
@@ -103,6 +104,7 @@ juce::Result freeze (te::AudioTrack& t)
     // Senza grafo di riproduzione durante il render: altrimenti il motore apre il file
     // del freeze mentre ancora non esiste, e ne tiene in cache i dati vuoti (suonerebbe muto)
     transport.freePlaybackContext();
+    const groups::ScopedUnmute groupHeard (t);
     auto result = t.setFrozen (true, te::Track::individualFreeze);
 
     auto& files = t.edit.engine.getAudioFileManager();
