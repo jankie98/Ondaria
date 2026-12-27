@@ -330,7 +330,7 @@
 <p>Le cuffie accanto al nome dicono che stai sentendo il suo ingresso. Con le casse accese un microfono aperto può fischiare: usa le cuffie.</p>
 <h2>Registrare nell'Arrangement</h2>
 <ol><li>Arma una o più tracce.</li><li>Porta la testina dove vuoi cominciare e, se serve, accendi il metronomo.</li><li>Premi <k>F9</k>. Durante la registrazione vedi crescere la forma d'onda o le note.</li><li>Premi di nuovo <k>F9</k> o <k>Spazio</k> per fermare.</li></ol>
-<p>Per registrare a loop nella Session vedi il capitolo <ref id="session"/>; per la chitarra il capitolo <ref id="chitarra"/>. Se cambi progetto o esci mentre registri, la presa viene chiusa e salvata nel progetto corrente.</p>
+<p>Per registrare a loop nella Session vedi il capitolo <ref id="session"/>; per la chitarra il capitolo <ref id="chitarra"/>. Se cambi progetto o esci mentre registri, Ondaria ferma la registrazione e salva il progetto corrente. Se il motore segnala un errore mentre crea la clip, compare <i>Registrazione non completata</i> e il progetto resta aperto. Controlla le tracce prima di riprovare.</p>
 <h2>Cattura: recuperare quello che hai già suonato</h2>
 <p>Ondaria tiene in memoria gli ultimi minuti di MIDI e l'ultimo minuto di audio, anche se non stavi registrando. Se ti è venuta bene un'idea, premi <k>Ctrl</k>+<k>Maiusc</k>+<k>C</k> o la freccia di cattura.</p>
 <ul><li>Vale per le tracce armate o pronte.</li><li>Nella Session la clip va nel primo slot libero, nelle altre viste sulla linea del tempo.</li><li>Se il brano andava, la clip è allineata alle battute in cui l'hai suonata.</li><li>A trasporto fermo diventa un loop al tempo del progetto, lungo 1, 2, 4... battute.</li><li>La parte prima dell'ultima pausa lunga resta fuori.</li></ul>
@@ -375,7 +375,7 @@
   <pt x="41.78" y="18.13">Marker</pt>
 </fig>
 <h2>Far seguire il tempo</h2>
-<p>Con <b>Warp</b> acceso la clip segue il tempo del progetto senza cambiare altezza. I campioni importati vengono riconosciuti da soli: Ondaria stima il loro tempo dalla durata e dagli attacchi.</p>
+<p>Con <b>Warp</b> acceso la clip segue il tempo del progetto. I modi Completo e Leggero mantengono l’altezza originale. Con <b>Warp</b> spento il file suona alla sua velocità originale. Nella Session il loop continua a ripetersi anche se il trasporto supera la fine della clip. I campioni importati vengono riconosciuti da soli: Ondaria stima il loro tempo dalla durata e dagli attacchi.</p>
 <table class="w1"><tr><th>Comando</th><th>Cosa fa</th></tr>
 <tr><td>Modo: Completo</td><td>Alta qualità, per quasi tutto</td></tr>
 <tr><td>Modo: Leggero</td><td>Meno CPU, un po' meno qualità</td></tr>

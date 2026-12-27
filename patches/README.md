@@ -5,6 +5,34 @@ che servono a Ondaria e che loro non hanno ancora stanno qui come patch, e CMake
 ai sottomoduli durante la configurazione, se non sono già applicate: `tracktion-*.patch` a
 Tracktion Engine, `juce-*.patch` a JUCE.
 
+## tracktion-playhead-init.patch
+
+Con Clang e libstdc++ 16 il costruttore predefinito dello stato atomico della
+testina delle clip audio risulta eliminato. Inizializziamo lo stato esplicitamente
+con posizione assente e tempo zero, come prima della prima lettura audio.
+
+## tracktion-recording-result.patch
+
+Quando si cambia progetto, un avviso asincrono arriva troppo tardi per fermare
+la chiusura. `TransportControl::finishRecordingWithResult()` restituisce al chiamante
+l’esito dello stop dell’arrangement sul thread dei messaggi. La modifica del flag
+di registrazione chiama il listener in modo sincrono. Solo per questa chiamata
+l’errore va a Ondaria, che tiene aperto il progetto. Lo stop ordinario continua
+a mostrare l’avviso di Tracktion. Il test in `RecordingTests.cpp` usa una presa
+audio più corta del minimo accettato per generare un errore reale.
+
+## tracktion-session-seconds.patch
+
+Nella Session una clip senza sincronizzazione di tempo o intonazione viene letta
+in secondi. Passandole solo intervalli in battiti il lettore trovava una durata
+nulla. Ora il nodo riceve durata, offset e loop in secondi. Per le clip in loop
+l’intervallo di ascolto si estende oltre il primo giro. Per quelle a riproduzione
+singola termina alla fine della clip. Il punto di lancio fornito dallo slot viene
+convertito in secondi per partire dal punto giusto anche a trasporto già avviato.
+
+Il gruppo «Audio Session» in `tests/WarpTests.cpp` misura l’uscita su tre giri
+di quattro battute dopo un cambio di tempo, con Warp spento e acceso.
+
 ## tracktion-timestretch-allineamento.patch
 
 Le clip con lo stretch (warp) non cadevano sul beat quando la velocità era diversa da 1.

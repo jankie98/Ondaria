@@ -6,6 +6,7 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 
+#include "HostedPlayer.h"
 #include "session/Arrangement.h"
 #include "session/Session.h"
 #include "session/Tasks.h"
@@ -291,5 +292,76 @@ struct WarpTests final : public juce::UnitTest
 };
 
 static WarpTests warpTests;
+
+// Un launch handle in stato "playing" non garantisce che l'audio arrivi al Master.
+struct SessionAudioTests final : public juce::UnitTest
+{
+    SessionAudioTests() : UnitTest ("Audio Session", "Sonora") {}
+
+    void runTest() override
+    {
+        namespace session = sonora::session;
+        te::Engine engine ("SonoraSessionAudioTests", std::make_unique<sonora::tasks::HeadlessUIBehaviour>(), nullptr);
+        sonora::test::HostedPlayer player (engine);
+        juce::TemporaryFile dir;
+        dir.getFile().createDirectory();
+        constexpr int beatsPerLoop = 16;
+        const auto file = writeClicks (dir.getFile().getChildFile ("quattro-battute.wav"), beatsPerLoop * 0.5, 0.5);
+
+        for (const bool warped : { false, true })
+        {
+            beginTest (warped ? "Warp acceso: i clic seguono il tempo della Session"
+                              : "Warp spento: la scena ripete il file alla velocita' originale");
+
+            auto edit = te::createEmptyEdit (engine, dir.getFile().getChildFile (warped ? "warp.tracktionedit" : "libero.tracktionedit"));
+            edit->ensureNumberOfAudioTracks (1);
+            session::ensureGrid (*edit);
+            session::setUpFilePaths (*edit);
+            edit->tempoSequence.getTempos()[0]->setBpm (120.0);
+            auto& track = *te::getAudioTracks (*edit)[0];
+            auto& slot = *session::getSlot (track, 0);
+            auto clip = dynamic_cast<te::WaveAudioClip*> (session::createClipFromFile (slot, file));
+            expect (clip != nullptr);
+            if (clip == nullptr)
+                continue;
+
+            warp::setWarped (*clip, warped);
+            expect (clip->isLooping());
+            expect (clip->getAutoTempo() == warped);
+
+            // Cambia il tempo dopo l'import e lancia a trasporto gia' avviato.
+            // La fase del file deve partire dal lancio, non dallo zero del progetto.
+            edit->tempoSequence.getTempos()[0]->setBpm (96.0);
+            edit->getLaunchQuantisation().type = te::LaunchQType::none;
+            auto& transport = edit->getTransport();
+            transport.ensureContextAllocated();
+            edit->dispatchPendingUpdatesSynchronously();
+            player.pump();
+            transport.play (false);
+            player.process (0.25);
+            session::launchScene (*edit, 0);
+
+            const double beat = warped ? 60.0 / 96.0 : 0.5;
+            for (int pass = 0; pass < 3; ++pass)
+            {
+                // Il secondo clic di ogni giro, preceduto da una pausa.
+                player.process (beat - 0.22);
+                player.outputPeak = 0.0f;
+                player.process (0.14);
+                expect (player.outputPeak < 0.05f, "Clic in anticipo al giro " + juce::String (pass + 1));
+                player.outputPeak = 0.0f;
+                player.process (0.16);
+                expect (player.outputPeak > 0.1f, "Clic mancante al giro " + juce::String (pass + 1)
+                                                  + ", picco " + juce::String (player.outputPeak, 4));
+                if (pass < 2)
+                    player.process ((beatsPerLoop - 1) * beat - 0.08);
+            }
+
+            transport.stop (false, true);
+        }
+    }
+};
+
+static SessionAudioTests sessionAudioTests;
 
 } // namespace

@@ -1,0 +1,13 @@
+diff --git a/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.h b/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.h
+index 45733ad..e2b7692 100644
+--- a/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.h
++++ b/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.h
+@@ -52,7 +52,7 @@ private:
+         uint32_t lastUpdateMs = 0;
+     };
+ 
+-    std::atomic<State> state;
++    std::atomic<State> state { State { std::nullopt, 0 } };
+ };
+ 
+ //==============================================================================

@@ -817,15 +817,15 @@ juce::Result Recorder::finishForProjectChange()
         return slots;
 
     auto& transport = edit.getTransport();
-    if (transport.isRecording())
-        transport.stopRecording (false);
+    const auto stopped = transport.finishRecordingWithResult();
 
     // Non aspettare il timer: il salvataggio avviene nello stesso giro dei messaggi.
     if (isRecording())
         return juce::Result::fail ("Registrazione ancora in corso. Riprova tra poco.");
 
+    // Anche se un ingresso fallisce, gli altri possono aver creato clip valide.
     finishArrangementTake();
-    return juce::Result::ok();
+    return stopped;
 }
 
 bool Recorder::isRecording() const
