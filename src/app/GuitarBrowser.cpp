@@ -29,6 +29,10 @@ public:
         if (on || over)
             surface::raised (g, getLocalBounds().toFloat(), metrics::radius + 1.0f, false, false);
 
+        // Elenco chiuso: resta l'icona
+        if (getWidth() < 44)
+            return icons::draw (g, icon, getLocalBounds().withSizeKeepingCentre (16, 16).toFloat(), on ? theme::readable (gear::amber) : colours::textMid);
+
         auto r = getLocalBounds().withSizeKeepingCentre (getWidth(), 34);
         icons::draw (g, icon, r.removeFromTop (18).withSizeKeepingCentre (15, 15).toFloat(), on ? theme::readable (gear::amber) : colours::textMid);
         g.setColour (on ? colours::text : colours::textMid);
@@ -89,9 +93,21 @@ GuitarBrowser::GuitarBrowser (te::Engine& e) : engine (e)
     for (auto& [label, icon, p] : pages)
     {
         auto* chip = chips.add (new Tab (label, icon));
-        chip->onClick = [this, p = p] { setPage (p); };
+        chip->setTooltip (label);
+        chip->onClick = [this, p = p]
+        {
+            setPage (p);
+
+            if (state == SidePanel::strip && onPeek != nullptr)
+                onPeek();
+        };
         addAndMakeVisible (chip);
     }
+
+    openButton.setDrawsBackground (true);
+    openButton.onClick = [this] { if (onOpenChanged) onOpenChanged (state != SidePanel::open); };
+    addAndMakeVisible (openButton);
+    setState (SidePanel::open);
 
     importButton.setBaseColour (colours::panel);
     importButton.onClick = [this]
@@ -148,7 +164,6 @@ void GuitarBrowser::setPage (Page p)
 
     const bool models = page == Page::amps || page == Page::pedals;
     importButton.setButtonText (page == Page::sounds ? "Configura la chitarra..." : models ? "Importa modelli NAM" : "Importa un cabinet (IR)");
-    tonesButton.setVisible (tonesAvailable && page != Page::sounds);
     importButton.setTooltip (page == Page::sounds ? "Rivedi ingresso, livello e ascolto" : models ? "Aggiunge alla libreria ampli e pedali veri catturati con Neural Amp Modeler (file .nam o .zip)"
                                     : "Mette nel cabinet la risposta di una cassa vera (WAV, AIFF o FLAC)");
 
@@ -162,9 +177,17 @@ void GuitarBrowser::setTonesAvailable (bool b)
     setPage (page);
 }
 
+void GuitarBrowser::setState (SidePanel s)
+{
+    state = s;
+    openButton.setTooltip (state == SidePanel::open ? "Chiudi l'elenco (Ctrl+B)" : "Tieni aperto l'elenco (Ctrl+B)");
+    resized();
+    repaint();
+}
+
 void GuitarBrowser::setWaiting (bool b)
 {
-    waiting.setVisible (b);
+    isWaiting = b;
     resized();
 }
 
@@ -482,18 +505,48 @@ void GuitarBrowser::paint (juce::Graphics& g)
     g.fillAll (colours::sidebar);
     g.setColour (colours::divider);
     g.fillRect (getLocalBounds().removeFromRight (1));
-    surface::well (g, tabsArea.toFloat(), 10.0f);
+
+    if (state != SidePanel::strip)
+        surface::well (g, tabsArea.toFloat(), 10.0f);
 }
 
 void GuitarBrowser::paintOverChildren (juce::Graphics& g)
 {
-    icons::draw (g, icons::search(), search.getBounds().removeFromLeft (30).withSizeKeepingCentre (13, 13).toFloat(), colours::textDim);
+    if (state != SidePanel::strip)
+        icons::draw (g, icons::search(), search.getBounds().removeFromLeft (30).withSizeKeepingCentre (13, 13).toFloat(), colours::textDim);
 }
 
 void GuitarBrowser::resized()
 {
+    const bool strip = state == SidePanel::strip;
+
+    for (auto* c : std::initializer_list<juce::Component*> { &search, &list, &importButton })
+        c->setVisible (! strip);
+
+    tonesButton.setVisible (! strip && tonesAvailable && page != Page::sounds);
+    waiting.setVisible (! strip && isWaiting);
+
+    if (strip)
+    {
+        // Le stesse misure della libreria chiusa
+        auto r = getLocalBounds().reduced (6, 14);
+        openButton.setBounds (r.removeFromTop (32));
+        r.removeFromTop (10);
+
+        for (auto* c : chips)
+        {
+            c->setBounds (r.removeFromTop (34));
+            r.removeFromTop (2);
+        }
+
+        return;
+    }
+
     auto r = getLocalBounds().reduced (12, 12);
-    search.setBounds (r.removeFromTop (32));
+    auto top = r.removeFromTop (32);
+    openButton.setBounds (top.removeFromRight (32));
+    top.removeFromRight (6);
+    search.setBounds (top);
     r.removeFromTop (10);
     tabsArea = r.removeFromTop (52);
     auto line = tabsArea.reduced (3);

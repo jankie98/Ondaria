@@ -778,6 +778,16 @@ void DragNumber::setValue (double v, juce::NotificationType n)
         onChange (value);
 }
 
+juce::String DragNumber::getDisplayText() const
+{
+    if (toText != nullptr)
+        return toText (value);
+
+    // Le cifre dopo la virgola compaiono solo se contano
+    const juce::String number (value, decimals);
+    return decimals > 0 ? number.trimCharactersAtEnd ("0").trimCharactersAtEnd (".") : number;
+}
+
 void DragNumber::paint (juce::Graphics& g)
 {
     if (! onDisplay)
@@ -791,9 +801,7 @@ void DragNumber::paint (juce::Graphics& g)
 
     if (onDisplay)
     {
-        // Le cifre dopo la virgola compaiono solo se contano
-        if (decimals > 0)
-            number = number.trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
+        number = getDisplayText();
 
         if (isMouseOverOrDragging())
         {
@@ -802,8 +810,8 @@ void DragNumber::paint (juce::Graphics& g)
         }
 
         const float width = (float) getWidth();
-        dots::text (g, number, getLocalBounds().toFloat(), dots::textWidth (number, 3.0f) <= width ? 2.6f : 2.0f,
-                    colours::displayWarm, juce::Justification::centredRight);
+        dots::text (g, number, getLocalBounds().toFloat(), dots::textWidth (number, 3.0f) <= width ? displayPitch : 2.0f,
+                    colours::displayWarm, juce::Justification::centredRight, juce::Colour());
         return;
     }
 

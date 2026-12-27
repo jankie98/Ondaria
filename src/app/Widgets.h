@@ -218,6 +218,10 @@ public:
 
     /** Cifre a puntini, senza fondo ne' unita': per stare dentro un display. */
     void setOnDisplay()                          { onDisplay = true; repaint(); }
+    static constexpr float displayPitch = 2.6f;
+
+    /** Il valore come si legge sul display. */
+    juce::String getDisplayText() const;
 
     void paint (juce::Graphics&) override;
     void resized() override;

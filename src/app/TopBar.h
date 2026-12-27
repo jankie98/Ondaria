@@ -82,7 +82,10 @@ private:
     // Display
     std::unique_ptr<DisplayButton> positionButton, tapButton, timeSigButton;
     bool showClock = false;                     ///< minuti e secondi invece delle battute
-    juce::Rectangle<int> displayArea, separators[2];
+    void layoutTempo();         ///< numero e "BPM" insieme, al centro della loro parte del display
+
+    juce::Rectangle<int> displayArea, tempoArea, separators[2];
+    int tempoColumns = 0;
 };
 
 } // namespace sonora

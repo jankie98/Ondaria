@@ -35,7 +35,11 @@ public:
     std::function<void (const juce::String&)> onStatus;
     std::function<void (const juce::String&)> onProblem;    ///< resta scritto finche' non lo si chiude
 
-    void focusSearch()                          { browser.focusSearch(); }
+    void focusSearch()                          { sidePeek.peek(); browser.focusSearch(); }
+
+    /** L'elenco a sinistra si riduce insieme alla libreria delle altre viste. */
+    void setBrowserCollapsed (bool b)           { sidePeek.setCollapsed (b); }
+    std::function<void (bool)> onBrowserCollapsed;
     std::function<void()> onShowAudioSettings;
 
     /** Registra la chitarra o ferma la presa. False se la chitarra non e' ancora pronta. */
@@ -145,6 +149,7 @@ private:
     bool showingTones = false;
 
     GuitarBrowser browser;
+    SidePeek sidePeek { browser, [this] { browser.setState (sidePeek.getState()); resized(); } };
     ToneList toneList;
     ToneWelcome toneWelcome;
     IconButton previousButton, nextButton, saveButton, compactButton, liveButton;

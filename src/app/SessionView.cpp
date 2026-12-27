@@ -248,7 +248,7 @@ namespace
         }
     }
 
-    /** Un valore da leggere al volo: cifre normali e nitide. */
+    /** Il volume su un piccolo display a puntini. */
     class Readout final : public juce::Component
     {
     public:
@@ -265,9 +265,10 @@ namespace
             const auto area = getLocalBounds().toFloat();
             const auto box = area.withSizeKeepingCentre (juce::jmin (area.getWidth(), 92.0f), area.getHeight());
             surface::display (g, box, 5.0f);
-            g.setColour (colours::displayText);
-            g.setFont (fonts::mono (12.5f));
-            g.drawText (text, box, juce::Justification::centred, false);
+
+            // In una colonna stretta si toglie l'unita', mai una cifra
+            const auto shown = dots::textWidth (text, 2.0f) <= box.getWidth() - 8.0f ? text : text.upToFirstOccurrenceOf (" ", false, false);
+            dots::text (g, shown, box, 2.0f, colours::displayWarm, juce::Justification::centred, juce::Colour());
         }
 
     private:

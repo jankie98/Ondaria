@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "SidePeek.h"
 #include "Tone3000View.h"
 #include "Widgets.h"
 #include "session/GuitarRig.h"
@@ -31,6 +32,11 @@ public:
 
     void focusSearch()          { search.grabKeyboardFocus(); }
     void showPedals()           { setPage (Page::pedals); }
+
+    /** Come la libreria delle altre viste: chiusa resta una striscia con le quattro pagine. */
+    void setState (SidePanel);
+    std::function<void (bool shouldBeOpen)> onOpenChanged;
+    std::function<void()> onPeek;
 
     /** I moduli che si possono aggiungere alla catena. */
     struct PedalType { const char *name, *type, *kind; };
@@ -105,7 +111,9 @@ private:
     juce::Rectangle<int> tabsArea;
     juce::ListBox list;
     FlatButton importButton { {}, 12.0f }, tonesButton { "Sfoglia TONE3000", 13.0f };
-    bool tonesAvailable = false;
+    IconButton openButton { "Chiudi l'elenco", icons::sidePanel() };
+    SidePanel state = SidePanel::open;
+    bool tonesAvailable = false, isWaiting = false;
     juce::String lastState;
 };
 

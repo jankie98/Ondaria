@@ -85,7 +85,8 @@ private:
     void showMainMenu();
     void toggleTheme();
     void togglePerformance();
-    int browserWidth() const;
+    int browserWidth() const;               ///< lo spazio che toglie alle viste
+    int openBrowserWidth() const;
     void setBrowserCollapsed (bool);
     juce::PopupMenu scaleMenu();
     juce::PopupMenu isolationMenu();
@@ -196,7 +197,8 @@ private:
     // Misure scelte trascinando i bordi: 0 = quella di partenza
     int chosenBrowserWidth = 0, chosenDeviceHeight = 0, chosenClipHeight = 0;
     bool detailCollapsed = false, detailChosen = false, detailTouched = false;     // chosen: scelto col pulsante, e ricordato
-    bool browserCollapsed = false;         ///< resta la striscia con le sezioni
+    bool browserCollapsed = false;         ///< resta la striscia con le sezioni, anche in Guitar Studio
+    SidePeek sidePeek { browser, [this] { browser.setState (sidePeek.getState()); resized(); repaint(); } };
     juce::String detailTitleShown;
 
     // Altezza del pannello dettaglio mentre scorre verso quella nuova

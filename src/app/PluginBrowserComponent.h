@@ -9,6 +9,7 @@
 #include <tracktion_engine/tracktion_engine.h>
 
 #include "SamplePreview.h"
+#include "SidePeek.h"
 #include "Widgets.h"
 
 namespace sonora
@@ -47,10 +48,10 @@ public:
     /** Apre la sezione dei device: ci si arriva dalla catena vuota. */
     void showDevices()      { search.clear(); setSection (Section::devices); }
 
-    /** Chiusa resta una striscia con le quattro sezioni, che la riaprono. */
-    static constexpr int collapsedWidth = 44;
-    void setCollapsed (bool);
+    /** Chiusa resta una striscia con le quattro sezioni, che si apre al passaggio del mouse. */
+    void setState (SidePanel);
     std::function<void (bool shouldBeOpen)> onOpenChanged;
+    std::function<void()> onPeek;               ///< clic su una sezione della striscia
 
     /** Il brano aperto: l'ascolto dei campioni ne segue il tempo. */
     std::function<tracktion::Edit*()> getEdit;
@@ -119,6 +120,7 @@ private:
     juce::Array<juce::File> findSamples (const juce::String& query) const;
     void updateEmptyText();
     void setSection (Section);
+    void updateSection();
     void showPluginGrouping();
     void chooseSampleFolder();
 
@@ -131,7 +133,8 @@ private:
     IconButton openButton { "Chiudi la libreria", icons::sidePanel() };
     SamplePreview preview { engine };
     juce::Rectangle<int> tabArea;
-    bool collapsed = false;
+    SidePanel state = SidePanel::open;
+    bool isStrip() const    { return state == SidePanel::strip; }
 
     Section section = Section::devices;
     bool pluginsByMaker = false;

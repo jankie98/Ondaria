@@ -74,8 +74,8 @@ private:
 class TopBar::DisplayButton final : public juce::Button
 {
 public:
-    DisplayButton (const juce::String& name, float dotPitch, juce::Justification j, const juce::String& hint = {})
-        : juce::Button (name), pitch (dotPitch), justification (j), hoverText (hint)
+    DisplayButton (const juce::String& name, juce::Justification j, const juce::String& hint = {})
+        : juce::Button (name), justification (j), hoverText (hint)
     {
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
     }
@@ -99,11 +99,11 @@ public:
         }
 
         const auto& shown = highlighted && hoverText.isNotEmpty() ? hoverText : text;
-        dots::text (g, shown, r, dots::textWidth (shown, pitch) <= r.getWidth() ? pitch : 2.0f, colours::displayWarm, justification);
+        dots::text (g, shown, r, dots::textWidth (shown, 3.0f) <= r.getWidth() ? DragNumber::displayPitch : 2.0f,
+                    colours::displayWarm, justification, juce::Colour());
     }
 
 private:
-    float pitch;
     juce::Justification justification;
     juce::String text, hoverText;
 };
@@ -111,15 +111,15 @@ private:
 //==============================================================================
 TopBar::TopBar (te::Engine& e)
     : engine (e), recordButton (std::make_unique<RecordButton>()),
-      positionButton (std::make_unique<DisplayButton> ("Posizione", 3.0f, juce::Justification::centred)),
-      tapButton (std::make_unique<DisplayButton> ("Batti il tempo", 2.0f, juce::Justification::centred, "TAP")),
-      timeSigButton (std::make_unique<DisplayButton> ("Metro", 2.0f, juce::Justification::centred))
+      positionButton (std::make_unique<DisplayButton> ("Posizione", juce::Justification::centred)),
+      tapButton (std::make_unique<DisplayButton> ("Batti il tempo", juce::Justification::centredLeft, "TAP")),
+      timeSigButton (std::make_unique<DisplayButton> ("Metro", juce::Justification::centred))
 {
     menuButton.onClick = [this] { if (onShowMenu) onShowMenu(); };
 
     for (auto* b : { &sessionButton, &arrangementButton, &guitarButton })
     {
-        b->setOnColours (colours::hover, colours::text);
+        b->setOnColours (colours::accent, colours::ink);
         addAndMakeVisible (b);
     }
 
@@ -255,6 +255,16 @@ void TopBar::tap()
     }
 }
 
+void TopBar::layoutTempo()
+{
+    tempoColumns = dots::columnsFor (tempo.getDisplayText());
+    const int shift = juce::roundToInt ((float) (tempoColumns - dots::columnsFor (tapButton->getText())) * DragNumber::displayPitch / 2.0f);
+    auto r = tempoArea;
+    tempo.setBounds (r.removeFromLeft (tempoArea.getWidth() / 2 + shift - 4));
+    r.removeFromLeft (8);
+    tapButton->setBounds (r.withWidth (juce::jmin (r.getWidth(), 54)));
+}
+
 void TopBar::timerCallback()
 {
     juce::String position ("01.1.1");
@@ -305,6 +315,9 @@ void TopBar::timerCallback()
 
         if (! tempo.isMouseButtonDown())
             tempo.setValue (ts.getTempos()[0]->getBpm(), juce::dontSendNotification);
+
+        if (dots::columnsFor (tempo.getDisplayText()) != tempoColumns)
+            layoutTempo();
 
         auto& sig = *ts.getTimeSigs()[0];
         timeSigButton->setText (juce::String (sig.numerator.get()) + "/" + juce::String (sig.denominator.get()));
@@ -413,7 +426,7 @@ void TopBar::resized()
     };
 
     // Tre gruppi: il trasporto col display, le viste, il resto
-    constexpr int displayWidth = 278, groupGap = 11, zoneGap = 16, playWidth = 35;
+    constexpr int displayWidth = 358, groupGap = 11, zoneGap = 16, playWidth = 35;
     const int recordWidth = RecordButton::getBestWidth();
     const int leftWidth = iconWidth + 6 + logoSize + groupGap + 3 + 2 * (playWidth + 2) + recordWidth + 3 + groupGap + displayWidth;
 
@@ -442,11 +455,10 @@ void TopBar::resized()
     displayArea = juce::Rectangle<int> (x, 0, displayWidth, r.getHeight()).withSizeKeepingCentre (displayWidth, 38);
     auto d = displayArea.reduced (7, 4);
     const auto separate = [&d] { d.removeFromLeft (6); auto line = d.removeFromLeft (1).reduced (0, 4); d.removeFromLeft (6); return line; };
-    positionButton->setBounds (d.removeFromLeft (93));
+    positionButton->setBounds (d.removeFromLeft (108));
     separators[0] = separate();
-    tempo.setBounds (d.removeFromLeft (52));
-    d.removeFromLeft (6);
-    tapButton->setBounds (d.removeFromLeft (38));
+    tempoArea = d.removeFromLeft (140);
+    layoutTempo();
     separators[1] = separate();
     timeSigButton->setBounds (d);
 

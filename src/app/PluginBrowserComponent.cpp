@@ -174,14 +174,14 @@ PluginBrowserComponent::PluginBrowserComponent (te::Engine& e) : engine (e)
         {
             setSection (s);
 
-            if (collapsed && onOpenChanged != nullptr)
-                onOpenChanged (true);
+            if (isStrip() && onPeek != nullptr)
+                onPeek();
         };
         addAndMakeVisible (b);
     }
 
     openButton.setDrawsBackground (true);
-    openButton.onClick = [this] { if (onOpenChanged) onOpenChanged (collapsed); };
+    openButton.onClick = [this] { if (onOpenChanged) onOpenChanged (state != SidePanel::open); };
     addAndMakeVisible (openButton);
 
     preview.getEdit = [this] { return getEdit != nullptr ? getEdit() : nullptr; };
@@ -241,13 +241,13 @@ void PluginBrowserComponent::paint (juce::Graphics& g)
     g.setColour (colours::divider);
     g.fillRect (getLocalBounds().removeFromRight (1));
 
-    if (! collapsed)
+    if (! isStrip())
         surface::well (g, tabArea.toFloat(), 9.0f);
 }
 
 void PluginBrowserComponent::paintOverChildren (juce::Graphics& g)
 {
-    if (collapsed)
+    if (isStrip())
         return;
 
     icons::draw (g, icons::search(), search.getBounds().removeFromLeft (30).withSizeKeepingCentre (13, 13).toFloat(),
@@ -268,25 +268,26 @@ void PluginBrowserComponent::paintOverChildren (juce::Graphics& g)
     }
 }
 
-void PluginBrowserComponent::setCollapsed (bool shouldCollapse)
+void PluginBrowserComponent::setState (SidePanel s)
 {
-    collapsed = shouldCollapse;
-    openButton.setTooltip (collapsed ? "Apri la libreria (Ctrl+B)" : "Chiudi la libreria (Ctrl+B)");
+    state = s;
+    openButton.setTooltip (state == SidePanel::open ? "Chiudi la libreria (Ctrl+B)" : "Tieni aperta la libreria (Ctrl+B)");
 
-    if (collapsed)
+    if (isStrip())
         preview.stop();
 
-    setSection (section);
+    updateSection();
+    rebuildRows();
 }
 
 void PluginBrowserComponent::resized()
 {
     for (auto* c : std::initializer_list<juce::Component*> { &search, &list })
-        c->setVisible (! collapsed);
+        c->setVisible (! isStrip());
 
-    if (collapsed)
+    if (isStrip())
     {
-        // Una striscia con le quattro sezioni: un clic riapre quella
+        // Una striscia con le quattro sezioni: il mouse sopra la apre
         auto r = getLocalBounds().reduced (6, 14);
         openButton.setBounds (r.removeFromTop (32));
         r.removeFromTop (10);
@@ -404,13 +405,19 @@ void PluginBrowserComponent::setSection (Section next)
         search.setText ({}, false);
     }
 
-    manageButton.setVisible (! collapsed && section == Section::plugins);
-    groupingButton.setVisible (! collapsed && section == Section::plugins);
+    updateSection();
+    rebuildRows();
+}
+
+void PluginBrowserComponent::updateSection()
+{
+    manageButton.setVisible (! isStrip() && section == Section::plugins);
+    groupingButton.setVisible (! isStrip() && section == Section::plugins);
     groupingButton.setButtonText (pluginsByMaker ? "Per marca" : "Per tipo");
-    folderButton.setVisible (! collapsed && section == Section::samples);
+    folderButton.setVisible (! isStrip() && section == Section::samples);
     folderButton.setTooltip (sampleFolder.getFullPathName());
     resized();
-    rebuildRows();
+    repaint();
 }
 
 void PluginBrowserComponent::showPluginGrouping()
@@ -654,7 +661,7 @@ void PluginBrowserComponent::rebuildRows()
     else                                            addSampleRows();
 
     // L'ascolto serve dove ci sono campioni
-    const bool hasSamples = ! collapsed && std::any_of (rows.begin(), rows.end(), [] (auto& row) { return row.file != juce::File(); });
+    const bool hasSamples = ! isStrip() && std::any_of (rows.begin(), rows.end(), [] (auto& row) { return row.file != juce::File(); });
 
     if (hasSamples != preview.isVisible())
     {

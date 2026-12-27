@@ -111,6 +111,8 @@ MainComponent::MainComponent (te::Engine& e)
     browser.getEdit = [this] { return edit.get(); };
     browser.onManagePlugins = [this] { showPluginManager(); };
     browser.onProblem = [this] (const juce::String& s) { problem (s); };
+    browser.onPeek = [this] { sidePeek.peek(); };
+    guitarView.onBrowserCollapsed = [this] (bool b) { setBrowserCollapsed (b); };
     browser.onOpenChanged = [this] (bool open) { setBrowserCollapsed (! open); };
     browser.onPluginChosen = [this] (const juce::PluginDescription& d) { insertDevice (d); };
 
@@ -190,6 +192,8 @@ MainComponent::MainComponent (te::Engine& e)
     addChildComponent (audioEditor);
     addAndMakeVisible (browserHandle);
     addAndMakeVisible (detailHandle);
+    browser.toFront (false);        // chiusa, si apre sopra alle viste
+    browserHandle.toFront (false);
     audioEditor.onStatus = [this] (const juce::String& m) { status (m); };
     deviceChain.onStatus = [this] (const juce::String& m) { status (m); };
     setDetail (Detail::devices);
@@ -696,7 +700,10 @@ void MainComponent::resized()
     r = placeSideColumn (r);
     midiMapOverlay.setBounds (getLocalBounds());
     guitarView.setBounds (r);
-    browser.setBounds (r.removeFromLeft (browserWidth()));
+
+    // Aperta al passaggio del mouse sta sopra alle viste, che non si spostano
+    const auto side = r.removeFromLeft (browserWidth());
+    browser.setBounds (sidePeek.getState() == SidePanel::peeking && ! side.isEmpty() ? side.withWidth (openBrowserWidth()) : side);
 
     auto detailArea = r.removeFromBottom (getDetailHeight());
     const auto detailTop = detailArea.getY();
@@ -769,8 +776,13 @@ int MainComponent::browserWidth() const
         return 0;
 
     if (browserCollapsed)
-        return PluginBrowserComponent::collapsedWidth;
+        return SidePeek::stripWidth;
 
+    return openBrowserWidth();
+}
+
+int MainComponent::openBrowserWidth() const
+{
     // La larghezza scelta resta quella: se la finestra e' piccola si stringe solo per ora
     const int most = juce::jlimit (minBrowserWidth, maxBrowserWidth, getWidth() - minViewWidth);
     return juce::jlimit (minBrowserWidth, most, chosenBrowserWidth > 0 ? chosenBrowserWidth : metrics::browserWidth);
@@ -805,7 +817,8 @@ void MainComponent::loadPanelSizes()
         browserCollapsed = settings->getBoolValue ("libreriaChiusa");
     }
 
-    browser.setCollapsed (browserCollapsed);
+    sidePeek.setCollapsed (browserCollapsed);
+    guitarView.setBrowserCollapsed (browserCollapsed);
     updateCollapseButton();
 }
 
@@ -815,7 +828,8 @@ void MainComponent::setBrowserCollapsed (bool shouldCollapse)
         return;
 
     browserCollapsed = shouldCollapse;
-    browser.setCollapsed (browserCollapsed);
+    sidePeek.setCollapsed (browserCollapsed);
+    guitarView.setBrowserCollapsed (browserCollapsed);
     savePanelSizes();
     resized();
     repaint();
@@ -1092,7 +1106,7 @@ void MainComponent::focusSearch()
     if (view == TopBar::View::guitar)
         return guitarView.focusSearch();
 
-    setBrowserCollapsed (false);
+    sidePeek.peek();
     browser.focusSearch();
 }
 
@@ -1188,7 +1202,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     if (is ('k'))                          { showCommandPalette(); return true; }
     if (is ('m'))                          { setMidiMapping (! midiMapPanel.isVisible()); return true; }
     if (is ('f'))                          { focusSearch(); return true; }
-    if (is ('b') && browser.isVisible())   { setBrowserCollapsed (! browserCollapsed); return true; }
+    if (is ('b') && ! performance::enabled)   { setBrowserCollapsed (! browserCollapsed); return true; }
     if (is ('g') && mods.isShiftDown())   { setDetail (Detail::devices); deviceChain.ungroupSelection(); return true; }
     if (is ('g'))                          { setDetail (Detail::devices); deviceChain.groupSelection(); return true; }
 
@@ -1461,7 +1475,7 @@ void MainComponent::showCommandPalette()
     add ("Nuova sessione di riferimento elettrica", {}, [this] { createReference (reference::Kind::electric); });
     add ("Prova di durata: 5 minuti", {}, [this] { startEnduranceTest (300.0); });
     add ("Prova di durata: un'ora", {}, [this] { startEnduranceTest (endurance::targetSeconds); });
-    if (browser.isVisible())
+    if (! performance::enabled)
         add (browserCollapsed ? "Apri la libreria" : "Chiudi la libreria", "Ctrl+B", [this] { setBrowserCollapsed (! browserCollapsed); });
 
     add ("Gestisci e scansiona plugin", {}, [this] { showPluginManager(); });
