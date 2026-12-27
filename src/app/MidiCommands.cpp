@@ -127,6 +127,9 @@ void MainComponent::setUpMidiMapping()
     trigger ("looperRemove", "Looper: togli l'ultimo strato", [this] { if (auto l = guitarView.getLooper()) l->removeLast(); });
     trigger ("looperClear", "Looper: svuota", [this] { if (auto l = guitarView.getLooper()) l->removeAll(); });
 
+    trigger ("comparePlay", "Reamping: riascolta la presa", [this] { guitarView.playComparison(); });
+    trigger ("compareNext", "Reamping: suono successivo", [this] { guitarView.stepVersion(); });
+
     trigger ("guitarMute", "Chitarra: muta e accorda", [this] { guitarView.toggleMute(); });
     trigger ("live", juce::String::fromUTF8 ("Chitarra: modalit\xc3\xa0 live"), [this]
     {

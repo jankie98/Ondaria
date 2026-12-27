@@ -8,6 +8,7 @@
 
 #include "HostedPlayer.h"
 #include "devices/AmpDevices.h"
+#include "dsp/Loudness.h"
 #include "session/AudioInputs.h"
 #include "session/GuitarRig.h"
 #include "session/GuitarTakes.h"
@@ -300,9 +301,11 @@ struct GuitarRecordingTests final : public juce::UnitTest
             const auto& other = guitar::getFactorySounds().back();     // senza ampli: altri valori, altri moduli accesi
             expect (other.name != name);
 
-            te::Clip* made = nullptr;
-            const auto result = guitar::playThrough (track, *di, other, &made);
+            std::vector<te::Clip*> all;
+            const auto result = guitar::playThrough (track, *di, { other }, &all);
             expect (result.wasOk(), result.getErrorMessage());
+            expectEquals ((int) all.size(), 1);
+            auto made = all.empty() ? nullptr : all.front();
             settle();
             expectEquals (guitar::getSoundName (track), name);
             expect (! guitar::isSoundModified (track));
@@ -342,6 +345,135 @@ struct GuitarRecordingTests final : public juce::UnitTest
             expect (! di->isMuted());
             expectEquals (guitar::getSoundName (track), name);
             clear();
+        }
+
+        beginTest ("Piu' preset insieme: tante versioni, allo stesso volume, e un annulla solo");
+        {
+            guitar::setRecordMode (recorder, track, Mode::both);
+            settle();
+            take (1.2);
+            stop();
+            auto di = dynamic_cast<te::WaveAudioClip*> (track.getClips().getFirst());
+            expect (di != nullptr);
+
+            if (di == nullptr)
+                return;
+
+            using Kind = guitar::Version::Kind;
+            const auto& factory = guitar::getFactorySounds();
+            const auto name = guitar::getSoundName (track);
+            const auto versions = [&] { return guitar::getVersions (track, di->itemID); };
+            expect (guitar::getCleanTakes (track) == std::vector { di->itemID });
+            expectEquals ((int) versions().size(), 2);
+            expect (guitar::hasSameVolume (track));
+
+            const auto result = guitar::playThrough (track, *di, { factory[0], factory[3], factory[5] });
+            expect (result.wasOk(), result.getErrorMessage());
+            settle();
+            auto all = versions();
+            expectEquals ((int) all.size(), 5);
+
+            if (all.size() != 5)
+                return;
+
+            expect (all[0].kind == Kind::now && all[1].kind == Kind::recorded && all[2].kind == Kind::made);
+            expectEquals (all[2].name, factory[0].name);
+            expectEquals (all[4].name, factory[5].name);
+            expect (! te::findClipForID (*edit, all[2].clip)->isMuted(), "Si sente la prima");
+            expect (te::findClipForID (*edit, all[3].clip)->isMuted() && di->isMuted());
+            expectEquals (guitar::getSoundName (track), name);
+
+            // Lo stesso volume si misura sui file, con il volume di ogni clip
+            const auto level = [&] (const guitar::Version& v)
+            {
+                auto c = dynamic_cast<te::WaveAudioClip*> (te::findClipForID (*edit, v.clip));
+                std::unique_ptr<juce::AudioFormatReader> reader (engine.getAudioFileFormatManager().readFormatManager.createReaderFor (c->getSourceFileReference().getFile()));
+                const auto start = (int) (c->getPosition().getOffset().inSeconds() * reader->sampleRate);
+                juce::AudioBuffer<float> audio (2, juce::jmin ((int) reader->lengthInSamples - start, (int) (c->getPosition().getLength().inSeconds() * reader->sampleRate)));
+                reader->read (&audio, 0, audio.getNumSamples(), start, true, true);
+                sonora::dsp::Loudness loudness (reader->sampleRate);
+                loudness.process (audio.getReadPointer (0), audio.getReadPointer (1), (size_t) audio.getNumSamples());
+                return (float) loudness.getLufs() + c->getGainDB();
+            };
+
+            for (int i : { 2, 3, 4 })
+                expectWithinAbsoluteError (level (all[(size_t) i]), level (all[1]), 0.2f);
+
+            expect (std::abs (all[3].matchDb) > 0.1f || std::abs (all[4].matchDb) > 0.1f, "I preset suonavano gia' uguali: la prova non dice niente");
+            expectEquals (all[1].matchDb, 0.0f);
+
+            // Spegnendolo ognuna torna al suo volume, compreso quello dato a mano
+            auto third = dynamic_cast<te::WaveAudioClip*> (te::findClipForID (*edit, all[3].clip));
+            third->setGainDB (third->getGainDB() - 3.0f);
+            edit->getUndoManager().beginNewTransaction();
+            guitar::setSameVolume (track, false);
+            expectWithinAbsoluteError (third->getGainDB(), -3.0f, 0.01f);
+            expectEquals (versions()[3].matchDb, 0.0f);
+            edit->getUndoManager().undo();
+            expect (guitar::hasSameVolume (track));
+            edit->getUndoManager().undo();
+            settle();
+            expectEquals ((int) versions().size(), 2, "Un annulla solo le toglie tutte");
+            clear();
+        }
+
+        beginTest ("Tieni questo suono: la catena di adesso diventa una versione, e si puo' riprendere");
+        {
+            guitar::setRecordMode (recorder, track, Mode::di);
+            settle();
+            take();
+            stop();
+            auto di = dynamic_cast<te::WaveAudioClip*> (track.getClips().getFirst());
+            expect (di != nullptr);
+
+            if (di == nullptr)
+                return;
+
+            const auto name = guitar::getSoundName (track);
+            auto gain = guitar::getModules (track)[3]->getAutomatableParameter (1);
+            const auto original = gain->getCurrentValue();
+            gain->setParameter (original + 1.5f, juce::sendNotificationSync);
+            settle();
+            const auto changed = gain->getCurrentValue();
+            te::Clip* made = nullptr;
+            const auto result = guitar::keepSound (track, *di, &made);
+            expect (result.wasOk(), result.getErrorMessage());
+            settle();
+            expect (made != nullptr);
+
+            if (made == nullptr)
+                return;
+
+            expectEquals (made->getName(), name + " (modificato)");
+            expectGreaterThan (read (made).peak, 0.02f);
+            expectEquals (guitar::getModules (track)[3]->getAutomatableParameter (1)->getCurrentValue(), changed);
+            edit->getUndoManager().beginNewTransaction();
+            expect (guitar::applySound (track, guitar::getFactorySounds().back()).wasOk());
+            settle();
+            expect (guitar::useSoundOf (track, made->itemID).wasOk());
+            settle();
+            expectWithinAbsoluteError (guitar::getModules (track)[3]->getAutomatableParameter (1)->getCurrentValue(), changed, 0.001f);
+            expect (guitar::useSoundOf (track, di->itemID).failed());
+            clear();
+        }
+
+        beginTest ("Il volume percepito segue la norma");
+        {
+            // BS.1770: un seno a 997 Hz a 0 dBFS su un canale solo vale -3.01 LUFS
+            for (const double rate : { 44100.0, 48000.0, 96000.0 })
+            {
+                sonora::dsp::Loudness loudness (rate);
+                std::vector<float> sine ((size_t) (rate * 2.0)), nothing (sine.size());
+
+                for (size_t i = 0; i < sine.size(); ++i)
+                    sine[i] = (float) std::sin (juce::MathConstants<double>::twoPi * 997.0 * (double) i / rate);
+
+                loudness.process (sine.data(), nothing.data(), sine.size());
+                expectWithinAbsoluteError (loudness.getLufs(), -3.01, 0.05);
+                sonora::dsp::Loudness silent (rate);
+                silent.process (nothing.data(), nothing.data(), nothing.size());
+                expectEquals (silent.getLufs(), sonora::dsp::Loudness::silence);
+            }
         }
 
         beginTest ("Un'altra traccia sullo stesso ingresso, spenta, resta muta");

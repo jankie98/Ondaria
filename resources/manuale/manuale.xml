@@ -554,7 +554,7 @@
   <pt x="68.75" y="9.09">Cassa e microfono</pt>
   <pt x="90.42" y="9.09">Uscita e ascolto</pt>
   <pt x="18.61" y="53.07">Catena degli effetti</pt>
-  <pt x="18.61" y="83.05">Registrazione e looper</pt>
+  <pt x="18.61" y="83.05">Registrazione, looper e reamping</pt>
 </fig>
 <h3>Ingresso e uscita</h3>
 <ul><li><b>Trim</b> (±24 dB): regola il livello prima di tutto, registrazione compresa. Il consiglio sotto l'indicatore dice se alzare o abbassare.</li><li><b>Ascolto</b>: accende il suono dal vivo. Se senti anche la chitarra pulita, abbassa l'ascolto diretto sulla scheda: sulla UMC404HD è la manopola MIX, da girare verso PB.</li><li><b>Ritardo</b>: la stima di scheda e plugin insieme.</li></ul>
@@ -580,11 +580,11 @@
 <p>Dopo il primo accesso trovi anche Preferiti, Scaricati, Creati da te, Di tendenza e Nuovi. Se un suono ha più modelli li scegli dal menu accanto al nome. Ogni suono ha la licenza di chi l'ha fatto: controllala prima di pubblicare.</p>
 <h2>Registrare la chitarra</h2>
 <fig id="regbar" cap="La barra di registrazione." w="100">
-  <pt x="1.69" y="16.89">Pagina Registra o Looper</pt>
+  <pt x="1.69" y="16.89">Le tre pagine: Registra, Looper, Reamping</pt>
   <pt x="11.57" y="20.95">Registra</pt>
   <pt x="30.91" y="20.95">Prese precedenti e successive</pt>
   <pt x="44.43" y="20.95">Riascolta la presa</pt>
-  <pt x="53.55" y="20.95">Prova un altro preset</pt>
+  <pt x="53.55" y="20.95">Prova altri suoni</pt>
   <pt x="68.33" y="20.95">Che cosa registrare</pt>
   <pt x="89.19" y="20.95">Attacco con o senza metronomo</pt>
   <pt x="11.57" y="47.97">Chitarra pulita</pt>
@@ -596,7 +596,7 @@
 <tr><td>Solo suono</td><td>Il suono di adesso, già pronto</td></tr></table>
 <ol><li>Scegli il modo e l'attacco: subito, dopo 1 o dopo 2 battute di metronomo.</li><li>Premi <b>Registra</b> o <k>F9</k>, suona, premi di nuovo.</li><li><b>Riascolta</b> suona la presa scelta fino alla sua fine.</li></ol>
 <p>Rifacendo una presa nello stesso punto, quella di prima viene silenziata ma non cancellata: le frecce passano da una all'altra. Un clic su "DI" o "Suono" sceglie quale delle due si sente.</p>
-<p><b>Prova un altro preset</b> fa risuonare la chitarra pulita di una presa con un altro suono e ne crea una nuova, da confrontare. L'originale non cambia. Serve una presa con la DI.</p>
+<p><b>Prova altri suoni</b> porta la presa nella pagina Reamping, dove la chitarra pulita risuona con altri preset: è spiegata dopo il looper.</p>
 <h2>Il looper</h2>
 <p>Suoni un giro, si ripete, e ci suoni sopra. Apri la linguetta <b>Looper</b> nel pannello in basso. L'ascolto deve essere acceso: il looper registra quello che senti.</p>
 <fig id="looper" cap="La pagina del looper, con due strati." w="100">
@@ -630,6 +630,29 @@
 <div class="tip"><b>Se cambi il tempo del brano</b> il loop non si allunga: continua a girare per conto suo. Per seguire il nuovo tempo salvalo come clip.</div>
 <h3>Un pedale solo</h3>
 <p>Nelle opzioni premi "Associa il pedale...", poi il pedale. Da lì in poi fa tutto lui: un colpo registra, chiude, aggiunge e finisce; due colpi veloci fermano; tenuto premuto toglie l'ultimo strato, e se il loop è fermo lo svuota. La pressione lunga funziona con i pedali che mandano anche il rilascio. Se hai più pedali, "Ferma", "Togli ultimo" e "Svuota" si possono associare uno per uno (capitolo <ref id="controller"/>).</p>
+<h2>Reamping: confrontare i suoni</h2>
+<p>Suoni una volta sola e scegli il suono dopo. La pagina <b>Reamping</b> prende la chitarra pulita di una presa e la fa sentire in tanti modi, uno per scheda. Serve una presa in modo "Solo DI" o "DI e suono".</p>
+<fig id="reamping" cap="La pagina Reamping, con tre versioni." w="100">
+  <pt x="11.74" y="12.16">Riascolta o ferma</pt>
+  <pt x="20.78" y="12.16">Ripeti la presa</pt>
+  <pt x="32.77" y="12.16">Presa precedente e successiva</pt>
+  <pt x="60.05" y="12.16">Stesso volume</pt>
+  <pt x="71.11" y="12.16">Prova più preset</pt>
+  <pt x="84.8" y="12.16">Tieni questo suono</pt>
+  <pt x="14.27" y="32.43">La chitarra pulita</pt>
+  <pt x="11.74" y="67.57">Le schede: un clic la fa sentire</pt>
+  <pt x="59.46" y="59.46">Usa il suono o elimina la versione</pt>
+</fig>
+<table class="w1"><tr><th>Scheda</th><th>Cosa senti</th></tr>
+<tr><td>Suono di adesso</td><td>La chitarra pulita attraverso ampli ed effetti di adesso: muovi una manopola e la presa la segue</td></tr>
+<tr><td>Suono registrato</td><td>Il suono com'era mentre suonavi, se hai registrato in modo "DI e suono"</td></tr>
+<tr><td>Le versioni</td><td>Suoni già pronti, fatti da te: le manopole non li toccano</td></tr></table>
+<ol><li>Premi <b>Riascolta</b>. La presa si ripete finché non la fermi.</li><li>Clicca le schede: passi da un suono all'altro mentre il brano va avanti.</li><li>Se il suono di adesso ti piace premi <b>Tieni questo suono</b>: diventa una versione, e puoi continuare a cercare.</li></ol>
+<h3>Più preset insieme</h3>
+<fig id="preset-insieme" cap="La scelta dei preset da provare." w="58"/>
+<p><b>Prova più preset...</b> apre l'elenco dei preset. Spunta quelli che vuoi e premi "Crea": Ondaria suona la presa con ognuno e ne fa una versione. Un solo <k>Ctrl</k>+<k>Z</k> le toglie tutte.</p>
+<div class="tip"><b>Stesso volume.</b> Un suono più forte sembra quasi sempre migliore. Acceso, porta le versioni al volume di quella registrata, o della prima se manca, e la scheda dice di quanti dB le ha spostate. Il suono di adesso resta al volume che gli dai tu.</div>
+<p>I tre puntini di una versione aprono "Usa questo suono sulla chitarra", che rimette ampli ed effetti com'erano, ed "Elimina la versione". Le versioni sono clip sulla traccia del suono della chitarra: quella accesa è quella che entra nel brano e nell'export. Con "Associa MIDI" un pedale può passare al suono successivo.</p>
 <h2>Modalità live</h2>
 <fig id="live" cap="La modalità live, da leggere da lontano." w="100"/>
 <table class="w1"><tr><th>Tasto</th><th>Azione</th></tr>

@@ -225,6 +225,7 @@ set (SONORA_DEVICE_SOURCES
     src/dsp/GainStage.h
     src/dsp/GuitarAmp.h
     src/dsp/Looper.h
+    src/dsp/Loudness.h
     src/dsp/NamModel.h
     src/dsp/NoiseGate.h
     src/dsp/Overdrive.h
@@ -340,12 +341,15 @@ target_sources (Sonora PRIVATE
     src/app/DeviceVisualiser.h
     src/app/AmpVisualisers.cpp
     src/app/GuitarBrowser.cpp
+    src/app/GuitarCompareView.cpp
+    src/app/GuitarCompareView.h
     src/app/GuitarGear.cpp
     src/app/GuitarGear.h
     src/app/GuitarLooperView.cpp
     src/app/GuitarLooperView.h
     src/app/GuitarPanels.cpp
     src/app/GuitarStage.cpp
+    src/app/GuitarTakeLane.h
     src/app/GuitarView.cpp
     src/app/GuitarVisualisers.cpp
     src/app/SamplerVisualiser.cpp

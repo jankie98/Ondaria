@@ -10,7 +10,7 @@
 
 #include "GuitarRig.h"
 
-/** Le prese di Guitar Studio: quale si sente, e lo stesso DI suonato con un altro preset. */
+/** Le prese di Guitar Studio: quale si sente, e la stessa DI suonata con altri preset. */
 namespace sonora::guitar
 {
 
@@ -39,10 +39,43 @@ juce::String getPresetOf (tracktion::AudioTrack& guitar, tracktion::EditItemID s
     chitarra e su quella del suono. Nella voce di annulla corrente; vero se qualcosa e' cambiato. */
 bool listenTo (tracktion::AudioTrack& guitar, tracktion::Clip&);
 
-/** Suona la chitarra pulita con un altro preset e ne fa una presa nuova sulla traccia del suono,
-    che diventa quella che si sente. La catena, la DI e le prese di prima restano come sono. Ferma
-    il trasporto e aspetta la fine del calcolo (l'interfaccia resta viva). E' una voce di annulla
-    sua. */
-juce::Result playThrough (tracktion::AudioTrack& guitar, tracktion::WaveAudioClip& di, const Sound&, tracktion::Clip** created = nullptr);
+//==============================================================================
+/** Un modo in cui si puo' sentire una DI: attraverso la catena di adesso (clip e' la DI stessa), o
+    una clip gia' pronta sulla traccia del suono. */
+struct Version
+{
+    enum class Kind { now, recorded, made };
+
+    Kind kind = Kind::now;
+    tracktion::EditItemID clip;
+    juce::String name;              ///< il preset, per quelle fatte dopo
+    float matchDb = 0.0f;           ///< quanto l'ha spostata "Stesso volume"
+};
+
+/** Le chitarre pulite registrate, dalla prima all'ultima. */
+std::vector<tracktion::EditItemID> getCleanTakes (tracktion::AudioTrack& guitar);
+
+/** Tutti i modi di sentire una DI: il suono di adesso, quello registrato con lei, e quelli fatti dopo. */
+std::vector<Version> getVersions (tracktion::AudioTrack& guitar, tracktion::EditItemID di);
+
+/** Suona la chitarra pulita con altri preset: ognuno diventa una versione sulla traccia del suono,
+    e si sente la prima. La catena, la DI e le versioni di prima restano come sono. Ferma il
+    trasporto e aspetta la fine del calcolo (l'interfaccia resta viva). E' una voce di annulla sola.
+    Se qualcuno non riesce lo dice, ma tiene gli altri. */
+juce::Result playThrough (tracktion::AudioTrack& guitar, tracktion::WaveAudioClip& di, const std::vector<Sound>&,
+                          std::vector<tracktion::Clip*>* created = nullptr);
+
+/** Fa una versione con la catena com'e' adesso. */
+juce::Result keepSound (tracktion::AudioTrack& guitar, tracktion::WaveAudioClip& di, tracktion::Clip** created = nullptr);
+
+/** Rimette sulla chitarra il suono con cui e' stata fatta una versione, nella voce di annulla corrente. */
+juce::Result useSoundOf (tracktion::AudioTrack& guitar, tracktion::EditItemID version);
+
+/** Porta le versioni di ogni DI al volume di quella registrata (o della prima, se manca), cosi' si
+    confronta il suono e non chi e' piu' forte. Il suono di adesso resta com'e'. */
+bool hasSameVolume (tracktion::AudioTrack& guitar);
+
+/** Nella voce di annulla corrente. */
+void setSameVolume (tracktion::AudioTrack& guitar, bool);
 
 } // namespace sonora::guitar

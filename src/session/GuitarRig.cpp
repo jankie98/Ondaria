@@ -892,6 +892,18 @@ namespace
     }
 }
 
+juce::Result captureSound (te::AudioTrack& t, const juce::String& name, Sound& sound)
+{
+    auto xml = std::make_shared<juce::XmlElement> (rootTag);
+
+    if (auto r = capture (t, *xml); r.failed())
+        return r;
+
+    sound.name = name;
+    sound.content = std::move (xml);
+    return juce::Result::ok();
+}
+
 juce::Result saveSound (te::AudioTrack& t, const juce::String& name)
 {
     const auto file = getSoundFile (t.edit.engine, name);
