@@ -48,9 +48,9 @@ namespace
     struct Category { const char* name; Icon (*icon)(); juce::uint32 colour; };
 
     const Category categories[] { { "Strumenti", icons::keyboard, 0xff7c9cff }, { "Ampli e casse", icons::amp, 0xfff2a93b },
-                                  { "Distorsione", icons::distortion, 0xfffb7a4a }, { "Dinamica", icons::dynamics, 0xfff87171 },
+                                  { "Distorsione", icons::distortion, 0xfff87171 }, { "Dinamica", icons::dynamics, 0xfff472b6 },
                                   { "Equalizzazione", icons::equaliser, 0xff22d3ee }, { "Modulazione", icons::modulation, 0xffc084fc },
-                                  { "Spazio", icons::space, 0xff4ade80 }, { "Utilit\xc3\xa0", icons::knob, 0xffa8adb6 } };
+                                  { "Spazio", icons::space, 0xff4ade80 }, { "Utilit\xc3\xa0", icons::knob, 0xffb4d455 } };
 
     const char* const otherEffects = "Altri effetti";
 
@@ -466,7 +466,7 @@ PluginBrowserComponent::Row PluginBrowserComponent::rowFor (const juce::PluginDe
 //==============================================================================
 void PluginBrowserComponent::addHeader (const juce::String& name, const juce::String& group, Icon icon, int count)
 {
-    auto colour = juce::Colour (0xff9db4ff);
+    auto colour = name == "Preferiti" ? colours::warning : juce::Colour (0xff9db4ff);
 
     for (auto& c : categories)
         if (name == juce::String::fromUTF8 (c.name))
@@ -784,9 +784,9 @@ void PluginBrowserComponent::paintListBoxItem (int row, juce::Graphics& g, int w
         const bool canClose = item.group.isNotEmpty();
         const bool hot = canClose && row == hoverRow;
 
-        // L'icona sta su un tassello del colore della categoria, come le tracce e gli effetti
+        // Ogni categoria ha un colore, per trovarla a colpo d'occhio
         const auto tile = juce::Rectangle<float> (24.0f, 24.0f).withCentre ({ 14.0f, (float) height * 0.5f });
-        icons::draw (g, item.icon, tile.withSizeKeepingCentre (15.0f, 15.0f), colours::textMid);
+        icons::draw (g, item.icon, tile.withSizeKeepingCentre (15.0f, 15.0f), theme::readable (item.colour));
         g.setColour (colours::text);
         g.setFont (fonts::ui (12.5f, fonts::Weight::medium));
         auto right = r.removeFromRight (canClose ? 48 : starWidth);

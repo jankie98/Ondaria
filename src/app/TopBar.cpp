@@ -19,7 +19,7 @@ namespace sonora
 
 namespace
 {
-    constexpr int logoSize = 30, iconWidth = 32;
+    constexpr int iconWidth = 32;
 }
 
 //==============================================================================
@@ -54,6 +54,14 @@ public:
         surface::raised (g, r, metrics::radius, highlighted, down, on ? colours::record : juce::Colour());
 
         const auto colour = on ? theme::textOn (colours::record) : colours::record;
+        // Senza posto per il nome resta il punto: la destinazione si legge nel suggerimento
+        if (getWidth() < getBestWidth())
+        {
+            g.setColour (colour.withMultipliedAlpha (on && ! recordingui::blinkOn() ? 0.35f : 1.0f));
+            g.fillEllipse (r.withSizeKeepingCentre (12.0f, 12.0f));
+            return;
+        }
+
         const float width = juce::GlyphArrangement::getStringWidth (font(), target);
         auto content = r.withTrimmedBottom (1.0f).withSizeKeepingCentre (17.0f + width, r.getHeight());
         g.setColour (colour.withMultipliedAlpha (on && ! recordingui::blinkOn() ? 0.35f : 1.0f));
@@ -99,8 +107,7 @@ public:
         }
 
         const auto& shown = highlighted && hoverText.isNotEmpty() ? hoverText : text;
-        dots::text (g, shown, r, dots::textWidth (shown, 3.0f) <= r.getWidth() ? DragNumber::displayPitch : 2.0f,
-                    colours::displayWarm, justification, juce::Colour());
+        dots::text (g, shown, r, DragNumber::displayPitch, colours::displayWarm, justification, juce::Colour());
     }
 
 private:
@@ -119,7 +126,7 @@ TopBar::TopBar (te::Engine& e)
 
     for (auto* b : { &sessionButton, &arrangementButton, &guitarButton })
     {
-        b->setOnColours (colours::accent, colours::ink);
+        b->setOnTint (colours::accent);
         addAndMakeVisible (b);
     }
 
@@ -404,8 +411,6 @@ void TopBar::showHiddenMenu()
 void TopBar::paint (juce::Graphics& g)
 {
     g.fillAll (colours::background);
-
-    drawLogo (g, juce::Rectangle<int> (menuButton.getRight() + 6, 0, logoSize, getHeight()).withSizeKeepingCentre (logoSize, logoSize).toFloat());
     surface::well (g, sessionButton.getBounds().getUnion (guitarButton.getBounds()).expanded (3).toFloat(), 9.0f);
 
     // Display: posizione, tempo del brano, metro
@@ -425,46 +430,51 @@ void TopBar::resized()
         x += width;
     };
 
-    // Tre gruppi: il trasporto col display, le viste, il resto
-    constexpr int displayWidth = 358, groupGap = 11, zoneGap = 16, playWidth = 35;
-    const int recordWidth = RecordButton::getBestWidth();
-    const int leftWidth = iconWidth + 6 + logoSize + groupGap + 3 + 2 * (playWidth + 2) + recordWidth + 3 + groupGap + displayWidth;
+    // Tre gruppi: il trasporto col display, le viste, il resto. Le viste stanno sempre a meta' finestra
+    constexpr int displayWidth = 270, groupGap = 11, zoneGap = 16, playWidth = 35;
 
-    // Cedono, nell'ordine, la parola "Lancio", i nomi delle viste, poi i comandi della vista: quelli passano in "..."
-    bool named = true, names = true, tools = true;
+    // Cede chi non ci sta fra il bordo e le viste. A sinistra il nome sul pulsante di registrazione;
+    // a destra la parola "Lancio", poi i comandi della vista, che passano in "...". Per ultimi
+    // i nomi delle viste
+    bool recordNamed = true, named = true, tools = true, names = true;
     const auto viewsWidth = [&] { return 3 + (names ? 86 + 114 + 120 : 3 * 40) + 2 * 2 + 3; };
+    const auto recordWidth = [&] { return recordNamed ? RecordButton::getBestWidth() : playWidth; };
+    const auto leftWidth = [&] { return iconWidth + groupGap + 3 + 2 * (playWidth + 2) + recordWidth() + 3 + groupGap + displayWidth; };
 
     // Lo spazio dei comandi della vista e' lo stesso in tutte: cambiando vista non si sposta niente
     const auto toolsWidth = [&] { return tools ? groupGap + (named ? 126 : 78) + 4 + iconWidth : 0; };
     const auto rightWidth = [&] { return toolsWidth() + 3 + 2 * iconWidth + 2 + 3 + groupGap + 4 * iconWidth + 3 * 2; };
+    const auto sideWidth = [&] { return (r.getWidth() - viewsWidth()) / 2 - zoneGap; };
 
-    for (auto* option : { &named, &names, &tools })
-        if (leftWidth + zoneGap + viewsWidth() + zoneGap + rightWidth() > r.getWidth())
+    for (auto* option : { &recordNamed, &names })
+        if (leftWidth() > sideWidth())
+            *option = false;
+
+    for (auto* option : { &named, &tools })
+        if (rightWidth() > sideWidth())
             *option = false;
 
     int x = r.getX();
     place (menuButton, x, iconWidth, 32);
-    x += 6 + logoSize + groupGap + 3;
+    x += groupGap + 3;
     place (playButton, x, playWidth, 32);
     x += 2;
     place (stopButton, x, playWidth, 32);
     x += 2;
-    place (*recordButton, x, recordWidth, 32);
+    place (*recordButton, x, recordWidth(), 32);
     x += 3 + groupGap;
 
     displayArea = juce::Rectangle<int> (x, 0, displayWidth, r.getHeight()).withSizeKeepingCentre (displayWidth, 38);
-    auto d = displayArea.reduced (7, 4);
+    auto d = displayArea.reduced (6, 4);
     const auto separate = [&d] { d.removeFromLeft (6); auto line = d.removeFromLeft (1).reduced (0, 4); d.removeFromLeft (6); return line; };
-    positionButton->setBounds (d.removeFromLeft (108));
+    positionButton->setBounds (d.removeFromLeft (76));
     separators[0] = separate();
-    tempoArea = d.removeFromLeft (140);
+    tempoArea = d.removeFromLeft (110);
     layoutTempo();
     separators[1] = separate();
     timeSigButton->setBounds (d);
 
-    // Le viste stanno a meta' finestra finche' i lati glielo permettono
-    const int first = r.getX() + leftWidth + zoneGap, last = juce::jmax (first, r.getRight() - rightWidth() - zoneGap - viewsWidth());
-    x = juce::jlimit (first, last, (getWidth() - viewsWidth()) / 2) + 3;
+    x = (getWidth() - viewsWidth()) / 2 + 3;
     place (sessionButton, x, names ? 86 : 40, 32);
     x += 2;
     place (arrangementButton, x, names ? 114 : 40, 32);

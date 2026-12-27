@@ -119,9 +119,6 @@ namespace icons
     void draw (juce::Graphics&, const Icon&, juce::Rectangle<float>, juce::Colour);
 }
 
-/** Il logo di Ondaria, uguale all'icona dell'app (resources/icons/ondaria.svg). */
-void drawLogo (juce::Graphics&, juce::Rectangle<float>);
-
 //==============================================================================
 /** Pulsante piatto con icona: sfondo solo al passaggio del mouse o se attivo. */
 class IconButton : public juce::Button
@@ -183,6 +180,8 @@ public:
     explicit FlatButton (const juce::String& buttonText, float initialFontSize = 12.5f);
 
     void setOnColours (juce::Colour background, juce::Colour textColour)   { onBackground = background; onText = textColour; repaint(); }
+    /** Acceso prende una tinta del colore, con scritta e icona dello stesso, come un IconButton. */
+    void setOnTint (juce::Colour c)                                  { onTint = c; repaint(); }
     void setBaseColour (juce::Colour c)                              { baseColour = c; repaint(); }
     void setFontSize (float s)                                       { fontSize = s; repaint(); }
     /** Colore del testo da spento, per esempio sopra un display. */
@@ -197,7 +196,7 @@ private:
     float fontSize;
     Icon icon;
     juce::Colour baseColour { juce::Colours::transparentBlack };
-    juce::Colour onBackground { colours::hover }, onText { colours::text }, offText { colours::textMid };
+    juce::Colour onBackground { colours::hover }, onText { colours::text }, offText { colours::textMid }, onTint;
 };
 
 //==============================================================================
@@ -219,7 +218,7 @@ public:
 
     /** Cifre a puntini, senza fondo ne' unita': per stare dentro un display. */
     void setOnDisplay()                          { onDisplay = true; repaint(); }
-    static constexpr float displayPitch = 2.6f;
+    static constexpr float displayPitch = 2.0f;        ///< intero: i puntini cadono sui pixel a ogni scala
 
     /** Il valore come si legge sul display. */
     juce::String getDisplayText() const;

@@ -44,11 +44,11 @@
 <h2>La barra in alto</h2>
 <fig id="barra" cap="La barra in alto, nella vista Arrangement." w="100">
   <pt x="1.94" y="76.14">Menu principale</pt>
-  <pt x="9.03" y="76.14">Riproduci e ferma</pt>
-  <pt x="15.35" y="76.14">Registra</pt>
-  <pt x="24.17" y="76.14">Posizione</pt>
-  <pt x="33.75" y="76.14">BPM (un clic batte il tempo) e metro</pt>
-  <pt x="57.36" y="76.14">Le tre viste</pt>
+  <pt x="6.53" y="76.14">Riproduci e ferma</pt>
+  <pt x="12.78" y="76.14">Registra</pt>
+  <pt x="20.42" y="76.14">Posizione</pt>
+  <pt x="27.85" y="76.14">BPM (un clic batte il tempo) e metro</pt>
+  <pt x="50.00" y="76.14">Le tre viste</pt>
   <pt x="79.86" y="76.14">Scrittura delle automazioni</pt>
   <pt x="82.22" y="76.14">Cattura MIDI</pt>
   <pt x="85.42" y="76.14">Metronomo</pt>
@@ -397,7 +397,7 @@
 <p>Per lasciare più spazio alle tracce chiudila con <k>Ctrl</k>+<k>B</k>: si riapre da sola quando porti il mouse sulla striscia a sinistra, e si richiude quando esci. Trascinando un device fuori dalla libreria le tracce tornano subito visibili.</p>
 <table class="w1"><tr><th>Sezione</th><th>Contenuto</th></tr>
 <tr><td>Preferiti</td><td>I device e i plugin con la stella e gli ultimi cinque usati</td></tr>
-<tr><td>Device</td><td>Strumenti ed effetti di Ondaria, per categoria</td></tr>
+<tr><td>Device</td><td>Strumenti ed effetti di Ondaria, per categoria: ogni categoria ha la sua icona e il suo colore</td></tr>
 <tr><td>Plugin</td><td>I plugin installati, divisi per tipo o per marca (lo scegli in basso)</td></tr>
 <tr><td>Campioni</td><td>File audio e MIDI di una cartella a tua scelta. All'inizio è la cartella Musica.</td></tr></table>
 <h2>Aggiungere qualcosa al progetto</h2>
