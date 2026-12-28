@@ -20,14 +20,15 @@ namespace te = tracktion;
 class HostedPlayer
 {
 public:
-    HostedPlayer (te::Engine& e)
+    /** Con useKeyboards il motore cerca anche le tastiere vere, oltre al MIDI che gli diamo noi. */
+    HostedPlayer (te::Engine& e, bool useKeyboards = false)
         : engine (e), hosted (e.getDeviceManager().getHostedAudioDeviceInterface())
     {
         params.sampleRate = 44100.0;
         params.blockSize = 512;
         params.inputChannels = 2;
         params.outputChannels = 2;
-        params.useMidiDevices = false;
+        params.useMidiDevices = useKeyboards;
 
         engine.getDeviceManager().setCpuLimitBeforeMuting (1000.0);
         hosted.initialise (params);

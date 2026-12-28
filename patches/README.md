@@ -66,9 +66,34 @@ Fino ad allora può dichiarare 0, e JUCE lasciava la scheda muta fino alla riape
 il blocco di prima invece di quello chiesto con `PIPEWIRE_QUANTUM`. La patch aspetta il
 valore giusto: al massimo 0,3 secondi se il server ne impone un altro, un secondo se resta 0.
 
+## Schede e tastiere che si scollegano
+
+Quando un dock cade e torna, Ondaria restava staccata sia dall'audio sia dal MIDI fino al riavvio.
+
+- **juce-midi-ricollega.patch**: JUCE riusava la porta ALSA della tastiera scollegata, muta per
+  sempre, se qualcuno la teneva ancora. Ora ne apre una nuova. Se ALSA rifiuta il collegamento
+  lo segnala come una disconnessione, invece di ignorarlo.
+- **tracktion-midi-ricollega.patch**: Tracktion rilegge l'elenco ogni 4 secondi, e una tastiera
+  tornata nel frattempo sembrava mai partita. Ora la riapre, e spegne le note dei tasti che erano
+  giù quando è caduta.
+- **juce-jack-ricollega.patch**: JUCE collega le porte JACK solo quando apre la scheda. Ora ricorda
+  quali erano e, quando ricompaiono, ricollega quelle rimaste libere.
+
+`tests/MidiInputTests.cpp` prova la parte MIDI con una tastiera finta (`tests/FakeAlsaSeq.cpp`).
+
+## juce-vst3-in-memoria.patch
+
+Vital lascia un thread al lavoro per qualche istante dopo essere stato chiuso. JUCE nel frattempo
+toglieva il suo codice dalla memoria, e Ondaria cadeva mentre si chiudeva. Ora su Linux i moduli
+VST3 restano in memoria fino alla fine del programma, come su macOS. Per usare una versione nuova
+di un plugin già caricato bisogna quindi riavviare Ondaria.
+
 ## Rigenerare le patch di JUCE
 
-I file di JUCE hanno i ritorni a capo di Windows, quindi si tolgono:
+I file di JUCE hanno i ritorni a capo di Windows, quindi si tolgono. `juce_JackAudio.cpp` ha due
+patch, `juce-jack-blocco` e `juce-jack-ricollega`: il comando qui sotto le darebbe insieme, vanno
+tenute separate perché CMake controlla una patch alla volta. `tracktion_PhysicalMidiInputDevice.cpp`
+ha lo stesso caso con `tracktion-ingresso-midi` e `tracktion-midi-ricollega`.
 
 ```
 cd external/tracktion_engine/modules/juce

@@ -24,6 +24,7 @@ namespace sonora::diagnostics
     struct Reading
     {
         bool running = false;
+        bool unplugged = false;                     ///< aperta, ma staccata da ogni canale: la scheda e' sparita
         juce::String driver, device;
         double sampleRate = 0.0;
         int bufferSize = 0;

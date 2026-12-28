@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Il manuale di Ondaria: lo stesso testo per il pannello dell'app (src/app/ManualPanel) e per il PDF
      (docs/manuale/genera.py). Etichette: docs/manuale/LEGGIMI.md -->
-<manuale data="27 dicembre 2026">
+<manuale data="28 dicembre 2026">
 <chapter id="inizio" t="Per iniziare">
 <p class="lead">Ondaria è una DAW open source per Linux e Windows: serve per registrare, comporre, suonare dal vivo e mixare. Ha tre viste sullo stesso progetto e carica i plugin VST3, CLAP, LV2 e LADSPA.</p>
 <h2>Le tre viste</h2>
@@ -772,6 +772,7 @@
 <tr><td>Il suono gracchia</td><td>Aumenta il blocco nelle impostazioni audio.</td></tr>
 <tr><td>Suono in ritardo</td><td>Diminuisci il blocco e usa la stessa scheda per ingresso e uscita.</td></tr>
 <tr><td>La tastiera MIDI non suona</td><td>Accendila nella pagina MIDI, seleziona una traccia con uno strumento, controlla che l'ingresso sia "Tutti i controller".</td></tr>
+<tr><td>La scheda o la tastiera si è scollegata</td><td>Ricollegala: Ondaria la riprende da sola in pochi secondi, senza riavviare. Se la scheda resta muta, premi "Riapri la scheda" nella diagnostica audio. Se succede spesso, controlla il cavo o il dock.</td></tr>
 <tr><td>Il microfono non c'è nel menu Ingresso</td><td>Accendi l'ingresso nella pagina Ingressi.</td></tr>
 <tr><td>Una traccia non segue l'Arrangement</td><td>Sta suonando una clip della Session: premi "Torna all'arrangement".</td></tr>
 <tr><td>Clip e device non si modificano</td><td>La traccia è congelata: scongelala.</td></tr>

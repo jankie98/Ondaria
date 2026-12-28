@@ -145,6 +145,8 @@ set (SONORA_SESSION_SOURCES
     src/session/Manual.h
     src/session/MidiMap.cpp
     src/session/MidiMap.h
+    src/session/MidiInputs.cpp
+    src/session/MidiInputs.h
     src/session/Names.cpp
     src/session/Names.h
     src/session/Notes.cpp

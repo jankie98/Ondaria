@@ -32,6 +32,12 @@ set_target_properties (RestartPlugin PROPERTIES PREFIX "" SUFFIX ".clap"
                        CXX_VISIBILITY_PRESET hidden
                        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/clap-plugins-lenti")
 
+# Modulo VST3 che lascia un thread al lavoro dopo essere stato chiuso, nella cartella che JUCE si
+# aspetta su Linux: altrove il test non c'e'
+add_library (LingeringModule MODULE plugins/LingeringModule.cpp)
+set_target_properties (LingeringModule PROPERTIES PREFIX "" SUFFIX ".so" CXX_VISIBILITY_PRESET hidden
+                       LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/LingeringModule.vst3/Contents/${CMAKE_SYSTEM_PROCESSOR}-linux")
+
 juce_add_console_app (SonoraHostTests PRODUCT_NAME "SonoraHostTests")
 target_sources (SonoraHostTests PRIVATE HostTests.cpp SandboxTests.cpp ${SONORA_HOST_SOURCES_ABS})
 sonora_configure_target (SonoraHostTests)
@@ -43,14 +49,15 @@ target_compile_definitions (SonoraHostTests PRIVATE
     SONORA_TEST_PROCESS_CRASH_PLUGIN="$<TARGET_FILE:CrashOnProcessPlugin>"
     SONORA_TEST_SLOW_PLUGIN="$<TARGET_FILE:SlowProcessPlugin>"
     SONORA_TEST_RESTART_PLUGIN="$<TARGET_FILE:RestartPlugin>"
+    SONORA_TEST_LINGERING_MODULE="$<TARGET_FILE:LingeringModule>"
     SONORA_SCANNER_PATH="$<TARGET_FILE:sonora-plugin-scanner>")
-add_dependencies (SonoraHostTests TestGainPlugin CrashingPlugin CrashOnProcessPlugin SlowProcessPlugin RestartPlugin sonora-plugin-scanner)
+add_dependencies (SonoraHostTests TestGainPlugin CrashingPlugin CrashOnProcessPlugin SlowProcessPlugin RestartPlugin LingeringModule sonora-plugin-scanner)
 
 add_test (NAME SonoraHostTests COMMAND SonoraHostTests)
 
 # Test di integrazione con Tracktion Engine
 juce_add_console_app (SonoraEngineTests PRODUCT_NAME "SonoraEngineTests" NEEDS_CURL TRUE)
-target_sources (SonoraEngineTests PRIVATE EngineTests.cpp SessionTests.cpp NotesTests.cpp ArrangementTests.cpp RecordingTests.cpp CaptureTests.cpp AutomationTests.cpp ExportTests.cpp FreezeTests.cpp WarpTests.cpp RackTests.cpp SamplerTests.cpp SidechainTests.cpp GroupTests.cpp ChainTests.cpp LooperTests.cpp NamesTests.cpp SandboxEngineTests.cpp ProjectFileTests.cpp RecoveryTests.cpp DiagnosticsTests.cpp ReferenceTests.cpp MidiMapTests.cpp ${SONORA_SESSION_SOURCES_ABS} ${SONORA_HOST_SOURCES_ABS})
+target_sources (SonoraEngineTests PRIVATE EngineTests.cpp SessionTests.cpp NotesTests.cpp ArrangementTests.cpp RecordingTests.cpp CaptureTests.cpp AutomationTests.cpp ExportTests.cpp FreezeTests.cpp WarpTests.cpp RackTests.cpp SamplerTests.cpp SidechainTests.cpp GroupTests.cpp ChainTests.cpp LooperTests.cpp NamesTests.cpp SandboxEngineTests.cpp ProjectFileTests.cpp RecoveryTests.cpp DiagnosticsTests.cpp ReferenceTests.cpp MidiMapTests.cpp MidiInputTests.cpp FakeAlsaSeq.cpp FakeAlsaSeq.h ${SONORA_SESSION_SOURCES_ABS} ${SONORA_HOST_SOURCES_ABS})
 sonora_configure_target (SonoraEngineTests)
 target_link_libraries (SonoraEngineTests PRIVATE
     ondaria-nam

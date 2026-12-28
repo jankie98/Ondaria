@@ -1,0 +1,154 @@
+diff --git a/modules/juce_audio_devices/native/juce_JackAudio.cpp b/modules/juce_audio_devices/native/juce_JackAudio.cpp
+index 6222c8c..f5c84c9 100644
+--- a/modules/juce_audio_devices/native/juce_JackAudio.cpp
++++ b/modules/juce_audio_devices/native/juce_JackAudio.cpp
+@@ -86,6 +86,7 @@ JUCE_DECL_JACK_FUNCTION (const char**, jack_get_ports, (jack_client_t* client, c
+ JUCE_DECL_JACK_FUNCTION (int, jack_connect, (jack_client_t* client, const char* source_port, const char* destination_port), (client, source_port, destination_port))
+ JUCE_DECL_JACK_FUNCTION (const char*, jack_port_name, (const jack_port_t* port), (port))
+ JUCE_DECL_JACK_FUNCTION (void*, jack_set_port_connect_callback, (jack_client_t* client, JackPortConnectCallback connect_callback, void* arg), (client, connect_callback, arg))
++JUCE_DECL_JACK_FUNCTION (int, jack_set_port_registration_callback, (jack_client_t* client, JackPortRegistrationCallback registration_callback, void* arg), (client, registration_callback, arg))
+ JUCE_DECL_JACK_FUNCTION (int, jack_port_connected, (const jack_port_t* port), (port))
+ JUCE_DECL_JACK_FUNCTION (int, jack_set_xrun_callback, (jack_client_t* client, JackXRunCallback xrun_callback, void* arg), (client, xrun_callback, arg))
+ JUCE_DECL_JACK_FUNCTION (int, jack_port_flags, (const jack_port_t* port), (port))
+@@ -301,6 +302,9 @@ public:
+         xruns.store (0, std::memory_order_relaxed);
+         juce::jack_set_process_callback (client, processCallback, this);
+         juce::jack_set_port_connect_callback (client, portConnectCallback, this);
++        juce::jack_set_port_registration_callback (client, portRegistrationCallback, this);
++        inputTargets.clear();
++        outputTargets.clear();
+         juce::jack_on_shutdown (client, shutdownCallback, this);
+         juce::jack_on_info_shutdown (client, infoShutdownCallback, this);
+         juce::jack_set_xrun_callback (client, xrunCallback, this);
+@@ -321,6 +325,7 @@ public:
+                     return;
+ 
+                 jassert (index < inputPorts.size());
++                inputTargets[index] = portName;
+ 
+                 const auto* source = portName;
+                 const auto* inputPort = inputPorts[index];
+@@ -342,6 +347,7 @@ public:
+                     return;
+ 
+                 jassert (index < outputPorts.size());
++                outputTargets[index] = portName;
+ 
+                 const auto* outputPort = outputPorts[index];
+                 const auto* destination = portName;
+@@ -377,6 +383,7 @@ public:
+ 
+     void close() override
+     {
++        reconnector.stopTimer();
+         stop();
+ 
+         if (client != nullptr)
+@@ -387,6 +394,7 @@ public:
+             juce::jack_set_xrun_callback (client, xrunCallback, nullptr);
+             juce::jack_set_process_callback (client, processCallback, nullptr);
+             juce::jack_set_port_connect_callback (client, portConnectCallback, nullptr);
++            juce::jack_set_port_registration_callback (client, portRegistrationCallback, nullptr);
+             juce::jack_on_shutdown (client, shutdownCallback, nullptr);
+             juce::jack_on_info_shutdown (client, infoShutdownCallback, nullptr);
+         }
+@@ -471,6 +479,60 @@ private:
+         JackAudioIODevice& ref;
+     };
+ 
++    /*  When a card is unplugged its ports disappear, and JACK doesn't connect them again when it comes back.
++        Its ports are registered one at a time, so wait for them all. */
++    class Reconnector final : public Timer
++    {
++    public:
++        explicit Reconnector (JackAudioIODevice& device)  : ref (device) {}
++        ~Reconnector() override { stopTimer(); }
++
++        void portsAppeared()
++        {
++            attemptsLeft = 10;
++            startTimer (300);
++        }
++
++    private:
++        void timerCallback() override
++        {
++            if (ref.reconnectPorts() || --attemptsLeft <= 0)
++                stopTimer();
++        }
++
++        JackAudioIODevice& ref;
++        std::atomic<int> attemptsLeft { 0 };
++    };
++
++    /*  Returns true if there's nothing left to connect. Leaves alone the ports that are connected elsewhere. */
++    bool reconnectPorts()
++    {
++        if (client == nullptr || ! deviceIsOpen)
++            return true;
++
++        bool done = true;
++
++        const auto reconnect = [&] (const std::map<int, String>& targets, const Array<jack_port_t*>& ports, bool isInput)
++        {
++            for (const auto& [index, target] : targets)
++            {
++                if (! isPositiveAndBelow (index, ports.size()) || juce::jack_port_connected (ports[index]) > 0)
++                    continue;
++
++                const auto* own = juce::jack_port_name (ports[index]);
++                const auto* other = target.toRawUTF8();
++
++                if (juce::jack_port_by_name (client, other) == nullptr
++                     || juce::jack_connect (client, isInput ? other : own, isInput ? own : other) != 0)
++                    done = false;
++            }
++        };
++
++        reconnect (inputTargets, inputPorts, true);
++        reconnect (outputTargets, outputPorts, false);
++        return done;
++    }
++
+     //==============================================================================
+     void process (const int numSamples)
+     {
+@@ -562,6 +624,12 @@ private:
+             device->mainThreadDispatcher.updateActivePorts();
+     }
+ 
++    static void portRegistrationCallback (jack_port_id_t, int registered, void* arg)
++    {
++        if (JackAudioIODevice* device = static_cast<JackAudioIODevice*> (arg); device != nullptr && registered != 0)
++            device->reconnector.portsAppeared();
++    }
++
+     static void threadInitCallback (void* /* callbackArgument */)
+     {
+         JUCE_JACK_LOG ("JackAudioIODevice::initialise");
+@@ -609,6 +677,9 @@ private:
+ 
+     std::function<void()> notifyChannelsChanged;
+     MainThreadDispatcher mainThreadDispatcher { *this };
++
++    std::map<int, String> inputTargets, outputTargets;
++    Reconnector reconnector { *this };
+ };
+ 
+ //==============================================================================
+@@ -700,7 +771,14 @@ public:
+ 
+         if (inputIndex >= 0 || outputIndex >= 0)
+             return new JackAudioIODevice (inputDeviceName, outputDeviceName,
+-                                          [this] { callDeviceChangeListeners(); });
++                                          [this, name = outputDeviceName.isEmpty() ? inputDeviceName : outputDeviceName]
++                                          {
++                                              // After a scan made while the card was unplugged, it would seem to be missing
++                                              if (! outputNames.contains (name) && ! inputNames.contains (name))
++                                                  scanForDevices();
++
++                                              callDeviceChangeListeners();
++                                          });
+ 
+         return nullptr;
+     }
