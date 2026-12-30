@@ -1,0 +1,64 @@
+diff --git a/modules/juce_audio_devices/native/juce_Midi_linux.cpp b/modules/juce_audio_devices/native/juce_Midi_linux.cpp
+index bab8349..b8f4649 100644
+--- a/modules/juce_audio_devices/native/juce_Midi_linux.cpp
++++ b/modules/juce_audio_devices/native/juce_Midi_linux.cpp
+@@ -875,8 +875,14 @@ struct AlsaMidiHelpers
+                 snd_seq_port_subscribe_set_sender (subs, d == ump::IOKind::src ? &*connected : &selfPort);
+                 snd_seq_port_subscribe_set_dest   (subs, d == ump::IOKind::src ? &selfPort : &*connected);
+ 
+-                [[maybe_unused]] const auto code = snd_seq_subscribe_port (c->getSequencer(), subs);
+-                jassert (code == 0);
++                // A device that has only just been plugged in can refuse the subscription: report it as
++                // disconnected, rather than leaving a port that will never receive anything
++                if (snd_seq_subscribe_port (c->getSequencer(), subs) != 0)
++                {
++                    auto lostPort = rawToUniquePtr (new Port { c, portId, d, connected });
++                    lostPort->markAsLost();
++                    return lostPort;
++                }
+             }
+ 
+             return rawToUniquePtr (new Port { c, portId, d, connected });
+@@ -892,6 +898,9 @@ struct AlsaMidiHelpers
+             return ScopedLock { mutex };
+         }
+ 
++        /*  True once the other end has gone. The port stays silent even if a device with the same address comes back. */
++        bool isLost() const { return lost; }
++
+     private:
+         Port (std::shared_ptr<Client> c,
+               int p,
+@@ -931,7 +940,13 @@ struct AlsaMidiHelpers
+                               : (port.client == client->getClientId() && port.port == portId);
+ 
+             if (notify)
+-                triggerAsyncUpdate();
++                markAsLost();
++        }
++
++        void markAsLost()
++        {
++            lost = true;
++            triggerAsyncUpdate();
+         }
+ 
+         void handleAsyncUpdate() override
+@@ -939,6 +954,7 @@ struct AlsaMidiHelpers
+             disconnectCallbacks.call ([&] (auto& c) { c.disconnected(); });
+         }
+ 
++        std::atomic<bool> lost { false };
+         CriticalSection mutex;
+         std::shared_ptr<Client> client;
+         int portId = -1; // A negative portId indicates this is a special UMP virtual port
+@@ -1376,7 +1392,8 @@ struct AlsaMidiHelpers
+         {
+             auto& weak = weakPorts[key];
+ 
+-            if (auto strong = weak.lock())
++            // Someone may still be holding the port of a device that was unplugged and has now come back
++            if (auto strong = weak.lock(); strong != nullptr && ! strong->isLost())
+                 return strong;
+ 
+             const auto info = getClientInfo (key.id);

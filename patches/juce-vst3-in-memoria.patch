@@ -1,0 +1,26 @@
+diff --git a/modules/juce_audio_processors_headless/format_types/juce_VST3PluginFormatImpl.h b/modules/juce_audio_processors_headless/format_types/juce_VST3PluginFormatImpl.h
+index 7176d04..e903cb0 100644
+--- a/modules/juce_audio_processors_headless/format_types/juce_VST3PluginFormatImpl.h
++++ b/modules/juce_audio_processors_headless/format_types/juce_VST3PluginFormatImpl.h
+@@ -37,6 +37,7 @@
+ #if JUCE_INTERNAL_HAS_VST3
+ 
+ #if (JUCE_LINUX || JUCE_BSD)
++ #include <dlfcn.h>
+  #include <sys/utsname.h>
+ #endif
+ 
+@@ -1164,6 +1165,13 @@ private:
+     {
+         if (library.open (dllFile.getFullPathName()))
+         {
++           #if JUCE_LINUX || JUCE_BSD
++            // Some plug-ins leave threads running for a moment after they've been destroyed. If their code
++            // is unmapped in the meantime the whole process crashes, so keep it in memory, like macOS does.
++            if (auto* handle = dlopen (dllFile.getFullPathName().toRawUTF8(), RTLD_LOCAL | RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE))
++                dlclose (handle);
++           #endif
++
+             if (auto* proc = (EntryProc) getFunction (entryFnName))
+             {
+                #if JUCE_WINDOWS

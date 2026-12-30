@@ -266,6 +266,25 @@ struct IsolatedScannerTests final : public juce::UnitTest
             expect (names.contains ("LV2"), names.joinIntoString (", "));
         }
 
+       #if JUCE_LINUX
+        beginTest ("Un modulo VST3 che lavora ancora dopo la chiusura non fa cadere l'host");
+        {
+            // Come Vital: se il codice sparisse dalla memoria, il suo thread farebbe cadere tutto il processo
+            const juce::File binary (SONORA_TEST_LINGERING_MODULE);
+            const auto bundle = binary.getParentDirectory().getParentDirectory().getParentDirectory();
+            juce::VST3PluginFormat vst3;
+            juce::OwnedArray<juce::PluginDescription> found;
+            vst3.findAllTypesForFile (found, bundle.getFullPathName());
+            expectEquals (found.size(), 0);
+            juce::Thread::sleep (500);
+
+            juce::DynamicLibrary module;
+            expect (module.open (binary.getFullPathName()));
+            auto* getThreadsFinished = (int (*)()) module.getFunction ("getThreadsFinished");
+            expect (getThreadsFinished != nullptr && getThreadsFinished() > 0);
+        }
+       #endif
+
         beginTest ("Plugin valido scansionato in un processo separato");
         {
             juce::OwnedArray<juce::PluginDescription> found;

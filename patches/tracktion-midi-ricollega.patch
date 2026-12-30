@@ -1,0 +1,90 @@
+diff --git a/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.cpp b/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.cpp
+index 8446122..a4742a4 100644
+--- a/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.cpp
++++ b/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.cpp
+@@ -329,7 +329,9 @@ juce::String PhysicalMidiInputDevice::openDevice()
+         if (inputDevice != nullptr)
+         {
+             TRACKTION_LOG ("opening MIDI in device: " + getDeviceID() + " (" + getName() + ")");
++            inputDevice->addDisconnectionListener (disconnectionListener);
+             inputDevice->start();
++            connectionLost = false;
+         }
+     }
+ 
+@@ -354,6 +356,26 @@ void PhysicalMidiInputDevice::closeDevice()
+     saveProps();
+ }
+ 
++void PhysicalMidiInputDevice::handleDisconnection()
++{
++    connectionLost = true;
++
++    // The note-offs of the keys held down when it was unplugged will never arrive
++    const auto held = activeNotes;
++    activeNotes.reset();
++
++    held.iterate ([this] (int channel, int note)
++    {
++        handleIncomingMidiMessageInt (juce::MidiMessage::noteOff (channel, note), getMPESourceID());
++    });
++}
++
++void PhysicalMidiInputDevice::reconnect()
++{
++    inputDevice = nullptr;
++    openDevice();
++}
++
+ void PhysicalMidiInputDevice::setExternalController (ExternalController* ec)
+ {
+     TRACKTION_LOG ("MIDI External controller assigned: " + getName());
+diff --git a/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.h b/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.h
+index daa60c4..0223629 100644
+--- a/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.h
++++ b/modules/tracktion_engine/playback/devices/tracktion_PhysicalMidiInputDevice.h
+@@ -66,7 +66,26 @@ public:
+     juce::String openDevice() override;
+     void closeDevice() override;
+ 
++    /** True if the port was unplugged after it was opened: it stays silent, even if it comes back. */
++    bool isConnectionLost() const noexcept                  { return connectionLost; }
++
++    /** Opens the port again, keeping the tracks it plays. Does nothing if it can't be opened. */
++    void reconnect();
++
+ private:
++    struct DisconnectionListener  : public juce::ump::DisconnectionListener
++    {
++        DisconnectionListener (PhysicalMidiInputDevice& d) : device (d) {}
++        void disconnected() override                        { device.handleDisconnection(); }
++
++        PhysicalMidiInputDevice& device;
++    };
++
++    void handleDisconnection();
++
++    DisconnectionListener disconnectionListener { *this };
++    bool connectionLost = false;
++
+     void handleIncomingMidiMessageInt (const juce::MidiMessage&, MPESourceID);
+ 
+     friend struct PhysicalMidiInputDeviceInstance;
+diff --git a/modules/tracktion_engine/playback/tracktion_DeviceManager.cpp b/modules/tracktion_engine/playback/tracktion_DeviceManager.cpp
+index 5011615..015210d 100644
+--- a/modules/tracktion_engine/playback/tracktion_DeviceManager.cpp
++++ b/modules/tracktion_engine/playback/tracktion_DeviceManager.cpp
+@@ -411,6 +411,13 @@ void DeviceManager::applyNewMidiDeviceList()
+                                                      hostedAudioDeviceInterface.get(),
+                                                      usesHardwareMidiDevices());
+ 
++    // A port that was unplugged and came back between two scans looks as if it never left, but it's silent
++    for (auto& d : lastMIDIDeviceList->physicalMidiIns)
++        if (d->isEnabled() && d->isConnectionLost()
++             && std::any_of (newList->physicalMidiIns.begin(), newList->physicalMidiIns.end(),
++                             [&] (auto& n) { return n->getDeviceID() == d->getDeviceID(); }))
++            d->reconnect();
++
+     if (onlyRescanMidiOnHardwareChange
+          && ! newList->hasHardwareChanged (*lastMIDIDeviceList))
+         return;

@@ -19,7 +19,7 @@ namespace dg = sonora::diagnostics;
 struct FakeServer
 {
     int bufferSize = 256, xruns = 0, timesOpened = 0;
-    bool alive = true;
+    bool alive = true, unplugged = false;
 };
 
 class FakeDevice final : public juce::AudioIODevice
@@ -68,8 +68,8 @@ public:
     int getCurrentBufferSizeSamples() override                  { return server.bufferSize; }
     double getCurrentSampleRate() override                      { return 48000.0; }
     int getCurrentBitDepth() override                           { return 32; }
-    juce::BigInteger getActiveOutputChannels() const override   { return outputs; }
-    juce::BigInteger getActiveInputChannels() const override    { return inputs; }
+    juce::BigInteger getActiveOutputChannels() const override   { return server.unplugged ? juce::BigInteger() : outputs; }
+    juce::BigInteger getActiveInputChannels() const override    { return server.unplugged ? juce::BigInteger() : inputs; }
     int getOutputLatencyInSamples() override                    { return 480; }
     int getInputLatencyInSamples() override                     { return 240; }
     int getXRunCount() const noexcept override                  { return server.xruns; }
@@ -275,6 +275,14 @@ public:
             m.update (dg::read (dm, nullptr), at (9));
             expect (m.getReading().running && ! restarter.shouldRestart (now, false));
             expectEquals (m.getReading().openedBufferSize, 1024);
+
+            // La scheda sparisce ma il driver resta aperto, come fa JACK
+            server.unplugged = true;
+            m.update (dg::read (dm, nullptr), at (10));
+            expect (now.unplugged && ! now.running && ! restarter.shouldRestart (now, false));
+            server.unplugged = false;
+            m.update (dg::read (dm, nullptr), at (11));
+            expect (now.running && ! now.unplugged);
 
             server.alive = false;
             m.update (dg::read (dm, nullptr), at (12));

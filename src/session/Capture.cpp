@@ -100,7 +100,21 @@ void Capturer::setEdit (te::Edit* e)
 
 void Capturer::attachMidiInputs()
 {
-    for (auto& d : engine.getDeviceManager().getMidiInDevices())
+    const auto devices = engine.getDeviceManager().getMidiInDevices();
+
+    // Una tastiera scollegata non si tiene: quando torna, il motore ne crea un'altra
+    std::erase_if (listenedInputs, [&] (auto& d)
+    {
+        if (std::find (devices.begin(), devices.end(), d) != devices.end())
+            return false;
+
+        if (auto p = dynamic_cast<te::PhysicalMidiInputDevice*> (d.get()))
+            p->removeListener (this);
+
+        return true;
+    });
+
+    for (auto& d : devices)
     {
         auto p = dynamic_cast<te::PhysicalMidiInputDevice*> (d.get());
 

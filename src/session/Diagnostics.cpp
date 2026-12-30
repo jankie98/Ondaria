@@ -56,7 +56,10 @@ Reading read (te::DeviceManager& dm, te::Edit* edit)
 
     if (auto* device = dm.deviceManager.getCurrentAudioDevice())
     {
-        r.running = device->isOpen() && device->isPlaying();
+        // Con JACK la scheda che sparisce lascia Ondaria aperta e senza collegamenti
+        const bool playing = device->isOpen() && device->isPlaying();
+        r.unplugged = playing && device->getActiveInputChannels().isZero() && device->getActiveOutputChannels().isZero();
+        r.running = playing && ! r.unplugged;
         r.driver = device->getTypeName();
         r.device = device->getName();
         r.driverXruns = device->getXRunCount();

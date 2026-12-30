@@ -17,6 +17,7 @@
 #include "TabletPage.h"
 #include "session/Arrangement.h"
 #include "session/Chain.h"
+#include "session/MidiInputs.h"
 #include "session/ProjectFile.h"
 #include "session/Session.h"
 
@@ -1634,13 +1635,11 @@ void MainComponent::updateMidiInputs()
         return;
 
     midiInputsSeen = std::move (now);
-    const auto midiOff = loadMidiInputsOff (engine);
+    midiinputs::enable (engine.getDeviceManager(), loadMidiInputsOff (engine));
 
-    for (auto& m : devices)
-    {
-        m->setEnabled (! midiOff.contains (m->getName()));
-        m->setMonitorMode (te::InputDevice::MonitorMode::on);
-    }
+    // Una tastiera appena collegata suona subito la traccia scelta
+    if (recorder != nullptr)
+        recorder->syncInputs();
 }
 
 void MainComponent::handleNoteOn (juce::MidiKeyboardState*, int channel, int note, float velocity)
@@ -1669,7 +1668,7 @@ void MainComponent::updateDiagnostics()
 {
     auto& dm = engine.getDeviceManager();
     const auto now = juce::Time::getCurrentTime();
-    const bool wasRunning = monitor.getReading().running;
+    const bool wasRunning = monitor.getReading().running, wasUnplugged = monitor.getReading().unplugged;
     monitor.update (diagnostics::read (dm, edit.get()), now);
 
     const bool busy = edit != nullptr && (edit->getTransport().isPlaying() || edit->getTransport().isRecording());
@@ -1679,7 +1678,11 @@ void MainComponent::updateDiagnostics()
     else if (monitor.getReading().running)
         restarter.remember (dm);
 
-    if (wasRunning && ! monitor.getReading().running)
+    if (monitor.getReading().unplugged && ! wasUnplugged)
+        problem (juce::String::fromUTF8 ("La scheda audio si \xc3\xa8 scollegata: riprende da sola quando torna"));
+    else if (wasUnplugged && monitor.getReading().running)
+        status ("Scheda audio ricollegata");
+    else if (wasRunning && ! monitor.getReading().running)
         problem (juce::String::fromUTF8 ("La scheda audio si \xc3\xa8 fermata: riaprila da Diagnostica audio (clic qui a destra)"));
 
     const auto& reading = monitor.getReading();
